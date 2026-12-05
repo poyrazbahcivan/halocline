@@ -344,7 +344,7 @@ export class UI {
   drawPhylo() {
     const cv = $('#c-phylo'), { ctx, W, H } = canvas2d(cv), sim = this.sim;
     const order = this.speciesOrder(); if (!order.length) return;
-    const now = sim.day, x0 = 30, x1 = W - 230, y0 = 22, y1 = H - 30;
+    const now = sim.day, x0 = 30, x1 = W - 230, y0 = 38, y1 = H - 30;
     const fx = t => x0 + t / Math.max(1, now) * (x1 - x0);
     const row = new Map(); order.forEach((s, i) => row.set(s.id, y0 + (i + 0.5) * (y1 - y0) / order.length));
     axes(ctx, x0, y0 - 8, x1, y1, niceTicks(0, now, 6), [], 'day', 'species tree (branch width ∝ current abundance)', fx, () => 0);
@@ -384,7 +384,7 @@ export class UI {
       const sx = Math.sqrt(g.reduce((a, f) => a + (f.ph[this.traitX] - mx) ** 2, 0) / g.length), sy = Math.sqrt(g.reduce((a, f) => a + (f.ph[this.traitY] - my) ** 2, 0) / g.length);
       ctx.strokeStyle = rgbCss(s.color); ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.ellipse(fx(mx), fy(my), Math.abs(fx(mx + sx) - fx(mx)) + 1, Math.abs(fy(my + sy) - fy(my)) + 1, 0, 0, 7); ctx.stroke();
-      ctx.font = 'italic 12px "IBM Plex Serif", serif'; ctx.fillStyle = COL.ink; ctx.textAlign = 'left'; ctx.fillText(s.name, fx(mx) + 6, fy(my) - 10);
+      ctx.font = 'italic 12px "IBM Plex Serif", serif'; ctx.fillStyle = COL.ink; ctx.textAlign = 'left'; const tw = ctx.measureText(s.name).width; ctx.fillText(s.name, Math.max(x0 + 4, Math.min(fx(mx) + 6, x1 - tw - 2)), Math.max(y0 + 12, fy(my) - 10));
     }
   }
 
@@ -443,7 +443,7 @@ export class UI {
       if (!nodes.has(from) || !nodes.has('sp' + dst)) continue;
       edges.push([from, 'sp' + dst, v, src.startsWith('egg:')]);
     }
-    const x0 = 40, x1 = W - 40, y0 = 30, y1 = H - 30;
+    const x0 = 40, x1 = W - 40, y0 = 58, y1 = H - 24;
     const tls = [...nodes.values()].map(n => n.tl), tmax = Math.max(3.2, ...tls);
     const fy = tl => y1 - (tl - 1) / (tmax - 1) * (y1 - y0);
     const resK = Object.keys(res), spK = [...nodes.keys()].filter(k => k.startsWith('sp'));
@@ -485,7 +485,7 @@ export class UI {
     const cv = $('#c-mort'), { ctx, W, H } = canvas2d(cv), sim = this.sim, rec = sim.analytics.deathsRec;
     const sps = [...new Set(rec.map(r => r.sp))].map(id => sim.species.get(id)).filter(Boolean);
     if (!sps.length) { ctx.fillStyle = COL.mute; ctx.fillText('No deaths recorded yet.', 20, 30); return; }
-    const causeCol = { predation: '#ff6b4a', starvation: '#e8b04a', senescence: '#8a9ea2', hypoxia: '#5b7cfa', ammonia: '#b05cd6', thermal: '#ff9f43', disease: '#e04f8e', sulfide: '#c9c24a', background: '#4d5f64', nitrite: '#7bc96f', hybrid: '#ffffff' };
+    const causeCol = { predation: '#ff6b4a', starvation: '#e8b04a', senescence: '#8a9ea2', hypoxia: '#5b7cfa', ammonia: '#b05cd6', thermal: '#2ec4b6', disease: '#e04f8e', sulfide: '#c9c24a', background: '#4d5f64', nitrite: '#7bc96f', hybrid: '#ffffff' };
     const x0 = 210, x1 = W - 20, rowH = Math.min(34, (H - 60) / sps.length);
     ctx.font = '12px "IBM Plex Sans", sans-serif';
     sps.forEach((s, i) => {
