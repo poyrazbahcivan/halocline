@@ -48,6 +48,7 @@ export class Rail {
     $('#c-hour').textContent = clock(sim.day);
     const lvl = sim.env.lightLevel;
     $('#c-phase').textContent = lvl > 0.98 ? 'daylight' : lvl > 0.02 ? (sim.hour < 14 ? 'dawn' : 'dusk') : 'night';
+    if ((this.genT = (this.genT || 0) + dt) > 1) { this.genT = 0; $('#c-gen').textContent = 'gen ' + sim.biota.fish.reduce((m, f) => Math.max(m, f.gen), 0); }
     this.t += dt; this.paint += dt;
     $('#p-prog').style.width = Math.min(100, this.t / this.dwell * 100).toFixed(1) + '%';
     if (this.t >= this.dwell) { this.t = 0; this.next(); return; }
@@ -115,11 +116,16 @@ export class Rail {
     const gen = sim.biota.fish.reduce((m, f) => Math.max(m, f.gen), 0);
     const born = an.births.filter(b => sim.day - b.day < 1).length;
     this.html(`<div class="row"><span class="l">Deepest generation</span><span class="big" id="eg"></span></div><div class="row"><span class="l">Born in the last day</span><span class="v" id="eb"></span></div>
+      <div class="gt dd" id="ed"></div>
       <div class="note">Species means over time</div>
       <div class="row"><span class="l">Adult size</span><span class="v"><small>grams, log scale</small></span><canvas id="e1" style="height:9vh"></canvas></div>
       <div class="row"><span class="l">Diet</span><span class="v"><small>plants → fish</small></span><canvas id="e2" style="height:9vh"></canvas></div>
       <div class="row"><span class="l">Thermal optimum</span><span class="v"><small>°C</small></span><canvas id="e3" style="height:9vh"></canvas></div>`);
     $('#eg').textContent = String(gen); $('#eb').textContent = String(born);
+    // drift since founding: how far each lineage has moved from its first recorded mean
+    const pct = (a, b) => { const v = (b - a) / Math.max(1e-6, Math.abs(a)) * 100; return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1) + '%'; };
+    $('#ed').innerHTML = '<span>Since founding</span><span>size</span><span>diet</span><span>T<sub>opt</sub></span>' + sps.map(s => { const a = an.traits.get(s.id) || []; if (a.length < 2) return ''; const f = a[0], l = a[a.length - 1];
+      return `<span class="sp"><span class="sw" style="background:${rgbCss(s.color)}"></span>${esc(s.name.split(' ')[0])}</span><span>${pct(10 ** f.logMmax, 10 ** l.logMmax)}</span><span>${pct(f.diet, l.diet)}</span><span>${(l.Topt - f.Topt >= 0 ? '+' : '−') + Math.abs(l.Topt - f.Topt).toFixed(2)}°</span>`; }).join('');
     for (const [id, key] of [['e1', 'logMmax'], ['e2', 'diet'], ['e3', 'Topt']]) {
       const { ctx, w, h } = canvas2d($('#' + id));
       const series = sps.map(s => [s, (an.traits.get(s.id) || []).slice(-300)]).filter(([, a]) => a.length > 1);

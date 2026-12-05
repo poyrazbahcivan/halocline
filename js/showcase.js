@@ -1,5 +1,5 @@
 // Showcase: the tank alone on a screen, filmed by an automatic camera director,
-// with a quiet telemetry rail. Open showcase.html (or showcase.html#fast for 4x biology).
+// with a quiet telemetry rail. showcase.html?speed=N sets the pace (default 3, max 8); #fresh starts a new tank.
 import { Simulation, DT_B } from './sim.js';
 import { Renderer } from './render.js';
 import { P } from './params.js';
@@ -35,7 +35,7 @@ class Director {
     if (f.infected) s += 1;
     const sp = this.sim.species.get(f.sp);
     if (sp && sp.count < 8) s += 2;              // rare lineages get screen time
-    if (f.x < 0.15 || f.x > LX - 0.15) s *= 0.4;  // avoid the glass corners
+    if (f.x < 0.35 || f.x > LX - 0.35) s *= 0.3;  // avoid the glass corners
     return s * (0.6 + 0.8 * this.rng());
   }
   pickFish() {
@@ -94,7 +94,9 @@ class Director {
     const u = clamp(this.t / s.dur, 0, 1), e = ease(u);
     if (s.kind === 'follow') {
       if (s.f.dead) { this.cut('wide'); return; }
-      g.tx = clamp(s.f.x, 0.25, LX - 0.25); g.ty = clamp(s.f.y, 0.2, LY - 0.15); g.tz = clamp(s.f.z, 0.1, LZ - 0.1);
+      // keep the aim inside the glass so close shots never look at the side walls or the stand
+      const m = 0.18 + 0.9 / s.zoom;
+      g.tx = clamp(s.f.x, m, LX - m); g.ty = clamp(s.f.y, 0.42, LY - 0.3); g.tz = clamp(s.f.z, 0.15, LZ - 0.15);
     } else if (s.kind === 'detail' || s.kind === 'glide') {
       g.tx = lerp(s.x0, s.x1, e); g.ty = s.y; g.tz = s.z;
     } else { g.tx = LX / 2; g.ty = LY * 0.47; g.tz = LZ * 0.45; }
@@ -140,11 +142,12 @@ async function boot() {
     while (sim.day < target) { const t0 = performance.now(); while (performance.now() - t0 < 40 && sim.day < target) sim.advance(64); bar.style.width = (sim.day / target * 100).toFixed(0) + '%'; await tick(); }
   } else bar.style.width = '100%';
   const renderer = new Renderer($('#gl'), sim);
+  renderer.view = { floor: 0.55, gain: 1.45, amb: 2.2 };   // brighter, gallery-lit tank; nights read as cool blue
   const save = () => saveTank(sim).catch(e => console.warn('Save failed', e));
   if (!sim.flags.savedOnce) { sim.flags.savedOnce = true; save(); }
   setInterval(save, 3 * 60 * 1000);
   addEventListener('pagehide', save);
-  const fast = location.hash === '#fast';
+  const SPEED = Math.max(1, Math.min(8, +(new URLSearchParams(location.search).get('speed')) || 3));   // biology and behaviour together, ×3 by default
   const dir = new Director(sim, renderer.cam), rail = new Rail(sim);
   new ResizeObserver(() => renderer.resize()).observe($('#gl'));
   $('#boot').classList.add('out');
@@ -152,7 +155,7 @@ async function boot() {
   const loop = now => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     // behaviour in real time (natural swimming); #fast runs the biology four times quicker
-    const want = Math.round((fast ? 4 : 1) * dt / DT_B) || 1;
+    const want = Math.round(SPEED * dt / DT_B) || 1;
     const n = Math.max(1, Math.min(want, Math.floor(18 / Math.max(0.05, stepMs))));
     const t0 = performance.now(); sim.advance(n); stepMs = stepMs * 0.9 + (performance.now() - t0) / n * 0.1;
     keepT += dt; if (keepT > 5) { keepT = 0; keeper(sim); }
@@ -164,7 +167,7 @@ async function boot() {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-  window.halocline = { sim, renderer, dir, rail };
+  window.halocline = { sim, renderer, dir, rail, get stepMs() { return stepMs; } };
   // unattended screen: recover from a lost GPU context, and reload daily (from the save) to keep memory clean
   $('#gl').addEventListener('webglcontextlost', e => { e.preventDefault(); save().then(() => setTimeout(() => location.reload(), 1000)); });
   setTimeout(() => save().then(() => location.reload()), 24 * 3600 * 1000);

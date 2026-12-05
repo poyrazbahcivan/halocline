@@ -1122,11 +1122,14 @@ export class Renderer {
     const lvl = env.lightLevel, moon = (1 - lvl) * Math.min(1, P.moonPAR / 0.5);
     const lampK = [0.70, 0.86, 1.25], moonK = [0.10, 0.16, 0.32];
     const par = P.lampPAR / 400;
-    const lamp = lampK.map((c, i) => c * lvl * 3.2 * par + moonK[i] * moon * 0.35);
+    // display-only grading (showcase): a visible blue night floor and an exposure gain; the simulation is untouched
+    const vw = this.view || { floor: 0, gain: 1, amb: 1 };
+    const lvlV = Math.max(lvl, vw.floor), nightK = [0.42, 0.62, 1.15];
+    const lamp = lampK.map((c, i) => c * lvl * 3.2 * par + nightK[i] * (lvlV - lvl) * 3.2 * par + moonK[i] * moon * 0.35);
     const kdm = d.kd || 0.12;
     const Kd = [0.36 + kdm * 0.6, 0.07 + kdm * 0.8, 0.03 + kdm];
-    const amb = lamp.map((c, i) => c * 0.05 + [0.004, 0.007, 0.012][i]);
-    const exposure = 1.0 / (0.12 + 0.88 * Math.pow(lvl * par + moon * 0.06, 0.7)) * 0.55;
+    const amb = lamp.map((c, i) => (c * 0.05 + [0.004, 0.007, 0.012][i]) * vw.amb);
+    const exposure = 1.0 / (0.12 + 0.88 * Math.pow(lvlV * par + moon * 0.06, 0.7)) * 0.55 * vw.gain;
     this.exposure = this.exposure ? this.exposure + (exposure - this.exposure) * 0.04 : exposure;
 
     const setCommon = (pr) => {
