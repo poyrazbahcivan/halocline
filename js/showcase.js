@@ -6,6 +6,8 @@ import { P } from './params.js';
 import { FOUNDERS } from './genome.js';
 import { rgbCss } from './species.js';
 import { LX, LY, LZ } from './terrain.js';
+import { Rail } from './showcase-rail.js';
+import { saveTank, loadTank, clearTank } from './persist.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,7 +67,6 @@ class Director {
     const dissolve = !instant && r() < 0.45;
     if (dissolve) { $('#veil').classList.add('on'); this.snapAt = 0.9; } else this.snapAt = instant ? 0 : -1;
     this.caption(shot);
-    $('#f-shot').textContent = { wide: 'Wide view', follow: 'Tracking', detail: 'Seagrass bed', glide: 'Along the bed' }[kind] + (shot.f ? ` · #${shot.f.id}` : '');
   }
   caption(shot) {
     const el = $('#caption'); el.classList.remove('on');
@@ -108,63 +109,6 @@ class Director {
   }
 }
 
-// ------------------------------------------------------------------ telemetry rail
-class Rail {
-  constructor(sim) { this.sim = sim; this.t = 9; this.seen = 0; this.sparks = new Map(); }
-  frame(dt) {
-    const sim = this.sim, d = sim.env.diag;
-    $('#c-day').textContent = 'Day ' + Math.floor(sim.day);
-    $('#c-hour').textContent = clock(sim.day);
-    const lvl = sim.env.lightLevel;
-    $('#c-phase').textContent = lvl > 0.98 ? 'daylight' : lvl > 0.02 ? (sim.hour < 14 ? 'dawn' : 'dusk') : 'night';
-    this.t += dt;
-    if (this.t < 1) return;
-    this.t = 0;
-    const set = (id, v) => { const el = $(id); if (el.textContent !== v) el.textContent = v; };
-    set('#w-T', d.T.toFixed(2)); set('#w-pH', d.pH.toFixed(2)); set('#w-O2', d.O2sat.toFixed(0));
-    set('#w-NH3', d.NH3.toFixed(2)); set('#w-NO3', d.NO3.toFixed(1)); set('#w-PAR', d.bedPAR.toFixed(0));
-    const fish = sim.biota.fish;
-    set('#k-gen', String(fish.reduce((m, f) => Math.max(m, f.gen), 0)));
-    const today = Math.floor(sim.day);
-    set('#k-born', String(sim.analytics.births.filter(b => Math.floor(b.day) === today).length));
-    set('#k-sp', `${sim.species.alive().length} / ${sim.species.list.length}`);
-    this.population();
-    this.events();
-    set('#f-time', new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-  }
-  population() {
-    const sim = this.sim, el = $('#pop');
-    const list = sim.species.list.filter(s => s.extinct === null || sim.day - s.extinct < 3).sort((a, b) => b.count - a.count).slice(0, 7);
-    const key = list.map(s => s.id + ':' + (s.extinct !== null)).join(',');
-    if (key !== this.popKey) {
-      this.popKey = key;
-      el.innerHTML = list.map(s => `<div class="sp${s.extinct !== null ? ' gone' : ''}" data-id="${s.id}"><span class="sw" style="background:${rgbCss(s.color)}"></span><span class="nm">${esc(s.name)}</span><span class="n"></span><canvas></canvas></div>`).join('');
-    }
-    const pop = sim.analytics.pop, n = Math.min(pop.length, 240), sl = pop.slice(-n);
-    for (const row of el.querySelectorAll('.sp')) {
-      const id = +row.dataset.id, s = sim.species.get(id);
-      row.querySelector('.n').textContent = s.extinct !== null ? 'extinct' : String(s.count);
-      row.querySelector('.sw').style.background = rgbCss(s.color);
-      const cv = row.querySelector('canvas'), w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1;
-      if (!w || sl.length < 2) continue;
-      if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
-      const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-      const ys = sl.map(p => p.c[id] || 0), mx = Math.max(4, ...ys);
-      ctx.beginPath(); ys.forEach((v, i) => { const x = i / (ys.length - 1) * w, y = h - 1 - v / mx * (h - 3); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-      ctx.strokeStyle = rgbCss(s.color, 0.85); ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fillStyle = rgbCss(s.color, 0.12); ctx.fill();
-    }
-  }
-  events() {
-    const ev = this.sim.events.filter(e => e.type !== 'keeper' || /restock/i.test(e.text)).slice(-4).reverse();
-    const key = ev.map(e => e.day).join(',');
-    if (key === this.evKey) return;
-    this.evKey = key;
-    const tidy = t => t.replace(/\s*\((D|peak) = [^)]*\)/g, '').replace(/\s*\(peak \d+\)/g, '');
-    $('#events').innerHTML = ev.map(e => `<li><b>Day ${Math.floor(e.day)} · ${clock(e.day)}</b>${esc(tidy(e.text))}</li>`).join('');
-  }
-}
-
 // ------------------------------------------------------------------ keeper: the showcase never runs dry
 function keeper(sim) {
   const counts = new Map();
@@ -180,10 +124,26 @@ function keeper(sim) {
 
 async function boot() {
   const bar = $('#bootbar i'), tick = () => new Promise(r => setTimeout(r, 0));
-  const sim = new Simulation((Date.now() % 100000) | 0, 0);
+  // persistence: resume the saved tank unless a fresh start was requested (kiosk/fresh.sh or #fresh)
+  let token = '';
+  try { const r = await fetch('kiosk/fresh-token.txt', { cache: 'no-store' }); if (r.ok) token = (await r.text()).trim(); } catch (e) { /* no token file */ }
+  let stored = null; try { stored = localStorage.getItem('halocline-fresh-token'); } catch (e) { /* storage blocked */ }
+  const fresh = location.hash === '#fresh' || (token && token !== stored);
+  let sim = null;
+  try {
+    if (fresh) { await clearTank(); try { localStorage.setItem('halocline-fresh-token', token); } catch (e) { /* ignore */ } }
+    else { const got = await loadTank(); if (got) { sim = got.sim; $('.bootbox p').textContent = `Resuming day ${Math.floor(sim.day)}`; } }
+  } catch (e) { console.warn('Could not restore the saved tank', e); }
+  if (!sim) {
+    sim = new Simulation((Date.now() % 100000) | 0, 0);
+    const target = 9.5 / 24;
+    while (sim.day < target) { const t0 = performance.now(); while (performance.now() - t0 < 40 && sim.day < target) sim.advance(64); bar.style.width = (sim.day / target * 100).toFixed(0) + '%'; await tick(); }
+  } else bar.style.width = '100%';
   const renderer = new Renderer($('#gl'), sim);
-  const target = 9.5 / 24;
-  while (sim.day < target) { const t0 = performance.now(); while (performance.now() - t0 < 40 && sim.day < target) sim.advance(64); bar.style.width = (sim.day / target * 100).toFixed(0) + '%'; await tick(); }
+  const save = () => saveTank(sim).catch(e => console.warn('Save failed', e));
+  if (!sim.flags.savedOnce) { sim.flags.savedOnce = true; save(); }
+  setInterval(save, 3 * 60 * 1000);
+  addEventListener('pagehide', save);
   const fast = location.hash === '#fast';
   const dir = new Director(sim, renderer.cam), rail = new Rail(sim);
   new ResizeObserver(() => renderer.resize()).observe($('#gl'));
@@ -204,9 +164,9 @@ async function boot() {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-  window.halocline = { sim, renderer, dir };
-  // unattended screen: recover from a lost GPU context, and start a fresh tank every three days
-  $('#gl').addEventListener('webglcontextlost', e => { e.preventDefault(); setTimeout(() => location.reload(), 2000); });
-  setTimeout(() => location.reload(), 72 * 3600 * 1000);
+  window.halocline = { sim, renderer, dir, rail };
+  // unattended screen: recover from a lost GPU context, and reload daily (from the save) to keep memory clean
+  $('#gl').addEventListener('webglcontextlost', e => { e.preventDefault(); save().then(() => setTimeout(() => location.reload(), 1000)); });
+  setTimeout(() => save().then(() => location.reload()), 24 * 3600 * 1000);
 }
 boot().catch(e => { console.error(e); $('#boot').innerHTML = `<div class="bootbox"><h1>Halocline</h1><p>${esc(e.message || e)}</p></div>`; setTimeout(() => location.reload(), 30000); });

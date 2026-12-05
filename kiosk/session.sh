@@ -6,7 +6,7 @@ CHROME="$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>
 PROFILE="$HOME/.local/share/halocline-kiosk"
 mkdir -p "$PROFILE"
 xset s off s noblank -dpms 2>/dev/null
-python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT" >/dev/null 2>&1 &
+python3 -I "$ROOT/kiosk/serve.py" "$ROOT" "$PORT" >/dev/null 2>&1 &
 WEB=$!
 trap 'kill $WEB 2>/dev/null' EXIT
 sleep 1
