@@ -2,6 +2,7 @@
 // physiology and population processes (biological clock), plus scheduling and events.
 import { P, PRESETS, resetParams } from './params.js';
 import { RNG } from './rng.js';
+import { Innovation } from './evo/genome.js';
 import { buildTerrain, LX, LY, LZ } from './terrain.js';
 import { Environment } from './env.js';
 import { Biota } from './biota.js';
@@ -21,6 +22,7 @@ export class Simulation {
     this.events = [];
     this.species = new SpeciesRegistry(this.rng);
     this.byId = new Map();
+    this.innov = new Innovation(1000);       // gene innovation numbers for the developmental genome
     this.biota = new Biota(this);
     this.analytics = new Analytics(this);
     this.day = startHour / 24;

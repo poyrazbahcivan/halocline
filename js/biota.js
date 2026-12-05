@@ -6,6 +6,8 @@ import { NX, NY, N, LX, LY, LZ, DX, VC, ROCK_Z } from './terrain.js';
 import { meiosis, mutate, express, geneticDistance, NI, NH, NO, newGenome, founderGenome, FOUNDERS, L as LI, NL } from './genome.js';
 import { nh3Fraction } from './chem.js';
 import { clearVecCache } from './species.js';
+import { grow, childDev, attachFounderDev, devDistance, speedShapeOf, Innovation } from './evo/organism.js';
+import { think } from './evo/brain.js';
 
 const KB = 8.617e-5;
 const JC = 467;                 // J per mmol organic C
@@ -30,8 +32,11 @@ export class Biota {
     this.births = 0; this.eggsLaid = 0; this.eggsDead = 0;
     this.mhcFreq = new Map();        // sp -> Map(allele -> freq)
     this.inbuf = new Float32Array(NI);
+    this.devEvents = [];             // structural mutations in recent gametes (drained by analytics)
     this.time = 0;
   }
+
+  innov() { return this.sim.innov || (this.sim.innov = new Innovation(100000)); }
 
   // ------------------------------------------------------------------ creation
   derive(f) {
@@ -51,6 +56,7 @@ export class Biota {
     f.visMult = ph.vision * Math.sqrt(ph.eye / 0.08);
     f.speedShape = clamp(1.15 - 0.9 * (ph.depthR - 0.22), 0.6, 1.3) * (0.85 + 0.3 * ph.fork) * (0.8 + 0.8 * (ph.caudal - 0.12));
     f.agility = clamp(2.5 + 6 * ph.depthR + 4 * ph.pectS - 1.5 * ph.fork, 1.5, 8);
+    if (f.cap) f.speedShape = speedShapeOf(f);   // speed from biomechanics when the body was grown
     f.aePlant = P.aePlant * (1 - 0.7 * ph.diet);
     f.aeAnimal = P.aeAnimal * (0.55 + 0.45 * ph.diet);
     f.aeDet = P.aeDet * (1.2 - 0.8 * ph.diet);
@@ -71,6 +77,7 @@ export class Biota {
       threat: null, mate: null, sch: [0, 0, 0, 0, 0, 0, 0], habx: 0, haby: 0, sepx: 0, sepy: 0, sepz: 0, prey: null, visR: 0.3, food: 0, foodDir: [0, 0, 0],
       dead: false, cause: null, nest: null, U: 0, Urel: 0, o2f: 1, perf: 1, ate: 0, met: 0, lastIn: new Float32Array(NI), stress: '',
     };
+    grow(f);                                   // developmental genome -> body, abilities, brain (js/evo)
     this.derive(f);
     f.L = this.lengthOf(f);
     f.E = this.reserveCap(f) * 0.6;
@@ -90,7 +97,7 @@ export class Biota {
 
   spawnFounder(fd, spId, pool, day, adult) {
     const r = this.rng;
-    const g = founderGenome(fd, r, pool);
+    const g = attachFounderDev(founderGenome(fd, r, pool), fd.key, r);
     const mmax = Math.pow(10, fd.t.logMmax);
     const M = adult ? mmax * (0.25 + 0.6 * r.f()) : mmax * 0.05;
     const x = 0.3 + r.f() * (LX - 0.6), z = 0.1 + r.f() * (LZ - 0.2);
@@ -342,19 +349,27 @@ export class Biota {
     inp[12] = Math.sin(2 * Math.PI * hour / 24);
     inp[13] = 1;
     f.lastIn.set(inp);
-    const w = f.ph.nn, hid = f.hid;
-    const nRec = NI * NH, nHo = nRec + NH, nBo = nHo + NH * NO;
-    for (let h = 0; h < NH; h++) {
-      let s = w[nRec + h] * hid[h];
-      const o = h * NI;
-      for (let i = 0; i < NI; i++) s += w[o + i] * inp[i];
-      hid[h] = Math.tanh(s);
-    }
-    for (let o = 0; o < NO; o++) {
-      let s = w[nBo + o];
-      const b = nHo + o * NH;
-      for (let h = 0; h < NH; h++) s += w[b + h] * hid[h];
-      f.dr[o] = sig(s);
+    if (f.brain) {
+      // evolving network (js/evo/brain.js): core inputs = the 14 classic channels; reward = recent food, punishment = pain
+      const bin = this.brainIn || (this.brainIn = new Float32Array(256));
+      bin.fill(0, 0, f.brain.nIn); bin.set(inp);
+      const out = think(f.brain, bin, clamp(f.ate * 50, 0, 1) - f.pain);
+      for (let o = 0; o < NO; o++) f.dr[o] = 0.5 * (out[o] + 1);
+    } else {
+      const w = f.ph.nn, hid = f.hid;
+      const nRec = NI * NH, nHo = nRec + NH, nBo = nHo + NH * NO;
+      for (let h = 0; h < NH; h++) {
+        let s = w[nRec + h] * hid[h];
+        const o = h * NI;
+        for (let i = 0; i < NI; i++) s += w[o + i] * inp[i];
+        hid[h] = Math.tanh(s);
+      }
+      for (let o = 0; o < NO; o++) {
+        let s = w[nBo + o];
+        const b = nHo + o * NH;
+        for (let h = 0; h < NH; h++) s += w[b + h] * hid[h];
+        f.dr[o] = sig(s);
+      }
     }
     if (!thr) f.dr[1] *= 0.2;
     if (!myReady || !mate) f.dr[3] = 0;
@@ -390,7 +405,7 @@ export class Biota {
       const T = F.T[c];
       f.perf = this.perf(f, T);
       f.o2f = clamp((F.O2[c] - P.o2Lethal) / (ph.pcrit - P.o2Lethal), 0, 1);
-      const Umax = P.swimMax * f.L * clamp(f.perf, 0.15, 1.3) * f.speedShape * (0.7 + 0.3 * ph.metab) * (0.3 + 0.7 * f.o2f) * (0.4 + 0.6 * f.health);
+      const Umax = f.sessile ? 0 : P.swimMax * f.L * clamp(f.perf, 0.15, 1.3) * f.speedShape * (0.7 + 0.3 * ph.metab) * (0.3 + 0.7 * f.o2f) * (0.4 + 0.6 * f.health);
       // ---- steering
       let dx = 0, dy = 0, dz = 0;
       const sand = ter.sandAt(f.x, f.z);
@@ -491,6 +506,7 @@ export class Biota {
       const s2 = ter.sandAt(f.x, f.z);
       if (f.y < s2 + halfD + 0.004) { f.y = s2 + halfD + 0.004; if (f.vy < 0) f.vy = 0; }
       if (f.y > LY - 0.015) { f.y = LY - 0.015; if (f.vy > 0) f.vy = 0; }
+      if (f.benthic && f.y > s2 + halfD + 0.012) { f.y = s2 + halfD + 0.012; if (f.vy > 0) f.vy = 0; }   // heavy walkers stay on the bed
       const sd2 = env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX - 0.5);
       if (sd2 < 0.01) {
         const gx = env.sampleIdx(ter.sdf, f.x / DX, f.y / DX - 0.5) - env.sampleIdx(ter.sdf, f.x / DX - 1, f.y / DX - 0.5);
@@ -755,7 +771,7 @@ export class Biota {
     fem.repro -= n * fem.ph.eggE;
     fem.lastSpawn = day; fem.eggsLaid += n; male.eggsLaid += n;
     male.E = Math.max(0, male.E - male.M * P.eDens * 0.01);
-    const dist = geneticDistance(fem.g, male.g);
+    const dist = geneticDistance(fem.g, male.g) + P.devDistW * devDistance(fem.g, male.g);
     const viab = 1 / (1 + Math.pow(dist / P.hybridD50, 4));
     // spawning site: bed or vegetation
     let site = null;
@@ -771,6 +787,7 @@ export class Biota {
       const ha = meiosis(fem.g, r), hb = meiosis(male.g, r);
       mutate(ha, r); mutate(hb, r);
       const g = { a: ha, b: hb };
+      if (fem.g.dev || male.g.dev) g.dev = childDev(fem.g, male.g, r, this.innov(), P.devMut, this.devEvents);
       let x, y, z, onPlant = false;
       if (site) {
         const b = site.blades[r.int(site.blades.length)];

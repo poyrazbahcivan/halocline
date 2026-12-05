@@ -10,8 +10,9 @@ import { RNG } from './rng.js';
 import { P } from './params.js';
 import { FOUNDERS } from './genome.js';
 import { buildTerrain } from './terrain.js';
+import { Innovation } from './evo/genome.js';
 
-const CLASSES = { Simulation, Environment, Biota, SpeciesRegistry, Analytics, RNG };
+const CLASSES = { Simulation, Environment, Biota, SpeciesRegistry, Analytics, RNG, Innovation };
 const DB = 'halocline', STORE = 'tank', KEY = 'showcase', VERSION = 1;
 
 export function encode(root, special = new Map()) {

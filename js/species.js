@@ -132,8 +132,19 @@ export class SpeciesRegistry {
 
 const vecBuf = new Map();
 function twoMeans(group) {
-  const n = group.length, D = DIST_LOCI.length;
-  const V = group.map(f => { let v = vecBuf.get(f.id); if (!v) { v = genoVector(f.g); vecBuf.set(f.id, v); if (vecBuf.size > 4000) vecBuf.clear(); } return v; });
+  // genotype vector = quantitative loci + (when grown from a developmental genome) the body-plan vector, so a
+  // lineage that splits into two body plans is recognised as two species even if its physiology loci overlap
+  const nM = group[0].morph ? group[0].morph.length : 0;
+  const n = group.length, D = DIST_LOCI.length + nM;
+  const V = group.map(f => {
+    let v = vecBuf.get(f.id);
+    if (!v || v.length !== D) {
+      v = new Float32Array(D); genoVector(f.g, v);
+      if (nM) for (let k = 0; k < nM; k++) v[DIST_LOCI.length + k] = (f.morph?.[k] || 0) * 0.5;
+      vecBuf.set(f.id, v); if (vecBuf.size > 4000) vecBuf.clear();
+    }
+    return v;
+  });
   const dist2 = (a, b) => { let s = 0; for (let k = 0; k < D; k++) { const d = a[k] - b[k]; s += d * d; } return s; };
   // farthest-point seeding
   let a = 0, best = -1;

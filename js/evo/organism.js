@@ -1,0 +1,56 @@
+// Glue between the developmental genome (js/evo) and the ecology (biota.js).
+// A fish's genome object g = { a, b } (fixed quantitative loci: physiology, life history, pigment, MHC, neutral)
+// gains g.dev = { a: [genes], b: [genes] }: the developmental genome that grows its body and brain.
+import { express as devExpress, meiosis as devMeiosis, mutate as devMutate, distance as devDist, Innovation } from './genome.js';
+import { develop, portsOf, describe, morphVector } from './develop.js';
+import { biomech, abilities } from './biomech.js';
+import { buildBrain } from './brain.js';
+import { founderDevGenome, BODY_TEMPLATES } from './founders.js';
+
+export { Innovation };
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+/** Founder: give genome g the developmental genome of body template `key` (if one exists). */
+export function attachFounderDev(g, key, rng) { if (BODY_TEMPLATES[key]) g.dev = founderDevGenome(key, rng); return g; }
+
+/** Offspring developmental genome from two parent genomes (either may lack g.dev: older saved fish). */
+export function childDev(gm, gd, rng, innov, mult = 1, events) {
+  const pm = gm.dev || gd.dev, pd = gd.dev || gm.dev;
+  if (!pm) return undefined;
+  const ha = devMeiosis(pm, rng), hb = devMeiosis(pd, rng);
+  for (const h of [ha, hb]) { const ev = devMutate(h, rng, innov, portsOf, mult); if (events) for (const e of ev) events.push(e); }
+  return { a: ha, b: hb };
+}
+
+/** Grow body + brain and fold the body's abilities into the fish's phenotype. Fish without g.dev are left as they were. */
+export function grow(f) {
+  const dev = f.g.dev;
+  if (!dev) return;
+  const e = devExpress(dev), body = develop(e), c = biomech(body), ph = f.ph;
+  // anatomy now decides these; physiology loci (Topt, P_crit, metabolism ...) remain quantitative genes and are
+  // modulated by anatomy (gills set the ceiling of O2 uptake, tissue mix sets maintenance cost)
+  ph.logMmax = c.logMmax; ph.depthR = c.depthR; ph.widthR = c.widthR;
+  ph.eye = clamp(c.eye, 0.01, 0.14); ph.gape = clamp(c.gape, 0.03, 0.9);
+  ph.pectS = c.pectS; ph.caudal = c.caudal; ph.fork = clamp(c.fork, 0, 1);
+  ph.diet = clamp(c.diet, 0, 1);
+  ph.pcrit = clamp(ph.pcrit * c.pcrit / 42, 20, 140);
+  ph.metab = clamp(ph.metab * c.metab / 1.15, 0.4, 3);
+  f.cap = c;
+  f.brain = buildBrain(e);
+  f.bodyPlan = describe(body);
+  f.abil = abilities(c);
+  f.morph = morphVector(body);
+  f.nParts = body.parts.length;
+  // bottom-bound bodies: heavy and poor swimmers walk on the bed; strongly anchored bodies stay put
+  f.benthic = c.negBuoy > 0.2 && c.swimBL < 1.2;
+  f.sessile = c.sessile > 0.5;
+}
+
+/** Speed factor relative to the original fish model (~6 body lengths per second burst). */
+export const speedShapeOf = f => f.cap ? clamp(Math.max(f.cap.swimBL, f.benthic ? f.cap.walkBL * 0.9 : 0) / 6, 0.03, 2) : null;
+
+/** Developmental (body-plan + brain) distance between two genomes; 0 if either lacks one. */
+export function devDistance(g1, g2) {
+  if (!g1.dev || !g2.dev) return 0;
+  return devDist(devExpress(g1.dev), devExpress(g2.dev));
+}
