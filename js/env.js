@@ -123,10 +123,31 @@ export class Environment {
   // across depth), the nearest water cell above it is returned.
   cellAt(x, y) {
     const i = Math.min(NX - 1, Math.max(0, Math.floor(x / DX)));
-    let j = Math.min(NY - 1, Math.max(0, Math.floor(y / DX)));
-    let c = i + j * NX, k = 0;
-    while (this.solid[c] && j < NY - 1 && k < 8) { j++; k++; c += NX; }
-    return c;
+    const j = Math.min(NY - 1, Math.max(0, Math.floor(y / DX)));
+    const c = i + j * NX;
+    if (!this.solid[c]) return c;
+    if (!this.nearWater) this.buildNearWater();
+    return this.nearWater[c];
+  }
+
+  // Nearest water cell for every solid cell (multi-source BFS over the section). Organisms live in 3D but the
+  // water model is a 2D section, so a fish beside a rock can project onto a rock cell; its excretion, respiration
+  // and detritus must go to the water, not into the rock, or mass leaks out of the system (fixed 2026-12-05:
+  // the old 8-cell upward search failed inside tall rocks and let POC reach 1e5 µM there).
+  buildNearWater() {
+    const near = new Int32Array(N).fill(-1), q = new Int32Array(N); let h = 0, t = 0;
+    for (let c = 0; c < N; c++) if (!this.solid[c]) { near[c] = c; q[t++] = c; }
+    while (h < t) {
+      const c = q[h++], i = c % NX, j = (c / NX) | 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const a = i + di, b = j + dj; if (a < 0 || a >= NX || b < 0 || b >= NY) continue;
+        const d = a + b * NX; if (near[d] < 0) { near[d] = near[c]; q[t++] = d; }
+      }
+    }
+    this.nearWater = near;
+    // repair: interior rock cells that accumulated matter take their water neighbour's state (display + diagnostics)
+    const edge = new Set((this.solidFill || []).map(r => r[0]));
+    for (let c = 0; c < N; c++) if (this.solid[c] && !edge.has(c) && near[c] >= 0) for (const k in this.f) { const F = this.f[k]; if (F && F.length > c) F[c] = F[near[c]]; }
   }
 
   init(rng) {

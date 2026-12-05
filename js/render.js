@@ -53,6 +53,7 @@ float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.-2.*f);
   return mix(mix(hash12(i), hash12(i+vec2(1,0)), u.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), u.x), u.y); }
 float fbm(vec2 p){ float s = 0., a = .5; for(int i=0;i<5;i++){ s += a*vnoise(p); p = p*2.03 + 17.1; a *= .5; } return s; }
+float fbm3(vec2 p){ float s = 0., a = .5; for(int i=0;i<3;i++){ s += a*vnoise(p); p = p*2.03 + 17.1; a *= .5; } return s * 1.143; }
 // caustic network: iterated domain warp, sharp bright filaments
 float caustic(vec2 uv, float t){
   vec2 p = uv * 9.0; float c = 0.0;
@@ -101,16 +102,16 @@ uniform sampler2D uSed;   // per column: OPD, RPD, MAT, SOC
 out vec4 o;
 void main(){
   vec2 q = vP.xz;
-  float g = fbm(q * 220.0), g2 = hash12(floor(q * 900.0));
-  float rip = sin((q.x * 34.0 + fbm(q * 6.0) * 6.0 + q.y * 9.0)) * 0.5 + 0.5;
+  float g = fbm3(q * 220.0), g2 = hash12(floor(q * 900.0));
+  float rip = sin((q.x * 34.0 + fbm3(q * 6.0) * 6.0 + q.y * 9.0)) * 0.5 + 0.5;
   vec4 sed = texture(uSed, vec2(vP.x / LX, 0.5));
   float org = clamp((sed.a - 120.0) / 600.0, 0.0, 1.0);
   vec3 base = mix(vec3(0.78, 0.71, 0.58), vec3(0.88, 0.84, 0.74), g);
   base = mix(base, vec3(0.62, 0.55, 0.42), 0.35 * smoothstep(0.55, 0.95, g2));      // darker grains
   base = mix(base, vec3(0.95, 0.93, 0.88), 0.5 * step(0.985, g2));                   // shell fragments
-  base = mix(base, vec3(0.42, 0.40, 0.30), org * 0.55 * (0.6 + 0.4 * fbm(q * 18.0)));  // organic film
+  base = mix(base, vec3(0.42, 0.40, 0.30), org * 0.55 * (0.6 + 0.4 * fbm3(q * 18.0)));  // organic film
   base = mix(base, vec3(0.36, 0.42, 0.26), 0.25 * vE.x);                             // microphytobenthos
-  float mat = sed.b * smoothstep(0.45, 0.75, fbm(q * 30.0 + 3.0));
+  float mat = sed.b * smoothstep(0.45, 0.75, fbm3(q * 30.0 + 3.0));
   base = mix(base, vec3(0.97, 0.97, 0.95), mat * 0.85);                              // sulfur-bacteria mats
   vec3 n = normalize(vN + vec3((rip - 0.5) * 0.25, 0.0, (g - 0.5) * 0.3));
   o = vec4(shade(vP, n, base * 0.95, 0.85, 0.9), 1.0);
@@ -145,20 +146,22 @@ void main(){
 const FS_ROCK = COMMON + `
 in vec3 vP; in vec3 vN; in vec4 vC; in vec4 vE;
 out vec4 o;
-float hgt(vec2 q){ return fbm(q * 34.0) * 0.6 + vnoise(q * 160.0) * 0.25 + (1.0 - smoothstep(0.55, 0.75, vnoise(q * 95.0))) * 0.15; }
+float hgt(vec2 q){ return fbm3(q * 34.0) * 0.6 + vnoise(q * 160.0) * 0.25 + (1.0 - smoothstep(0.55, 0.75, vnoise(q * 95.0))) * 0.15; }
 void main(){
   vec2 q = vP.xy + vec2(vP.z * 0.7, 0.0);
-  float e = 0.0015;
-  float h0 = hgt(q), hx = hgt(q + vec2(e, 0.0)), hy = hgt(q + vec2(0.0, e));
+  // bump mapping from screen-space derivatives (Mikkelsen 2010): one relief evaluation per pixel instead of three
+  float h0 = hgt(q);
   vec3 n = normalize(vN);
-  vec3 t = normalize(cross(n, vec3(0.0, 0.0, 1.0)) + vec3(1e-4)), b = cross(n, t);
-  n = normalize(n - (t * (hx - h0) + b * (hy - h0)) / e * 0.012);
-  float n1 = fbm(q * 12.0), n2 = fbm(q * 48.0 + 7.0);
+  vec3 dpx = dFdx(vP), dpy = dFdy(vP); float bh = h0 * 0.012;
+  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx); float det = dot(dpx, r1);
+  vec3 grad = sign(det) * (dFdx(bh) * r1 + dFdy(bh) * r2);
+  n = normalize(abs(det) * n - grad);
+  float n1 = fbm3(q * 12.0), n2 = fbm3(q * 48.0 + 7.0);
   vec3 lime = mix(vec3(0.40, 0.35, 0.28), vec3(0.66, 0.60, 0.49), n1);
-  float coral = smoothstep(0.5 - 0.32 * uVivid, 0.85 - 0.2 * uVivid, vC.g + (n2 - 0.5) * 0.9 + uVivid * (0.2 + 0.55 * (fbm(q * 5.0 + 1.7) - 0.35))) * mix(0.8, 1.0, uVivid);
+  float coral = smoothstep(0.5 - 0.32 * uVivid, 0.85 - 0.2 * uVivid, vC.g + (n2 - 0.5) * 0.9 + uVivid * (0.2 + 0.55 * (fbm3(q * 5.0 + 1.7) - 0.35))) * mix(0.8, 1.0, uVivid);
   vec3 corC = mix(vec3(0.52, 0.24, 0.30), vec3(0.74, 0.44, 0.50), n2);
   // display grade: a denser, more varied reef palette (magenta and violet corallines, gold and teal encrusters)
-  float pick = fbm(q * 4.0 + 5.3);
+  float pick = fbm3(q * 4.0 + 5.3);
   vec3 reef = mix(vec3(0.80, 0.36, 0.52), vec3(0.56, 0.36, 0.70), smoothstep(0.30, 0.45, pick));   // magenta -> violet
   reef = mix(reef, vec3(0.86, 0.50, 0.30), smoothstep(0.52, 0.62, pick));                          // coral orange
   reef = mix(reef, vec3(0.30, 0.60, 0.55), smoothstep(0.66, 0.74, pick));                          // teal
@@ -169,7 +172,7 @@ void main(){
   c = mix(c, vec3(0.26, 0.30, 0.15), turf * 0.8);                                 // filamentous turf
   float sponge = smoothstep(0.35, 0.6, vC.b + (n2 - 0.5) * 0.4);
   c = mix(c, mix(vec3(0.72, 0.36, 0.10), vec3(0.80, 0.60, 0.16), n2), sponge * 0.85); // encrusting sponge
-  float zoa = smoothstep(0.78, 0.86, vnoise(q * 210.0)) * smoothstep(0.45, 0.7, fbm(q * 9.0 + 11.0)) * uVivid;
+  float zoa = smoothstep(0.78, 0.86, vnoise(q * 210.0)) * smoothstep(0.45, 0.7, fbm3(q * 9.0 + 11.0)) * uVivid;
   c = mix(c, mix(vec3(0.36, 0.72, 0.58), vec3(0.82, 0.72, 0.36), step(0.5, vnoise(q * 31.0))), zoa * 0.7);   // polyp clusters
   float pore = 1.0 - smoothstep(0.08, 0.2, h0 - 0.3);
   c *= 1.0 - 0.5 * pore;
@@ -459,7 +462,9 @@ void main(){
     vec2 uv = vec2(p.x / LX, p.y / LY);
     vec4 A = texture(uFA, uv);   // chl, DOC, POC, nutrients
     vec4 B = texture(uFB, uv);   // zoo, O2, pathogen, PAR
-    float chl = A.r, doc = A.g, poc = A.b;
+    // soft caps: a single hot cell (a decaying carcass, a pellet cloud) must not become an opaque white block
+    float chl = clamp(A.r, 0.0, 40.0), doc = clamp(A.g, 0.0, 2000.0), poc = clamp(A.b, 0.0, 400.0);
+    poc = poc / (1.0 + poc / 25.0); chl = chl / (1.0 + chl / 8.0);
     float bub = uBubble * exp(-pow((p.x - ${EQUIP.air.x.toFixed(3)}) / 0.05, 2.0)) * 0.8;
     vec3 b = vec3(0.0025, 0.0032, 0.0045) + vec3(0.012) * poc + vec3(0.06) * chl + vec3(0.003) * B.r + bub;
     vec3 a = aw + aphS * chl + agS * doc;
@@ -475,6 +480,86 @@ void main(){
   }
   o = vec4(scene * T + S, 1.0);
 }`;
+const FS_VOLUME_HALF = COMMON + `
+in vec2 vUV;
+uniform sampler2D uScene, uDepth, uFA, uFB;
+uniform mat4 uInvVP;
+uniform float uFrame, uBubble;
+uniform vec3 uRoom;
+layout(location=0) out vec4 oS; layout(location=1) out vec4 oT;
+vec2 box(vec3 ro, vec3 rd){
+  vec3 inv = 1.0 / rd;
+  vec3 t0 = (vec3(0.0) - ro) * inv, t1 = (vec3(LX, LY, LZ) - ro) * inv;
+  vec3 tmin = min(t0, t1), tmax = max(t0, t1);
+  return vec2(max(max(tmin.x, tmin.y), tmin.z), min(min(tmax.x, tmax.y), tmax.z));
+}
+void main(){
+  float d = texture(uDepth, vUV).r;
+  vec4 w = uInvVP * vec4(vUV * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); w /= w.w;
+  vec4 wf = uInvVP * vec4(vUV * 2.0 - 1.0, 1.0, 1.0); wf /= wf.w;
+  vec3 rd = normalize(wf.xyz - uCam);
+  float tScene = d >= 1.0 ? 1e4 : length(w.xyz - uCam);
+  vec2 tb = box(uCam, rd);
+  float t0 = max(tb.x, 0.0), t1 = min(tb.y, tScene);
+  if (t1 <= t0) { oS = vec4(0.0); oT = vec4(1.0); return; }
+  const int NS = 12;
+  float dt = (t1 - t0) / float(NS);
+  float jit = hash12(gl_FragCoord.xy + uFrame * 0.618);
+  vec3 T = vec3(1.0), S = vec3(0.0);
+  vec3 aw = vec3(0.30, 0.055, 0.017);               // pure-water absorption at ~600/530/460 nm
+  vec3 aphS = vec3(0.009, 0.011, 0.032);            // Chl-specific absorption (m² mg⁻¹)
+  vec3 agS = vec3(0.09, 0.26, 0.74) * 0.0016;       // CDOM per µM DOC (exp. slope 0.015 nm⁻¹)
+  float cosT = dot(rd, vec3(0.0, -1.0, 0.0));
+  float g = 0.72;
+  float hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosT, 1.5) * 0.0796;
+  float phase = 0.35 * 0.0796 + 0.65 * hg;
+  for (int i = 0; i < NS; i++) {
+    float t = t0 + (float(i) + jit) * dt;
+    vec3 p = uCam + rd * t;
+    vec2 uv = vec2(p.x / LX, p.y / LY);
+    vec4 A = texture(uFA, uv);   // chl, DOC, POC, nutrients
+    vec4 B = texture(uFB, uv);   // zoo, O2, pathogen, PAR
+    // soft caps: a single hot cell (a decaying carcass, a pellet cloud) must not become an opaque white block
+    float chl = clamp(A.r, 0.0, 40.0), doc = clamp(A.g, 0.0, 2000.0), poc = clamp(A.b, 0.0, 400.0);
+    poc = poc / (1.0 + poc / 25.0); chl = chl / (1.0 + chl / 8.0);
+    float bub = uBubble * exp(-pow((p.x - ${EQUIP.air.x.toFixed(3)}) / 0.05, 2.0)) * 0.8;
+    vec3 b = vec3(0.0025, 0.0032, 0.0045) + vec3(0.012) * poc + vec3(0.06) * chl + vec3(0.003) * B.r + bub;
+    vec3 a = aw + aphS * chl + agS * doc;
+    vec3 c = a + b;
+    float depth = max(0.0, LY - p.y);
+    vec2 sh = vec2(p.x + depth * 0.14, p.z * 1.35);
+    float shaft = caustic(sh * 0.45, uTime * 0.55);
+    shaft = mix(1.0, shaft * shaft * 0.55, 0.75 * exp(-depth * 0.6));
+    vec3 E = downwell(p) * shaft + uAmb * 0.6;
+    vec3 Tstep = exp(-c * dt);
+    S += T * b * E * phase * (1.0 - Tstep) / max(c, 1e-4) * 9.0;
+    T *= Tstep;
+  }
+  oS = vec4(S, 1.0); oT = vec4(T, 1.0);
+}`;
+
+// full-resolution composite of the half-resolution scattering: depth-aware pick among the 4 nearest half-res texels
+const FS_VOLCOMP = COMMON + `
+in vec2 vUV;
+uniform sampler2D uScene, uDepth, uS, uT, uDH;
+uniform vec3 uRoom;
+out vec4 o;
+void main(){
+  vec3 scene = texture(uScene, vUV).rgb;
+  float d = texture(uDepth, vUV).r;
+  if (d >= 1.0) scene = uRoom * (0.6 + 0.4 * vUV.y);
+  vec2 hs = vec2(textureSize(uS, 0)), base = (floor(vUV * hs - 0.5) + 0.5) / hs;
+  vec3 S = vec3(0.0), T = vec3(0.0); float wsum = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec2 q = base + vec2(float(k & 1), float(k >> 1)) / hs;
+    vec2 f = 1.0 - abs(vUV * hs - (q * hs));
+    float dq = texture(uDH, q).r;
+    float w = max(f.x, 0.0) * max(f.y, 0.0) / (1e-4 + abs(dq - d) * 400.0) + 1e-6;
+    S += texture(uS, q).rgb * w; T += texture(uT, q).rgb * w; wsum += w;
+  }
+  o = vec4(scene * T / wsum + S / wsum, 1.0);
+}`;
+
 
 // --- forward: points (snow, copepods, bubbles, pellets, eggs, tracers)
 const VS_PTS = COMMON + `
@@ -676,7 +761,7 @@ export class Renderer {
     this.prog('wall', VS_MESH, FS_WALL); this.prog('equip', VS_MESH, FS_EQUIP); this.prog('plant', VS_MESH, FS_PLANT);
     this.prog('fish', VS_FISH, FS_FISH); this.prog('volume', VS_FULL, FS_VOLUME); this.prog('pts', VS_PTS, FS_PTS);
     this.prog('surf', VS_MESH, FS_SURF); this.prog('lens', VS_MESH, FS_LENS); this.prog('shd', VS_SHD, FS_SHD);
-    this.prog('bright', VS_FULL, FS_BRIGHT); this.prog('blur', VS_FULL, FS_BLUR); this.prog('final', VS_FULL, FS_FINAL);
+    this.prog('bright', VS_FULL, FS_BRIGHT); this.prog('blur', VS_FULL, FS_BLUR); this.prog('final', VS_FULL, FS_FINAL); this.prog('volHalf', VS_FULL, FS_VOLUME_HALF); this.prog('volComp', VS_FULL, FS_VOLCOMP);
 
     // fullscreen triangle pair
     this.quad = gl.createVertexArray(); gl.bindVertexArray(this.quad);
@@ -913,10 +998,18 @@ export class Renderer {
     const w2 = Math.max(1, w >> 1), h2 = Math.max(1, h >> 1), w4 = Math.max(1, w >> 2), h4 = Math.max(1, h >> 2);
     this.b1 = mk(w2, h2); this.b1b = mk(w2, h2); this.b2 = mk(w4, h4); this.b2b = mk(w4, h4);
     this.bs = [w2, h2, w4, h4];
+    for (const k of ['volS', 'volT', 'depthH']) if (this[k]) gl.deleteTexture(this[k]);
+    this.volS = mk(w2, h2); this.volT = mk(w2, h2);
+    this.depthH = this.tex(w2, h2, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
     const fb = (col, dep) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, col, 0); if (dep) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, dep, 0); return f; };
     for (const k of ['fbScene', 'fbComp', 'fbCompD', 'fb1', 'fb1b', 'fb2', 'fb2b']) if (this[k]) gl.deleteFramebuffer(this[k]);
     this.fbScene = fb(this.sceneT, this.depthT); this.fbComp = fb(this.compT); this.fbCompD = fb(this.compT, this.depthT);
     this.fb1 = fb(this.b1); this.fb1b = fb(this.b1b); this.fb2 = fb(this.b2); this.fb2b = fb(this.b2b);
+    if (this.fbVol) gl.deleteFramebuffer(this.fbVol);
+    this.fbVol = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbVol);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.volS, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.volT, 0);
+    this.fbDH = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbDH); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depthH, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -1129,6 +1222,26 @@ export class Renderer {
   }
 
   // ---------------------------------------------------------------- draw
+  // GPU stage timing (EXT_disjoint_timer_query_webgl2), sampled every 20th frame; results in this.gpuMs
+  gpuBegin(label) {
+    const gl = this.gl;
+    if (this.tq === undefined) this.tq = gl.getExtension('EXT_disjoint_timer_query_webgl2') || null;
+    if (!this.tq || this.frame % 20 !== 0) return;
+    if (this.qOpen) gl.endQuery(this.tq.TIME_ELAPSED_EXT);
+    const q = gl.createQuery(); gl.beginQuery(this.tq.TIME_ELAPSED_EXT, q); this.qOpen = q;
+    (this.qPend = this.qPend || []).push([label, q]);
+  }
+  gpuEnd() {
+    const gl = this.gl;
+    if (this.qOpen) { gl.endQuery(this.tq.TIME_ELAPSED_EXT); this.qOpen = null; }
+    if (!this.qPend) return;
+    this.gpuMs = this.gpuMs || {};
+    this.qPend = this.qPend.filter(([l, q]) => {
+      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) return true;
+      if (!gl.getParameter(this.tq.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; this.gpuMs[l] = +(((this.gpuMs[l] || ms) * 0.7 + ms * 0.3)).toFixed(2); }
+      gl.deleteQuery(q); return false;
+    });
+  }
   render(dtReal) {
     const gl = this.gl, sim = this.sim, env = sim.env, d = env.diag;
     this.time += dtReal; this.frame++;
@@ -1171,29 +1284,46 @@ export class Renderer {
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
-    let pr = this.progs.wall; setCommon(pr); drawMesh(this.wallMesh);
-    pr = this.progs.sand; setCommon(pr); bindTex(pr, 'uSed', this.sedTex, 0); drawMesh(this.sandMesh);
-    pr = this.progs.section; setCommon(pr); bindTex(pr, 'uSed', this.sedTex, 0); bindTex(pr, 'uSandFront', this.sandFront, 1); drawMesh(this.sectionMesh);
-    pr = this.progs.rock; setCommon(pr); drawMesh(this.rockMesh);
-    pr = this.progs.equip; setCommon(pr); gl.uniform1f(pr.u.uHeat, env.heaterState ? 1 : 0.0); gl.uniform1f(pr.u.uLampGlow, lvl); drawMesh(this.equipMesh);
-    if (this.plantN) { pr = this.progs.plant; setCommon(pr); gl.bindVertexArray(this.plantVao); gl.drawElements(gl.TRIANGLES, this.plantN, gl.UNSIGNED_INT, 0); }
+    // near-to-far so the depth test rejects hidden pixels before their (expensive) shading runs
+    this.gpuBegin('fish');
+    let pr;
     if (this.nInst) {
       pr = this.progs.fish; setCommon(pr); bindTex(pr, 'uInst', this.instTex, 2);
       gl.bindVertexArray(this.fishVao); gl.drawElementsInstanced(gl.TRIANGLES, this.fishN, gl.UNSIGNED_SHORT, 0, this.nInst);
     }
-
+    this.gpuBegin('rock');
+    pr = this.progs.rock; setCommon(pr); drawMesh(this.rockMesh);
+    pr = this.progs.equip; setCommon(pr); gl.uniform1f(pr.u.uHeat, env.heaterState ? 1 : 0.0); gl.uniform1f(pr.u.uLampGlow, lvl); drawMesh(this.equipMesh);
+    this.gpuBegin('opaque');
+    pr = this.progs.sand; setCommon(pr); bindTex(pr, 'uSed', this.sedTex, 0); drawMesh(this.sandMesh);
+    pr = this.progs.section; setCommon(pr); bindTex(pr, 'uSed', this.sedTex, 0); bindTex(pr, 'uSandFront', this.sandFront, 1); drawMesh(this.sectionMesh);
+    pr = this.progs.wall; setCommon(pr); drawMesh(this.wallMesh);
+    this.gpuBegin('plants');
+    if (this.plantN) { pr = this.progs.plant; setCommon(pr); gl.bindVertexArray(this.plantVao); gl.drawElements(gl.TRIANGLES, this.plantN, gl.UNSIGNED_INT, 0); }
     // ---- volume
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbComp); gl.disable(gl.DEPTH_TEST);
-    pr = this.progs.volume; setCommon(pr);
-    bindTex(pr, 'uScene', this.sceneT, 0); bindTex(pr, 'uDepth', this.depthT, 1); bindTex(pr, 'uFA', this.texA, 2); bindTex(pr, 'uFB', this.texB, 3);
+    this.gpuBegin('volume');
+    // in-water scattering is soft, so it is marched at half resolution and composited with a depth-aware upsample
+    const room = [0.004 + lamp[0] * 0.004, 0.005 + lamp[1] * 0.005, 0.007 + lamp[2] * 0.006];
+    const [vw2, vh2] = this.bs;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fbScene); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fbDH);
+    gl.blitFramebuffer(0, 0, this.W, this.H, 0, 0, vw2, vh2, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbVol); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.viewport(0, 0, vw2, vh2);
+    pr = this.progs.volHalf; setCommon(pr);
+    bindTex(pr, 'uDepth', this.depthH, 1); bindTex(pr, 'uFA', this.texA, 2); bindTex(pr, 'uFB', this.texB, 3);
     gl.uniformMatrix4fv(pr.u.uInvVP, false, this.invVP); gl.uniform1f(pr.u.uFrame, this.frame % 64);
     gl.uniform1f(pr.u.uBubble, P.airRate > 0 ? 0.05 : 0);
-    gl.uniform3fv(pr.u.uRoom, [0.004 + lamp[0] * 0.004, 0.005 + lamp[1] * 0.005, 0.007 + lamp[2] * 0.006]);
+    gl.bindVertexArray(this.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbComp); gl.viewport(0, 0, this.W, this.H);
+    pr = this.progs.volComp; setCommon(pr);
+    bindTex(pr, 'uScene', this.sceneT, 0); bindTex(pr, 'uDepth', this.depthT, 1); bindTex(pr, 'uS', this.volS, 2); bindTex(pr, 'uT', this.volT, 3); bindTex(pr, 'uDH', this.depthH, 4);
+    gl.uniform3fv(pr.u.uRoom, room);
     gl.bindVertexArray(this.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     // ---- forward: surface, lens, particles (depth-tested, no depth write)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbCompD);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.gpuBegin('surface');
     pr = this.progs.surf; setCommon(pr); drawMesh(this.surfMesh);
     const lensTarget = this.lens !== 'none' ? 1 : 0;
     this.lensA += (lensTarget - this.lensA) * 0.12;
@@ -1203,6 +1333,7 @@ export class Renderer {
       drawMesh(this.lensMesh);
     }
     if (this.nPts) {
+    this.gpuBegin('points');
       pr = this.progs.pts; setCommon(pr);
       gl.uniform1f(pr.u.uPx, this.pxScale);
       gl.uniform3fv(pr.u.uKc, [0.32, 0.075, 0.035]);
@@ -1213,6 +1344,7 @@ export class Renderer {
     // ---- bloom
     const full = (prog, fb, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.bindVertexArray(this.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
     const [w2, h2, w4, h4] = this.bs;
+    this.gpuBegin('bloom');
     pr = this.progs.bright; gl.useProgram(pr.p); bindTex(pr, 'uT', this.compT, 0); gl.uniform1f(pr.u.uExp, this.exposure); full(pr, this.fb1, w2, h2);
     pr = this.progs.blur; gl.useProgram(pr.p);
     bindTex(pr, 'uT', this.b1, 0); gl.uniform2f(pr.u.uD, 1 / w2, 0); full(pr, this.fb1b, w2, h2);
@@ -1222,10 +1354,12 @@ export class Renderer {
     bindTex(pr, 'uT', this.b2b, 0); gl.uniform2f(pr.u.uD, 2 / w4, 0); full(pr, this.fb2, w4, h4);
     bindTex(pr, 'uT', this.b2, 0); gl.uniform2f(pr.u.uD, 0, 2 / h4); full(pr, this.fb2b, w4, h4);
     // ---- final
+    this.gpuBegin('final');
     pr = this.progs.final; gl.useProgram(pr.p);
     bindTex(pr, 'uT', this.compT, 0); bindTex(pr, 'uB1', this.b1, 1); bindTex(pr, 'uB2', this.b2b, 2);
     gl.uniform1f(pr.u.uExp, this.exposure); gl.uniform1f(pr.u.uTime, this.time); gl.uniform2f(pr.u.uRes, this.W, this.H); gl.uniform1f(pr.u.uSat, (this.view && this.view.sat) || 1);
     full(pr, null, this.W, this.H);
+    this.gpuEnd();
     gl.bindVertexArray(null);
   }
 }

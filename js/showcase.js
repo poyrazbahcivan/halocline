@@ -138,7 +138,7 @@ async function boot() {
     while (sim.day < target) { const t0 = performance.now(); while (performance.now() - t0 < 40 && sim.day < target) sim.advance(64); bar.style.width = (sim.day / target * 100).toFixed(0) + '%'; await tick(); }
   } else bar.style.width = '100%';
   const renderer = new Renderer($('#gl'), sim);
-  renderer.view = { floor: 0.68, gain: 1.5, amb: 2.4, sat: 1.14, vivid: 0.75 };   // brighter, gallery-lit tank; nights read as cool blue
+  renderer.view = { floor: 0.68, gain: 1.32, amb: 2.2, sat: 1.14, vivid: 0.75 };   // brighter, gallery-lit tank; nights read as cool blue
   const save = () => engine ? Promise.resolve() : saveTank(sim).catch(e => console.warn('Save failed', e));
   if (!engine) {
     if (!sim.flags.savedOnce) { sim.flags.savedOnce = true; save(); }
@@ -149,10 +149,15 @@ async function boot() {
   const SPEED = Math.max(1, Math.min(8, +(new URLSearchParams(location.search).get('speed')) || (engine ? 1 : 3)));
   const dir = new Director(sim, renderer.cam), rail = new Rail(sim);
   new ResizeObserver(() => renderer.resize()).observe($('#gl'));
-  $('#boot').classList.add('out');
-  if (engine) setTimeout(() => dir.caption({ text: [`Day ${Math.floor(sim.day)}`, `generation ${engine.gen} · live sample of the evolving tank`] }), 2500);
-  let last = performance.now(), stepMs = 0.6, perfT = 0, perfN = 0, keepT = 0;
+  // keep the loading screen up while shaders compile and the first frames settle, so start-up stutter is never seen
+  setTimeout(() => $('#boot').classList.add('out'), 3500);
+  if (engine) setTimeout(() => dir.caption({ text: [`Day ${Math.floor(sim.day)}`, `generation ${engine.gen} · live sample of the evolving tank`] }), 5000);
+  let last = performance.now(), stepMs = 0.6, perfT = 0, perfN = 0, keepT = 0, fpsT = 0, fpsN = 0, hitches = 0;
+  // pacing: a steady frame rate (default 30) at a fixed render scale beats a jittery 60 at a blurry, hunting resolution
+  const QS = new URLSearchParams(location.search), FPS = +(QS.get('fps') || 30), FIX = QS.get('scale') || '0.85';
+  if (FIX) { renderer.scale = Math.max(0.4, Math.min(1, +FIX)); renderer.resize(); }
   const loop = now => {
+    if (now - last < 1000 / FPS - 4) { requestAnimationFrame(loop); return; }
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     // behaviour in real time (natural swimming); #fast runs the biology four times quicker
     const want = Math.round(SPEED * dt / DT_B) || 1;
@@ -163,6 +168,11 @@ async function boot() {
     renderer.render(dt);
     rail.frame(dt);
     perfT += dt; perfN++;
+    fpsT += dt; fpsN++; if (dt > 0.05) hitches++;
+    if (fpsT > 10) { const gl = renderer.gl, ext = gl.getExtension('WEBGL_debug_renderer_info');
+      fetch('perf', { method: 'POST', body: JSON.stringify({ at: Date.now(), fps: +(fpsN / fpsT).toFixed(1), hitches, scale: +renderer.scale.toFixed(2), canvas: [renderer.W, renderer.H], stepMs: +stepMs.toFixed(3), fish: sim.biota.fish.length, gpuMs: renderer.gpuMs || null, gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '?' }) }).catch(() => {});
+      fpsT = 0; fpsN = 0; hitches = 0; }
+    if (perfT > 3 && FIX) { perfT = 0; perfN = 0; }
     if (perfT > 3) { const avg = perfT / perfN; if (avg > 1 / 38 && renderer.scale > 0.55) { renderer.scale -= 0.1; renderer.resize(); } else if (avg < 1 / 56 && renderer.scale < 1) { renderer.scale = Math.min(1, renderer.scale + 0.05); renderer.resize(); } perfT = 0; perfN = 0; }
     requestAnimationFrame(loop);
   };
