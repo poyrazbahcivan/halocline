@@ -1,0 +1,206 @@
+// Orchestrates the coupled system: behaviour (real time) -> hydrodynamics -> chemistry,
+// physiology and population processes (biological clock), plus scheduling and events.
+import { P, PRESETS, resetParams } from './params.js';
+import { RNG } from './rng.js';
+import { buildTerrain, LX, LY, LZ } from './terrain.js';
+import { Environment } from './env.js';
+import { Biota } from './biota.js';
+import { SpeciesRegistry } from './species.js';
+import { Analytics } from './analytics.js';
+import { FOUNDERS, founderPools } from './genome.js';
+
+export const DT_B = 1 / 60;
+
+export class Simulation {
+  constructor(seed = 4127, startHour = 11) {
+    this.seed = seed;
+    this.rng = new RNG(seed);
+    this.ter = buildTerrain(seed);
+    this.env = new Environment(this.ter);
+    this.env.init(this.rng);
+    this.events = [];
+    this.species = new SpeciesRegistry(this.rng);
+    this.byId = new Map();
+    this.biota = new Biota(this);
+    this.analytics = new Analytics(this);
+    this.day = startHour / 24;
+    this.steps = 0;
+    this.spawns = 0; this.hybridSpawns = 0;
+    this.pools = FOUNDERS.map(() => founderPools(this.rng));
+    this.biota.seedPlants();
+    this.biota.seedFounders(this.day, this.pools);
+    for (const f of this.biota.fish) this.byId.set(f.id, f);
+    this.nextCensus = this.day + 0.05;
+    this.nextSample = this.day;
+    this.nextFlow = this.day;
+    this.lastWC = 0;
+    this.fedKeys = new Set();
+    this.flags = {};
+    this.selected = null;
+    this.frame = 0;
+    // spin up circulation and chemistry
+    this.env.computeLight(this.hour);
+    for (let k = 0; k < 240; k++) this.env.stepFluid(1 / 30, 25.3, 35);
+    this.env.computeDiag();
+    this.species.census(this.biota.fish, this.biota.eggs, this.day);
+    this.analytics.sample(this.day);
+    this.log('system', `Mesocosm filled: ${(this.env.volume * 1000).toFixed(0)} L display tank + ${(P.filterVol * 1000).toFixed(0)} L sump, ${this.biota.plants.length} macrophyte shoots, ${this.biota.fish.length} founders of ${FOUNDERS.length} species.`);
+  }
+
+  get hour() { return ((this.day % 1) + 1) % 1 * 24; }
+  roomT() { return P.roomT + P.roomSwing * Math.cos(2 * Math.PI * (this.hour - 15) / 24); }
+
+  log(type, text) {
+    this.events.push({ day: this.day, type, text });
+    if (this.events.length > 500) this.events.shift();
+    if (this.onEvent) this.onEvent(this.events[this.events.length - 1]);
+  }
+
+  // Advance n behavioural steps of 1/60 s and the coupled slow processes.
+  advance(n) {
+    if (n <= 0) return;
+    const b = this.biota, env = this.env;
+    for (let k = 0; k < n; k++) {
+      b.step(DT_B, this.day, this.hour, this.steps);
+      b.movePellets(DT_B);
+      b.moveCorpses(DT_B);
+      this.day += DT_B * P.chrono / 86400;
+      this.steps++;
+      this.schedule();
+    }
+    const realDt = n * DT_B;
+    const nf = Math.min(3, Math.max(1, Math.ceil(realDt / (1 / 20))));
+    const d = env.diag;
+    for (let k = 0; k < nf; k++) env.stepFluid(realDt / nf, d.T || 25, d.S || 35);
+    // chemistry & slow biology integrate accumulated biological time (≥ 60 s, ≤ 600 s per call)
+    this.chemAcc = (this.chemAcc || 0) + realDt;
+    let ran = 0;
+    if (this.chemAcc * P.chrono >= 60) {
+      const bio = this.chemAcc * P.chrono;
+      const nc = Math.max(1, Math.ceil(bio / 600));
+      for (let k = 0; k < nc; k++) {
+        env.stepChem(this.chemAcc / nc, bio / nc, this.hour, this.roomT());
+        b.bioStep(bio / nc, this.day);
+      }
+      this.chemAcc = 0; ran = nc;
+    }
+    this.frame++;
+    if (ran && (this.frame % 4 === 0 || ran > 1 || n > 8)) env.computeDiag();
+    this.periodic();
+  }
+
+  schedule() {
+    // feeding at 10:00 and evenly spaced through the photoperiod
+    if (P.feedOn && P.feedGrams > 0) {
+      const h = this.hour, dayN = Math.floor(this.day);
+      const span = Math.max(1, P.photoperiod - 3);
+      for (let k = 0; k < P.feedTimes; k++) {
+        const fh = P.lightsOn + 1 + k * span / Math.max(1, P.feedTimes - 1 || 1) * (P.feedTimes > 1 ? 1 : 0);
+        const key = dayN * 10 + k;
+        if (h >= fh % 24 && h < fh % 24 + 0.5 && !this.fedKeys.has(key)) {
+          this.fedKeys.add(key);
+          if (this.fedKeys.size > 50) this.fedKeys.delete(this.fedKeys.values().next().value);
+          this.biota.dropFood(P.feedGrams / P.feedTimes);
+        }
+      }
+    }
+  }
+
+  periodic() {
+    const day = this.day, d = this.env.diag;
+    if (day >= this.nextFlow) {
+      this.biota.rollFlows(0.05);
+      this.nextFlow = day + 0.05;
+    }
+    if (day >= this.nextCensus) {
+      const ev = this.species.census(this.biota.fish, this.biota.eggs, day);
+      for (const e of ev) this.log(e.type, e.text);
+      this.biota.updateMHC();
+      this.analytics.trophic();
+      this.nextCensus = day + 0.25;
+      // stocking / immigration
+      if (P.immigration > 0) {
+        const expect = P.immigration * 0.25;
+        const k = this.rng.poisson(expect);
+        for (let i = 0; i < k; i++) this.stock(this.rng.int(FOUNDERS.length), 1, true);
+      }
+      // environmental alarms (hysteresis)
+      this.alarm('hypoxia', d.minO2 < 60, d.minO2 > 90, () => `Hypoxia: minimum dissolved O₂ fell to ${d.minO2.toFixed(0)} µM (${(d.minO2 * 0.032).toFixed(2)} mg/L).`, 'Oxygen recovered above 90 µM.');
+      this.alarm('bloom', d.chl > 6, d.chl < 3, () => `Phytoplankton bloom: Chl-a ${d.chl.toFixed(1)} mg/m³, Kd ${d.kd.toFixed(2)} m⁻¹.`, 'Bloom collapsed.');
+      this.alarm('ammonia', d.NH3 > 1.2, d.NH3 < 0.6, () => `Ammonia stress: un-ionised NH₃ ${d.NH3.toFixed(2)} µM.`, 'NH₃ back below 0.6 µM.');
+      this.alarm('heat', d.T > 29.5, d.T < 28.5, () => `Thermal stress: tank at ${d.T.toFixed(1)} °C.`, 'Temperature back below 28.5 °C.');
+      this.alarm('acid', d.pH < 7.75, d.pH > 7.9, () => `Acidification: pH ${d.pH.toFixed(2)}, Ω_arag ${d.omega.toFixed(2)}.`, 'pH recovered.');
+      this.alarm('anoxic', d.H2S > 60, d.H2S < 30, () => `Sediment turning sulfidic (${d.H2S.toFixed(0)} mmol S m⁻²); redox layer at ${(d.RPD * 1000).toFixed(0)} mm.`, 'Sediment re-oxidised.');
+      const e = this.analytics.t.length;
+      if (e && this.biota.fish.length === 0 && !this.flags.dead) { this.flags.dead = true; this.log('extinction', 'All fish are dead. The microbial and plant loops continue.'); }
+    }
+    if (day >= this.nextSample) { this.analytics.sample(day); this.nextSample = day + 0.1; }
+    if (P.wcAuto && day - this.lastWC >= P.wcInterval) { this.waterChange(P.wcPct / 100, true); }
+  }
+
+  alarm(key, on, off, msgOn, msgOff) {
+    if (!this.flags[key] && on) { this.flags[key] = true; this.log('alarm', msgOn()); }
+    else if (this.flags[key] && off) { this.flags[key] = false; this.log('recover', msgOff); }
+  }
+
+  // ------------------------------------------------------------------ hooks
+  register(f) { this.byId.set(f.id, f); }
+  onBirth(f, egg) {
+    this.byId.set(f.id, f);
+    const m = this.byId.get(egg.mom), d = this.byId.get(egg.dad);
+    if (m) m.offspring++;
+    if (d) d.offspring++;
+    this.analytics.recordBirth(f, egg);
+  }
+  onDeath(f) {
+    this.byId.delete(f.id);
+    this.analytics.recordDeath(f);
+    if (this.selected === f) { this.selectedDeath = { id: f.id, cause: f.cause, day: f.deathDay }; }
+  }
+  onSpawn(fem, male, n, dist) {
+    this.spawns++;
+    if (fem.sp !== male.sp) {
+      this.hybridSpawns++;
+      const a = this.species.get(fem.sp), b = this.species.get(male.sp);
+      if (this.rng.f() < 0.3) this.log('hybrid', `Hybrid spawning: ${a.name} ♀ × ${b.name} ♂ (D = ${dist.toFixed(3)}, ${n} eggs).`);
+    }
+  }
+
+  // ------------------------------------------------------------------ interventions
+  feedNow() { this.biota.dropFood(Math.max(0.5, P.feedGrams / P.feedTimes)); this.log('keeper', 'Keeper added a feeding.'); }
+  waterChange(frac, auto = false) {
+    this.env.waterChange(frac, this.rng);
+    this.lastWC = this.day;
+    this.log('keeper', `${auto ? 'Scheduled' : 'Manual'} water change: ${(frac * 100).toFixed(0)} % of system volume replaced.`);
+  }
+  outbreak() { this.biota.outbreak(5); this.log('alarm', 'Pathogen introduced: 5 hosts infected, water inoculated.'); }
+  stock(k, n, quiet = false) {
+    const fd = FOUNDERS[k];
+    let sp = this.species.list.find(s => s.id === fd.spId && s.extinct === null);
+    if (!sp) {
+      sp = this.species.create({ genus: fd.genus, epithet: fd.epithet + (this.species.used.has(fd.genus + ' ' + fd.epithet) ? ' (restocked)' : ''), founder: true, day: this.day });
+      fd.spId = sp.id;
+    }
+    for (let i = 0; i < n; i++) { const f = this.biota.spawnFounder(fd, sp.id, this.pools[k], this.day, true); this.byId.set(f.id, f); }
+    if (!quiet) this.log('keeper', `Stocked ${n} × ${sp.name}.`);
+  }
+  applyPreset(id) {
+    const pr = PRESETS.find(p => p.id === id);
+    if (!pr) return;
+    resetParams();
+    Object.assign(P, pr.set);
+    this.log('keeper', `Scenario: ${pr.name}. ${pr.desc}`);
+  }
+
+  // ------------------------------------------------------------------ queries
+  pick(x, y, z) {
+    let best = null, bd = 1e9;
+    for (const f of this.biota.fish) {
+      const d = Math.hypot(f.x - x, f.y - y);
+      if (d < bd) { bd = d; best = f; }
+    }
+    return bd < 0.12 ? best : null;
+  }
+}
+
+export { LX, LY, LZ };

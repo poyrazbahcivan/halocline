@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halocline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,500;1,400;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="boot"><div class="bootbox"><h1>Halocline</h1><p>A closed marine mesocosm in which fish evolve.</p><div id="bootbar"><i></i></div><p id="bootnote">Loading</p></div></div>
+
+<div id="app">
+  <header id="bar">
+    <div class="brand"><span class="name">Halocline</span><span class="sub">closed-system evolutionary mesocosm · 3.2 m³</span></div>
+    <div class="clock"><b id="day">Day 0</b><span id="hour">00:00</span><span id="phase"></span></div>
+    <div class="transport">
+      <button id="play" aria-pressed="true">Pause</button>
+      <div id="speeds" role="group" aria-label="Simulation speed"><button data-s="1">1×</button><button data-s="4">4×</button><button data-s="16">16×</button><button data-s="64">64×</button></div>
+      <span id="rate"></span>
+    </div>
+    <div class="tools">
+      <label class="sel"><span>Lens</span><select id="lens"></select></label>
+      <button id="act-feed" title="Drop a feeding of pellets">Feed</button>
+      <button id="act-wc" title="Replace 20 % of the system water with fresh seawater">Water change</button>
+      <button id="act-outbreak" title="Infect five hosts and inoculate the water">Pathogen</button>
+      <select id="act-stock" aria-label="Stock fish"></select>
+      <select id="act-scenario" aria-label="Scenario"></select>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="gl" aria-label="Rendered aquarium"></canvas>
+    <canvas id="hud"></canvas>
+    <div id="legend"></div>
+    <div id="census"></div>
+    <div id="lenskey" hidden></div>
+    <div id="toasts"></div>
+    <button id="resetview" title="Reset camera (R)">Reset view</button>
+    <div id="hint">Drag to orbit · right-drag or shift-drag to pan · scroll to zoom · click a fish</div>
+  </main>
+
+  <aside id="side">
+    <nav id="sidetabs" role="tablist"><button data-t="water" aria-selected="true">Water</button><button data-t="specimen" aria-selected="false">Specimen</button><button data-t="species" aria-selected="false">Species</button></nav>
+    <div class="sidepane" id="p-water"></div>
+    <div class="sidepane" id="p-specimen" hidden></div>
+    <div class="sidepane" id="p-species" hidden></div>
+    <p id="varcount"></p>
+  </aside>
+
+  <section id="dock">
+    <nav id="docktabs" role="tablist">
+      <button data-t="lineage" aria-selected="true">Lineages</button><button data-t="phylo" aria-selected="false">Phylogeny</button>
+      <button data-t="traits" aria-selected="false">Trait space</button><button data-t="selection" aria-selected="false">Selection</button>
+      <button data-t="genetics" aria-selected="false">Genetics</button><button data-t="web" aria-selected="false">Food web</button>
+      <button data-t="mort" aria-selected="false">Mortality</button><button data-t="chem" aria-selected="false">Chemistry</button>
+      <button data-t="params" aria-selected="false">Parameters</button><button data-t="methods" aria-selected="false">Methods</button>
+      <button data-t="log" aria-selected="false">Log</button>
+      <button id="dockToggle" title="Collapse or expand the dock">▾</button>
+    </nav>
+    <div class="dockpane" id="d-lineage"><canvas id="c-lineage" class="fig"></canvas></div>
+    <div class="dockpane" id="d-phylo" hidden><canvas id="c-phylo" class="fig"></canvas></div>
+    <div class="dockpane" id="d-traits" hidden>
+      <div class="ctl"><label>x <select id="tx"></select></label><label>y <select id="ty"></select></label><span class="note">Every living fish; ellipses are ±1 SD around species means.</span></div>
+      <canvas id="c-traits" class="fig short"></canvas></div>
+    <div class="dockpane" id="d-selection" hidden><div id="selbody" class="pad"></div></div>
+    <div class="dockpane" id="d-genetics" hidden><div id="genbody" class="pad"></div></div>
+    <div class="dockpane" id="d-web" hidden><canvas id="c-web" class="fig"></canvas></div>
+    <div class="dockpane" id="d-mort" hidden><canvas id="c-mort" class="fig"></canvas></div>
+    <div class="dockpane" id="d-chem" hidden><div id="chemgrid"></div></div>
+    <div class="dockpane" id="d-params" hidden>
+      <div class="ctl"><input id="psearch" type="search" placeholder="Search 159 parameters" aria-label="Search parameters"><button id="preset-reset">Reset all</button><span class="note">Double-click a slider to restore its reference value. Changes act immediately.</span></div>
+      <div id="presets"></div>
+      <div id="parambody"></div>
+    </div>
+    <div class="dockpane" id="d-methods" hidden>
+      <article class="methods">
+        <h2>Methods</h2>
+        <p class="lede">Halocline couples a resolved two-dimensional hydrodynamic and biogeochemical model of a 3.0 × 1.4 × 0.9 m reef aquarium (3.1 m³ display, 0.12 m³ sump) to an individual-based population of diploid fish whose genes set their bodies, physiology, life history and behaviour. Nothing about adaptation is scripted: selection emerges from who eats, grows, survives and mates.</p>
+
+        <h3>Time</h3>
+        <p>Behaviour runs in real time at 60 steps s⁻¹. Physiology, chemistry and plant growth run on a biological clock 720 times faster (one day per two minutes at 1×), integrated in sub-steps of at most 600 s. The separation mirrors the field: a fish's swimming happens in seconds, its growth over days, evolution over generations.</p>
+
+        <h3>Hydrodynamics</h3>
+        <p>A 96 × 45 vertical section (3.125 cm cells) is solved with stable fluids (Stam 1999): semi-Lagrangian advection, pressure projection by Gauss–Seidel relaxation with no-flux rock and sediment, vorticity confinement, and Boussinesq buoyancy from the seawater equation of state ρ = 1023.3 [1 − α(T − 25) + β(S − 35)]. Forcing comes from the return-pump jet, the overflow intake, the bubble plume above the airstone and heater convection. Seventeen scalar fields are advected with a mass-conserving correction and diffused implicitly by alternating-direction tridiagonal solves on every contiguous water segment (Thomas algorithm).</p>
+
+        <h3>Heat and water budget</h3>
+        <p>A thermostat with hysteresis drives a 500 W heater sensed by the sonde; a chiller, the lamp, conduction through the glass (U·A·ΔT to a room with a diel temperature cycle), latent heat of evaporation from the bulk formula, and automatic top-off with fresh water close the budget. Salinity follows evaporation and top-off exactly.</p>
+
+        <h3>Light</h3>
+        <p>LED photoperiod with dawn and dusk ramps and moonlight. PAR decays down each column by Beer–Lambert, I(z) = I₀ exp(−∫K<sub>d</sub> dz), with K<sub>d</sub> = K<sub>w</sub> + k<sub>chl</sub>·Chl + k<sub>CDOM</sub>·DOC + k<sub>p</sub>·POC + canopy self-shading from the simulated leaf area. The renderer applies the same optics per colour channel: absorption by water, phytoplankton and CDOM, scattering by particles, and single scattering of the downwelling light along every view ray.</p>
+
+        <h3>Carbonate chemistry and gases</h3>
+        <p>DIC and total alkalinity are state variables; pH (total scale) is solved per cell by Newton iteration on the alkalinity equation including borate and water, with K₁, K₂ from Lueker et al. (2000), K<sub>B</sub> from Dickson (1990), K<sub>w</sub> from Millero (1995), CO₂ solubility from Weiss (1974) and O₂ solubility from Weiss (1970). Aragonite saturation uses the Mucci (1983) solubility product and drives calcification by coralline algae on rock surfaces. Air–sea exchange uses a piston velocity that increases with surface agitation; the airstone adds bubble-mediated exchange. Un-ionised ammonia follows Emerson et al. (1975) with a seawater ionic-strength shift.</p>
+
+        <h3>Nutrients and microbes</h3>
+        <p>Nitrogen cycles through ammonium, nitrite and nitrate via two nitrifier guilds (AOB, NOB) with Monod kinetics, O₂ limitation and Q₁₀ temperature dependence, growing both in the water and on the sump biomedia. Bacterioplankton consume DOC with a growth efficiency, remineralise to Redfield stoichiometry (C:N:P = 106:16:1) and are grazed. Phytoplankton grow on light (Jassby–Platt tanh P–I curve), DIN and phosphate, sink, and are grazed by zooplankton (Holling type II); zooplankton migrate vertically by day and night. A lit refugium with a reverse photoperiod hosts harvested macroalgae (nutrient export) and benthic copepods whose nauplii seed the display tank.</p>
+
+        <h3>Sediment</h3>
+        <p>Each column carries an organic carbon inventory that decays through the O₂ → NO₃⁻ → SO₄²⁻ oxidant cascade. Denitrification removes nitrogen; sulfate reduction builds a sulfide pool that re-oxidises at the interface, and white sulfur-bacteria mats appear when it accumulates. The oxygen penetration depth follows δ = 2D C₀ / J for zero-order consumption; the redox discontinuity layer shown in the glass cross-section deepens and shoals with oxidant supply. Phosphate sorbs to oxidised sediment and is released under anoxia.</p>
+
+        <h3>Macrophytes</h3>
+        <p>Seagrass and brown macroalgae are explicit shoots with individual blades. Growth follows light, temperature, and N and P from the water or, for seagrass, from porewater through the roots; respiration, leaf turnover, clonal recruitment and self-shading (θ-logistic) complete the balance. Epiphytes foul leaves under high nutrients; grazers crop epiphytes first, a mesograzer mutualism, before biting leaf tissue.</p>
+
+        <h3>Genome</h3>
+        <p>Every fish is diploid at 244 loci on eight linkage groups: 46 quantitative loci (morphology, pigmentation, physiology, life history, behaviour), two MHC class II loci, 183 loci encoding the weights of its neural controller, 12 neutral microsatellites and an XY sex locus. Meiosis places Poisson-distributed crossovers along each chromosome, so linked loci travel together. Mutation is heavy-tailed (mostly small effects, occasionally large), microsatellites mutate by stepwise slippage, and developmental noise adds non-heritable variance, which makes measured heritabilities honest.</p>
+
+        <h3>Physiology</h3>
+        <p>Standard metabolism scales with mass and temperature by the metabolic theory of ecology, B = b₀ M<sup>3/4</sup> e<sup>−E/kT</sup> (Gillooly et al. 2001). Swimming costs hydrodynamic power, ½ρC<sub>d</sub>SU³ with undulatory drag augmentation (Lighthill 1971), capped at aerobic scope. Ingested energy passes through a gut with finite capacity and digestion rate, then a κ-rule allocates assimilate between maintenance, somatic growth and reproduction (Kooijman's dynamic energy budget). Thermal performance curves, critical O₂ thresholds, ammonia, nitrite and sulfide toxicity accumulate damage. Mortality combines Gompertz senescence, size-dependent background risk, starvation, physiological damage, predation and disease.</p>
+
+        <h3>Behaviour</h3>
+        <p>Each fish senses food, predators, conspecifics, mates, oxygen and temperature gradients, light and its own state. Fourteen inputs feed a recurrent network of eight hidden units that outputs seven drives (forage, flee, school, court, explore, rest, speed); steering blends them with schooling rules (separation, alignment, cohesion), obstacle avoidance and nest guarding. Predators are gape-limited; planktivores clear zooplankton from the water they swim through; benthic gobies process the sediment surface. Tail-beat frequency follows Bainbridge (1958).</p>
+
+        <h3>Reproduction and speciation</h3>
+        <p>Females choose among courting males by preferred hue, male ornament, size and phenotypic similarity to themselves, so mate choice can reinforce divergence. Benthic spawners lay on the bed and the male guards the clutch; others scatter eggs on vegetation. Egg development is degree-day driven; hybrid viability declines with genetic distance. The census clusters each species in genotype space four times a day; a lineage that stays split into two well-separated clusters on consecutive censuses is named as a new species, and extinct lineages are recorded.</p>
+
+        <h3>Disease</h3>
+        <p>A waterborne pathogen spreads by contact and from the water (SIR dynamics with recovery and acquired immunity). Resistance rises with MHC heterozygosity and with the rarity of the host's MHC alleles, giving negative frequency-dependent selection on the immune genes.</p>
+
+        <h3>Measurement</h3>
+        <p>Lande–Arnold selection gradients regress relative lifetime reproductive success on standardised traits of born individuals. Heritability is the mid-parent–offspring slope. Microsatellites give observed and expected heterozygosity, F<sub>IS</sub>, allelic richness and Nei's G<sub>ST</sub> between tank halves; MHC genotypes are tested for Hardy–Weinberg proportions. Trophic levels are computed from realised diet fluxes.</p>
+
+        <h3>Calibration</h3>
+        <p>Reference conditions hold 25.5 °C, 35 psu, O₂ near saturation, pH 7.9 to 8.0 and low nutrients over 30-day headless test runs, with all three founder species reproducing. Scenarios stress single processes (eutrophication, heatwave, pump failure, acidification, starvation, epizootic). Rates are within published ranges but tuned for a living tank, not fitted to one dataset; read outcomes as mechanisms at work rather than predictions.</p>
+
+        <h3>References</h3>
+        <ol class="refs">
+          <li>Bainbridge R. 1958. The speed of swimming of fish as related to size and to the frequency and amplitude of the tail beat. J Exp Biol 35:109–133.</li>
+          <li>Dickson AG. 1990. Thermodynamics of the dissociation of boric acid in synthetic seawater. Deep-Sea Res 37:755–766.</li>
+          <li>Emerson K, Russo RC, Lund RE, Thurston RV. 1975. Aqueous ammonia equilibrium calculations. J Fish Res Board Can 32:2379–2383.</li>
+          <li>Gillooly JF, Brown JH, West GB, Savage VM, Charnov EL. 2001. Effects of size and temperature on metabolic rate. Science 293:2248–2251.</li>
+          <li>Jassby AD, Platt T. 1976. Mathematical formulation of the relationship between photosynthesis and light for phytoplankton. Limnol Oceanogr 21:540–547.</li>
+          <li>Kooijman SALM. 2010. Dynamic Energy Budget Theory for Metabolic Organisation. Cambridge University Press.</li>
+          <li>Lande R, Arnold SJ. 1983. The measurement of selection on correlated characters. Evolution 37:1210–1226.</li>
+          <li>Lighthill MJ. 1971. Large-amplitude elongated-body theory of fish locomotion. Proc R Soc B 179:125–138.</li>
+          <li>Lueker TJ, Dickson AG, Keeling CD. 2000. Ocean pCO₂ calculated from DIC, alkalinity and equations for K₁ and K₂. Mar Chem 70:105–119.</li>
+          <li>Millero FJ. 1995. Thermodynamics of the carbon dioxide system in the oceans. Geochim Cosmochim Acta 59:661–677.</li>
+          <li>Mucci A. 1983. The solubility of calcite and aragonite in seawater. Am J Sci 283:780–799.</li>
+          <li>Nei M. 1973. Analysis of gene diversity in subdivided populations. PNAS 70:3321–3323.</li>
+          <li>Stam J. 1999. Stable fluids. SIGGRAPH 99:121–128.</li>
+          <li>Weiss RF. 1970. The solubility of nitrogen, oxygen and argon in water and seawater. Deep-Sea Res 17:721–735.</li>
+          <li>Weiss RF. 1974. Carbon dioxide in water and seawater: the solubility of a non-ideal gas. Mar Chem 2:203–215.</li>
+        </ol>
+      </article>
+    </div>
+    <div class="dockpane" id="d-log" hidden>
+      <div class="ctl" id="logf"><button data-f="all" aria-pressed="true">All</button><button data-f="evo" aria-pressed="false">Evolution</button><button data-f="alarm" aria-pressed="false">Alarms</button><button data-f="keeper" aria-pressed="false">Keeper</button></div>
+      <div id="logbody"></div>
+    </div>
+  </section>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

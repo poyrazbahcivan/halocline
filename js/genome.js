@@ -1,0 +1,305 @@
+// Diploid genome with linkage, meiotic recombination, mutation and expression.
+// Every individual carries two haplotypes (maternal a, paternal b). Quantitative
+// loci are additive (genotypic value = allele mean); phenotype adds developmental noise.
+import { P } from './params.js';
+
+export const LOCI = [];
+export const L = {};            // name -> index
+export const CHROMS = [
+  { id: 'morph', name: 'Chr 1 · morphology', len: 1.0 },
+  { id: 'pigment', name: 'Chr 2 · pigmentation', len: 1.0 },
+  { id: 'physio', name: 'Chr 3 · physiology', len: 1.0 },
+  { id: 'life', name: 'Chr 4 · life history', len: 0.8 },
+  { id: 'behav', name: 'Chr 5 · behaviour & mate choice', len: 0.8 },
+  { id: 'neural', name: 'Chr 6 · neural network', len: 2.5 },
+  { id: 'neutral', name: 'Chr 7 · neutral microsatellites', len: 1.5 },
+  { id: 'sex', name: 'Sex chromosome', len: 0 },
+];
+
+function add(name, chr, min, max, kind = 'q', label = name, unit = '') {
+  LOCI.push({ name, chr, min, max, kind, label, unit, pos: 0 });
+}
+
+// --- Chr 1 morphology
+add('logMmax', 'morph', -0.5, 2.6, 'q', 'Asymptotic mass', 'log₁₀ g');
+add('depthR', 'morph', 0.12, 0.6, 'q', 'Body depth / length');
+add('widthR', 'morph', 0.07, 0.3, 'q', 'Body width / length');
+add('head', 'morph', 0, 1, 'q', 'Snout pointedness');
+add('depthPos', 'morph', 0.22, 0.55, 'q', 'Position of max depth');
+add('peduncle', 'morph', 0.12, 0.6, 'q', 'Caudal peduncle depth');
+add('fork', 'morph', 0, 1, 'q', 'Caudal fork');
+add('caudal', 'morph', 0.12, 0.45, 'q', 'Caudal fin size');
+add('dorsalH', 'morph', 0.04, 0.55, 'q', 'Dorsal fin height');
+add('dorsalL', 'morph', 0.12, 0.6, 'q', 'Dorsal fin length');
+add('analS', 'morph', 0.04, 0.45, 'q', 'Anal fin size');
+add('pectS', 'morph', 0.06, 0.32, 'q', 'Pectoral fin size');
+add('eye', 'morph', 0.035, 0.13, 'q', 'Eye diameter / length');
+add('gape', 'morph', 0.1, 0.9, 'q', 'Gape (max prey depth / length)');
+// --- Chr 2 pigmentation
+add('hue', 'pigment', 0, 1, 'q', 'Body hue');
+add('sat', 'pigment', 0.03, 1, 'q', 'Saturation');
+add('lum', 'pigment', 0.12, 0.88, 'q', 'Lightness');
+add('hue2', 'pigment', 0, 1, 'q', 'Pattern hue');
+add('bars', 'pigment', 0, 1, 'q', 'Vertical bars');
+add('stripes', 'pigment', 0, 1, 'q', 'Horizontal stripes');
+add('spots', 'pigment', 0, 1, 'q', 'Spots');
+add('patFreq', 'pigment', 2, 16, 'q', 'Pattern frequency');
+add('contrast', 'pigment', 0, 1, 'q', 'Pattern contrast');
+add('counter', 'pigment', 0, 1, 'q', 'Countershading');
+add('irid', 'pigment', 0, 1, 'q', 'Iridophore density');
+add('finHue', 'pigment', 0, 1, 'q', 'Fin hue');
+add('ornament', 'pigment', 0, 1, 'q', 'Male ornament (sex-limited)');
+// --- Chr 3 physiology
+add('Topt', 'physio', 16, 33, 'q', 'Thermal optimum', '°C');
+add('Tbreadth', 'physio', 1.5, 10, 'q', 'Thermal breadth', 'K');
+add('pcrit', 'physio', 25, 110, 'q', 'Critical O₂ (P_crit)', 'µM');
+add('nh3Tol', 'physio', 0.5, 3.5, 'q', 'Ammonia tolerance', '×');
+add('metab', 'physio', 0.65, 1.45, 'q', 'Metabolic pace', '×');
+add('diet', 'physio', 0, 1, 'q', 'Trophic strategy (0 herbivore → 1 carnivore)');
+add('depthPref', 'physio', 0, 1, 'q', 'Preferred height above bed');
+add('mhc1', 'physio', 0, 63, 'mhc', 'MHC class II-α');
+add('mhc2', 'physio', 0, 63, 'mhc', 'MHC class II-β');
+// --- Chr 4 life history
+add('ageMat', 'life', 3, 45, 'q', 'Age at maturity', 'd');
+add('eggE', 'life', 8, 180, 'q', 'Egg energy', 'J');
+add('kappa', 'life', 0.3, 0.92, 'q', 'κ (soma vs reproduction)');
+add('senesc', 'life', 0.3, 2.2, 'q', 'Senescence rate', '×');
+add('growth', 'life', 0.5, 1.6, 'q', 'Growth capacity', '×');
+// --- Chr 5 behaviour
+add('prefHue', 'behav', 0, 1, 'q', 'Preferred mate hue');
+add('choosy', 'behav', 0, 1, 'q', 'Choosiness');
+add('aggr', 'behav', 0, 1, 'q', 'Aggression');
+add('school', 'behav', 0, 1, 'q', 'Schooling tendency');
+add('bold', 'behav', 0, 1, 'q', 'Boldness');
+add('vision', 'behav', 0.5, 1.6, 'q', 'Visual acuity', '×');
+add('spawnSite', 'behav', 0, 1, 'q', 'Spawning site (bed → vegetation)');
+
+// --- Chr 6 neural network: 14 inputs -> 8 recurrent hidden -> 7 drives
+export const NI = 14, NH = 8, NO = 7;
+export const IN_NAMES = ['hunger', 'food', 'threat', 'crowding', 'mate', 'hypoxia', 'thermal', 'light', 'height', 'size', 'health', 'pain', 'circadian', 'bias'];
+export const OUT_NAMES = ['forage', 'flee', 'school', 'court', 'explore', 'rest', 'speed'];
+export const NN_START = LOCI.length;
+for (let i = 0; i < NI * NH; i++) add('w_ih' + i, 'neural', -6, 6, 'nn');
+for (let i = 0; i < NH; i++) add('w_rec' + i, 'neural', -3, 3, 'nn');
+for (let i = 0; i < NH * NO; i++) add('w_ho' + i, 'neural', -6, 6, 'nn');
+for (let i = 0; i < NO; i++) add('b_o' + i, 'neural', -6, 6, 'nn');
+export const NN_COUNT = LOCI.length - NN_START;
+
+// --- Chr 7 neutral microsatellites (repeat counts)
+export const MS_START = LOCI.length;
+export const N_MS = 12;
+for (let i = 0; i < N_MS; i++) add('ms' + (i + 1), 'neutral', 4, 60, 'ms', 'Microsatellite ' + (i + 1));
+
+// --- Sex: 0 = X, 1 = Y
+add('sex', 'sex', 0, 1, 'sex', 'Sex chromosome');
+
+export const NL = LOCI.length;
+LOCI.forEach((l, i) => { L[l.name] = i; });
+
+// Linkage map: loci spread evenly with jitter along each chromosome.
+for (const c of CHROMS) {
+  const idx = LOCI.map((l, i) => i).filter(i => LOCI[i].chr === c.id);
+  idx.forEach((i, k) => { LOCI[i].pos = (k + 0.5) / idx.length; });
+  c.loci = idx;
+}
+export const Q_LOCI = LOCI.map((l, i) => i).filter(i => LOCI[i].kind === 'q');
+// Loci used for species clustering & compatibility (exclude ornament: sex-limited).
+export const DIST_LOCI = Q_LOCI.filter(i => LOCI[i].name !== 'ornament');
+
+// ---------------------------------------------------------------- operations
+export function newGenome() { return { a: new Float32Array(NL), b: new Float32Array(NL) }; }
+
+// Meiosis: one recombinant haplotype from a diploid genome.
+const coBuf = new Float32Array(64);
+export function meiosis(g, rng, out) {
+  const h = out || new Float32Array(NL);
+  for (const c of CHROMS) {
+    const loci = c.loci;
+    let strand = rng.f() < 0.5 ? 0 : 1;
+    const nco = c.len > 0 ? Math.min(63, rng.poisson(P.mapLen * c.len)) : 0;
+    for (let k = 0; k < nco; k++) coBuf[k] = rng.f();
+    // insertion sort the few crossover positions
+    for (let i = 1; i < nco; i++) { const v = coBuf[i]; let j = i - 1; while (j >= 0 && coBuf[j] > v) { coBuf[j + 1] = coBuf[j]; j--; } coBuf[j + 1] = v; }
+    let k = 0;
+    for (let n = 0; n < loci.length; n++) {
+      const li = loci[n];
+      const pos = LOCI[li].pos;
+      while (k < nco && coBuf[k] < pos) { strand ^= 1; k++; }
+      h[li] = strand ? g.b[li] : g.a[li];
+    }
+  }
+  return h;
+}
+
+// Mutation in place; returns number of mutations.
+export function mutate(h, rng, mult = 1) {
+  let n = 0;
+  for (let i = 0; i < NL; i++) {
+    const l = LOCI[i];
+    let mu;
+    switch (l.kind) {
+      case 'q': mu = P.muQ; break;
+      case 'nn': mu = P.muN; break;
+      case 'ms': mu = P.muS; break;
+      case 'mhc': mu = P.muQ * 0.4; break;
+      default: mu = 0;
+    }
+    if (mu <= 0 || rng.f() >= mu * mult) continue;
+    n++;
+    const range = l.max - l.min;
+    if (l.kind === 'ms') {
+      h[i] = Math.min(l.max, Math.max(l.min, h[i] + (rng.f() < 0.5 ? -1 : 1)));
+    } else if (l.kind === 'mhc') {
+      h[i] = rng.int(64);
+    } else {
+      const big = rng.f() < P.bigMut ? 6 : 1;
+      const sd = P.mutSD * range * big * (l.kind === 'nn' ? 0.6 : 1);
+      let v = h[i] + rng.gauss() * sd;
+      // reflecting boundaries keep the allele inside the physiological range
+      if (v < l.min) v = l.min + (l.min - v);
+      if (v > l.max) v = l.max - (v - l.max);
+      h[i] = Math.min(l.max, Math.max(l.min, v));
+    }
+  }
+  return n;
+}
+
+export const gval = (g, i) => 0.5 * (g.a[i] + g.b[i]);
+export const isMale = g => g.a[L.sex] > 0.5 || g.b[L.sex] > 0.5;
+
+// RMS genotypic distance over normalised quantitative loci.
+export function geneticDistance(g1, g2) {
+  let s = 0;
+  for (let k = 0; k < DIST_LOCI.length; k++) {
+    const i = DIST_LOCI[k], l = LOCI[i];
+    const d = (gval(g1, i) - gval(g2, i)) / (l.max - l.min);
+    s += d * d;
+  }
+  return Math.sqrt(s / DIST_LOCI.length);
+}
+
+export function genoVector(g, out) {
+  const v = out || new Float32Array(DIST_LOCI.length);
+  for (let k = 0; k < DIST_LOCI.length; k++) {
+    const i = DIST_LOCI[k], l = LOCI[i];
+    v[k] = (gval(g, i) - l.min) / (l.max - l.min);
+  }
+  return v;
+}
+
+// Expression: genotype -> phenotype (developmental noise on quantitative loci).
+export function express(g, rng) {
+  const ph = {};
+  for (const i of Q_LOCI) {
+    const l = LOCI[i];
+    const v = gval(g, i) + rng.gauss() * P.devNoise * (l.max - l.min);
+    ph[l.name] = Math.min(l.max, Math.max(l.min, v));
+  }
+  ph.male = isMale(g);
+  ph.mhcA = g.a[L.mhc1]; ph.mhcB = g.b[L.mhc1];
+  ph.mhcC = g.a[L.mhc2]; ph.mhcD = g.b[L.mhc2];
+  ph.mhcHet = (ph.mhcA !== ph.mhcB ? 0.5 : 0) + (ph.mhcC !== ph.mhcD ? 0.5 : 0);
+  const w = new Float32Array(NN_COUNT);
+  for (let k = 0; k < NN_COUNT; k++) w[k] = gval(g, NN_START + k);
+  ph.nn = w;
+  return ph;
+}
+
+// ---------------------------------------------------------------- founders
+// Innate wiring of the behavioural network shared by all founders (a sensible
+// motivational architecture); evolution then rewires it.
+function nnTemplate() {
+  const w = new Float32Array(NN_COUNT);
+  const ih = (i, h, v) => { w[h * NI + i] = v; };
+  const rec = (h, v) => { w[NI * NH + h] = v; };
+  const ho = (h, o, v) => { w[NI * NH + NH + o * NH + h] = v; };
+  const bo = (o, v) => { w[NI * NH + NH + NH * NO + o] = v; };
+  const I = Object.fromEntries(IN_NAMES.map((n, i) => [n, i]));
+  // h0 appetite
+  ih(I.hunger, 0, 2.6); ih(I.food, 0, 1.4); ih(I.bias, 0, -1.0); rec(0, 0.4);
+  // h1 fear
+  ih(I.threat, 1, 3.2); ih(I.pain, 1, 1.6); ih(I.bias, 1, -0.6); rec(1, 0.8);
+  // h2 libido
+  ih(I.mate, 2, 2.4); ih(I.hunger, 2, -1.4); ih(I.health, 2, 0.8); ih(I.bias, 2, -0.9);
+  // h3 discomfort (hypoxia / thermal)
+  ih(I.hypoxia, 3, 2.8); ih(I.thermal, 3, 1.2); ih(I.bias, 3, -0.4);
+  // h4 sociality
+  ih(I.threat, 4, 1.4); ih(I.crowding, 4, 0.6); ih(I.light, 4, 0.5); ih(I.bias, 4, 0.2);
+  // h5 night
+  ih(I.light, 5, -2.6); ih(I.bias, 5, 0.6);
+  // h6 restlessness
+  ih(I.circadian, 6, 1.2); ih(I.hunger, 6, 0.6); ih(I.bias, 6, -0.2); rec(6, 0.6);
+  // h7 size-dependent boldness
+  ih(I.size, 7, 1.2); ih(I.health, 7, 0.8); ih(I.bias, 7, -0.5);
+  // outputs
+  ho(0, 0, 3.2); ho(1, 0, -2.2); ho(5, 0, -1.0); ho(7, 0, 0.5); bo(0, 0.3);
+  ho(1, 1, 4.2); ho(7, 1, -0.8); bo(1, -2.0);
+  ho(4, 2, 2.0); ho(0, 2, -0.8); bo(2, -0.2);
+  ho(2, 3, 3.4); ho(1, 3, -1.8); bo(3, -1.0);
+  ho(3, 4, 2.0); ho(6, 4, 1.0); ho(0, 4, -0.4); bo(4, -0.6);
+  ho(5, 5, 2.8); ho(0, 5, -1.2); ho(3, 5, -0.8); bo(5, -1.2);
+  ho(1, 6, 1.8); ho(0, 6, 0.9); ho(5, 6, -1.4); ho(3, 6, 0.6); bo(6, 0.1);
+  return w;
+}
+const NN_TEMPLATE = nnTemplate();
+
+export const FOUNDERS = [
+  {
+    key: 'prima', genus: 'Halocora', epithet: 'prima', count: 46,
+    t: { logMmax: 0.42, depthR: 0.27, widthR: 0.13, head: 0.55, depthPos: 0.36, peduncle: 0.24, fork: 0.85, caudal: 0.27, dorsalH: 0.16, dorsalL: 0.26, analS: 0.13, pectS: 0.14, eye: 0.085, gape: 0.24,
+      hue: 0.56, sat: 0.32, lum: 0.62, hue2: 0.6, bars: 0.05, stripes: 0.55, spots: 0.05, patFreq: 3, contrast: 0.35, counter: 0.85, irid: 0.85, finHue: 0.5, ornament: 0.35,
+      Topt: 25.5, Tbreadth: 5.5, pcrit: 62, nh3Tol: 1.0, metab: 1.12, diet: 0.66, depthPref: 0.65,
+      ageMat: 11, eggE: 26, kappa: 0.6, senesc: 1.25, growth: 1.1,
+      prefHue: 0.56, choosy: 0.45, aggr: 0.12, school: 0.9, bold: 0.35, vision: 1.1, spawnSite: 0.75 },
+  },
+  {
+    key: 'fulvus', genus: 'Psammogobius', epithet: 'fulvus', count: 24,
+    t: { logMmax: 0.85, depthR: 0.2, widthR: 0.17, head: 0.25, depthPos: 0.3, peduncle: 0.38, fork: 0.05, caudal: 0.24, dorsalH: 0.3, dorsalL: 0.42, analS: 0.2, pectS: 0.26, eye: 0.09, gape: 0.3,
+      hue: 0.1, sat: 0.38, lum: 0.55, hue2: 0.04, bars: 0.15, stripes: 0.05, spots: 0.75, patFreq: 9, contrast: 0.55, counter: 0.25, irid: 0.15, finHue: 0.08, ornament: 0.45,
+      Topt: 24.5, Tbreadth: 6.5, pcrit: 45, nh3Tol: 1.4, metab: 0.85, diet: 0.32, depthPref: 0.05,
+      ageMat: 16, eggE: 60, kappa: 0.68, senesc: 0.9, growth: 0.95,
+      prefHue: 0.1, choosy: 0.35, aggr: 0.55, school: 0.08, bold: 0.6, vision: 0.95, spawnSite: 0.1 },
+  },
+  {
+    key: 'ferox', genus: 'Lucidraco', epithet: 'ferox', count: 6,
+    t: { logMmax: 1.55, depthR: 0.22, widthR: 0.12, head: 0.85, depthPos: 0.42, peduncle: 0.3, fork: 0.45, caudal: 0.3, dorsalH: 0.12, dorsalL: 0.2, analS: 0.12, pectS: 0.12, eye: 0.075, gape: 0.62,
+      hue: 0.42, sat: 0.28, lum: 0.42, hue2: 0.2, bars: 0.8, stripes: 0.1, spots: 0.0, patFreq: 7, contrast: 0.65, counter: 0.7, irid: 0.35, finHue: 0.02, ornament: 0.25,
+      Topt: 25, Tbreadth: 5, pcrit: 70, nh3Tol: 0.9, metab: 1.0, diet: 0.95, depthPref: 0.5,
+      ageMat: 26, eggE: 110, kappa: 0.72, senesc: 0.7, growth: 1.0,
+      prefHue: 0.42, choosy: 0.3, aggr: 0.7, school: 0.0, bold: 0.85, vision: 1.3, spawnSite: 0.5 },
+  },
+];
+
+// Founder genome with standing variation; microsatellite & MHC drawn from founder-specific pools.
+export function founderGenome(f, rng, pools) {
+  const g = newGenome();
+  for (const h of [g.a, g.b]) {
+    for (const i of Q_LOCI) {
+      const l = LOCI[i];
+      const mean = f.t[l.name] ?? (l.min + l.max) / 2;
+      const v = mean + rng.gauss() * 0.035 * (l.max - l.min);
+      h[i] = Math.min(l.max, Math.max(l.min, v));
+    }
+    for (let k = 0; k < NN_COUNT; k++) {
+      const l = LOCI[NN_START + k];
+      h[NN_START + k] = Math.min(l.max, Math.max(l.min, NN_TEMPLATE[k] + rng.gauss() * 0.25));
+    }
+    for (let k = 0; k < N_MS; k++) h[MS_START + k] = rng.pick(pools.ms[k]);
+    h[L.mhc1] = rng.pick(pools.mhc1);
+    h[L.mhc2] = rng.pick(pools.mhc2);
+  }
+  g.a[L.sex] = 0;
+  g.b[L.sex] = rng.f() < 0.5 ? 1 : 0;
+  return g;
+}
+
+export function founderPools(rng) {
+  const ms = [];
+  for (let k = 0; k < N_MS; k++) {
+    const base = 12 + rng.int(20), n = 3 + rng.int(4), pool = [];
+    for (let j = 0; j < n; j++) pool.push(base + rng.int(9) - 4);
+    ms.push(pool);
+  }
+  const mk = () => { const s = new Set(); while (s.size < 4 + rng.int(3)) s.add(rng.int(64)); return [...s]; };
+  return { ms, mhc1: mk(), mhc2: mk() };
+}

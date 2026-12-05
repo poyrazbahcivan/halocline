@@ -1,0 +1,1039 @@
+// Organisms: fish (individual-based, diploid), eggs, macrophyte shoots, pellets, carcasses.
+// Fitness is never computed: survival and reproduction emerge from energetics, physiology,
+// predation, disease and mate choice in the shared environment.
+import { P } from './params.js';
+import { NX, NY, N, LX, LY, LZ, DX, VC, ROCK_Z } from './terrain.js';
+import { meiosis, mutate, express, geneticDistance, NI, NH, NO, newGenome, founderGenome, FOUNDERS, L as LI, NL } from './genome.js';
+import { nh3Fraction } from './chem.js';
+import { clearVecCache } from './species.js';
+
+const KB = 8.617e-5;
+const JC = 467;                 // J per mmol organic C
+const RHO_FISH = 1.05e6;        // g m⁻³
+const HC = 0.2, HX = Math.ceil(LX / HC) + 1, HY = Math.ceil(LY / HC) + 1;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const sig = x => 1 / (1 + Math.exp(-x));
+
+export const CAUSES = ['predation', 'starvation', 'senescence', 'hypoxia', 'ammonia', 'thermal', 'disease', 'sulfide', 'background', 'nitrite'];
+
+export class Biota {
+  constructor(sim) {
+    this.sim = sim; this.env = sim.env; this.ter = sim.ter; this.rng = sim.rng;
+    this.fish = []; this.eggs = []; this.plants = []; this.pellets = []; this.corpses = [];
+    this.nextId = 1; this.nextPlant = 1;
+    this.hash = Array.from({ length: HX * HY }, () => []);
+    this.eggHash = Array.from({ length: HX * HY }, () => []);
+    this.flows = new Map();          // "src>sp" -> J d⁻¹ (exponential moving average)
+    this.flowAcc = new Map();
+    this.deaths = Object.fromEntries(CAUSES.map(c => [c, 0]));
+    this.deathsRecent = Object.fromEntries(CAUSES.map(c => [c, 0]));
+    this.births = 0; this.eggsLaid = 0; this.eggsDead = 0;
+    this.mhcFreq = new Map();        // sp -> Map(allele -> freq)
+    this.inbuf = new Float32Array(NI);
+    this.time = 0;
+  }
+
+  // ------------------------------------------------------------------ creation
+  derive(f) {
+    const ph = f.ph;
+    f.Mmax = Math.pow(10, ph.logMmax);
+    f.kShape = Math.PI / 6 * ph.depthR * ph.widthR * 0.66;
+    f.conspic = clamp(0.45 * ph.sat * (1 - 0.4 * ph.counter) + 0.22 * ph.contrast * (ph.bars + ph.stripes + ph.spots) / 1.5
+      + (f.male ? 0.35 : 0.06) * ph.ornament * ph.sat + 0.08 * ph.irid, 0, 1);
+    f.costMult = ph.metab
+      * (1 + 0.3 * (1 - (ph.pcrit - 25) / 85))
+      * (1 + 0.08 * (ph.nh3Tol - 1))
+      * (1 + 2.5 * (ph.eye - 0.07))
+      * (f.male ? 1 + 0.15 * ph.ornament : 1)
+      * clamp(1 + 0.18 * (1 / ph.senesc - 1), 0.85, 1.4)
+      * (1 + 0.12 * (ph.growth - 1));
+    f.peakPerf = Math.pow(5 / ph.Tbreadth, 0.22);
+    f.visMult = ph.vision * Math.sqrt(ph.eye / 0.08);
+    f.speedShape = clamp(1.15 - 0.9 * (ph.depthR - 0.22), 0.6, 1.3) * (0.85 + 0.3 * ph.fork) * (0.8 + 0.8 * (ph.caudal - 0.12));
+    f.agility = clamp(2.5 + 6 * ph.depthR + 4 * ph.pectS - 1.5 * ph.fork, 1.5, 8);
+    f.aePlant = P.aePlant * (1 - 0.7 * ph.diet);
+    f.aeAnimal = P.aeAnimal * (0.55 + 0.45 * ph.diet);
+    f.aeDet = P.aeDet * (1.2 - 0.8 * ph.diet);
+  }
+
+  lengthOf(f) { return Math.cbrt(f.M / (RHO_FISH * f.kShape)); }
+
+  makeFish(g, sp, x, y, z, M, gen, mom, dad, day) {
+    const r = this.rng;
+    const ph = express(g, r);
+    const f = {
+      id: this.nextId++, sp, g, ph, male: ph.male, gen, mom, dad, born: day,
+      x, y, z, vx: 0, vy: 0, vz: 0, yaw: r.f() < 0.5 ? 0 : Math.PI, pitch: 0, roll: 0, phase: r.f() * 6.28, beat: 2, turn: 0,
+      M, Mpeak: M, L: 0, E: 0, gut: 0, repro: 0, age: 0, mature: false, lastSpawn: -99,
+      health: 1, pain: 0, infected: 0, immune: 0, dmg: 0,
+      hid: new Float32Array(NH), dr: new Float32Array(NO), tgt: null, mode: 'explore',
+      offspring: 0, eggsLaid: 0, kills: 0, sense: r.int(4), wseed: r.f() * 100, cool: 0,
+      threat: null, mate: null, sch: [0, 0, 0, 0, 0, 0, 0], habx: 0, haby: 0, sepx: 0, sepy: 0, sepz: 0, prey: null, visR: 0.3, food: 0, foodDir: [0, 0, 0],
+      dead: false, cause: null, nest: null, U: 0, Urel: 0, o2f: 1, perf: 1, ate: 0, met: 0, lastIn: new Float32Array(NI), stress: '',
+    };
+    this.derive(f);
+    f.L = this.lengthOf(f);
+    f.E = this.reserveCap(f) * 0.6;
+    return f;
+  }
+
+  reserveCap(f) { return P.reserveMax * f.M * P.eDens; }
+
+  seedFounders(day, pools) {
+    const r = this.rng, sim = this.sim;
+    for (let k = 0; k < FOUNDERS.length; k++) {
+      const fd = FOUNDERS[k], sp = sim.species.create({ genus: fd.genus, epithet: fd.epithet, founder: true, day });
+      fd.spId = sp.id;
+      for (let n = 0; n < fd.count; n++) this.spawnFounder(fd, sp.id, pools[k], day, true);
+    }
+  }
+
+  spawnFounder(fd, spId, pool, day, adult) {
+    const r = this.rng;
+    const g = founderGenome(fd, r, pool);
+    const mmax = Math.pow(10, fd.t.logMmax);
+    const M = adult ? mmax * (0.25 + 0.6 * r.f()) : mmax * 0.05;
+    const x = 0.3 + r.f() * (LX - 0.6), z = 0.1 + r.f() * (LZ - 0.2);
+    const ymin = this.ter.sandAt(x, z) + 0.06;
+    let y = ymin + r.f() * (LY - 0.15 - ymin);
+    if (fd.t.depthPref < 0.2) y = ymin + r.f() * 0.15;
+    const f = this.makeFish(g, spId, x, y, z, M, 0, 0, 0, day);
+    if (adult) { f.age = fd.t.ageMat * (0.8 + 0.8 * r.f()); f.mature = f.age > f.ph.ageMat && f.M > 0.2 * f.Mmax; f.repro = f.mature && !f.male ? f.ph.eggE * 10 * r.f() : 0; }
+    this.placeFree(f);
+    this.fish.push(f);
+    return f;
+  }
+
+  placeFree(f) {
+    for (let k = 0; k < 30; k++) {
+      const s = this.env.sampleIdx(this.ter.sdf, f.x / DX - 0.5, f.y / DX - 0.5);
+      if (s > 0.06) return;
+      f.x = 0.2 + this.rng.f() * (LX - 0.4);
+      f.y = this.ter.sandAt(f.x, f.z) + 0.1 + this.rng.f() * 0.8;
+    }
+  }
+
+  seedPlants() {
+    const r = this.rng, ter = this.ter;
+    const meadows = [[1.42, 0.3, 14, 0], [1.72, 0.5, 12, 0], [1.3, 0.12, 8, 0], [0.3, 0.35, 10, 0], [2.7, 0.4, 9, 0], [1.6, 0.18, 6, 0], [1.15, 0.45, 5, 1], [1.95, 0.4, 5, 1], [0.5, 0.2, 4, 1], [2.55, 0.15, 4, 1]];
+    for (const [mx, mz, n, type] of meadows) {
+      for (let k = 0; k < n; k++) {
+        const x = clamp(mx + (r.f() - 0.5) * 0.3, 0.08, LX - 0.08), z = clamp(mz + (r.f() - 0.5) * 0.22, 0.06, LZ - 0.06);
+        this.addPlant(type, x, z, 0.5 + 0.5 * r.f());
+      }
+    }
+  }
+
+  addPlant(type, x, z, fill) {
+    const ter = this.ter;
+    const yb = ter.sandAt(x, z);
+    if (z > ROCK_Z - 0.12 && ter.rockAt(x, yb + 0.03) > 0) return null;
+    for (const p of this.plants) if (Math.hypot(p.x - x, p.z - z) < 0.035) return null;
+    const r = this.rng;
+    const sg = type === 0;
+    const pl = {
+      id: this.nextPlant++, type, x, z, yb, blades: [], C: 0, health: 1, epi: 0, grazed: 0,
+      maxBlades: sg ? 5 + r.int(4) : 3 + r.int(3), dens: sg ? 15 : 34,
+      maxLen: sg ? 0.28 + r.f() * 0.3 : 0.45 + r.f() * 0.4, width: sg ? 0.007 + r.f() * 0.003 : 0.026 + r.f() * 0.014,
+    };
+    const nb = Math.max(1, Math.round(pl.maxBlades * fill));
+    for (let k = 0; k < nb; k++) pl.blades.push(this.newBlade(pl, pl.maxLen * (0.3 + 0.7 * r.f()) * fill));
+    pl.C = pl.blades.reduce((s, b) => s + b.len, 0) * pl.dens;
+    this.plants.push(pl);
+    return pl;
+  }
+  newBlade(pl, len) {
+    const r = this.rng;
+    return { len, max: pl.maxLen * (0.7 + 0.3 * r.f()), ang: (r.f() - 0.5) * 0.7, twist: r.f() * 6.28, phase: r.f() * 6.28, age: 0, tip: 0, w: pl.width * (0.8 + 0.4 * r.f()) };
+  }
+
+  // ------------------------------------------------------------------ spatial hashing
+  rebuildHash() {
+    const h = this.hash;
+    for (let i = 0; i < h.length; i++) h[i].length = 0;
+    for (const f of this.fish) {
+      const i = clamp(Math.floor(f.x / HC), 0, HX - 1), j = clamp(Math.floor(f.y / HC), 0, HY - 1);
+      h[i + j * HX].push(f);
+    }
+  }
+  rebuildEggHash() {
+    const h = this.eggHash;
+    for (let i = 0; i < h.length; i++) h[i].length = 0;
+    for (const e of this.eggs) {
+      const i = clamp(Math.floor(e.x / HC), 0, HX - 1), j = clamp(Math.floor(e.y / HC), 0, HY - 1);
+      h[i + j * HX].push(e);
+    }
+  }
+
+  // ------------------------------------------------------------------ helpers
+  perf(f, T) {
+    const d = T - f.ph.Topt, w = f.ph.Tbreadth;
+    const x = d < 0 ? d / w : d / (w * 0.45);       // TPCs fall faster above the optimum
+    return f.peakPerf * Math.exp(-x * x);
+  }
+  canEat(pred, prey) {
+    if (pred === prey || pred.ph.diet < 0.42) return false;
+    if (pred.L < prey.L * 1.35) return false;
+    const preyDepth = prey.L * prey.ph.depthR;
+    return preyDepth < pred.ph.gape * pred.L * 0.5;
+  }
+  attractiveness(fem, m) {
+    const sigma = 0.05 + 0.4 * (1 - fem.ph.choosy);
+    const d = m.ph.hue - fem.ph.prefHue;
+    const pref = Math.exp(-d * d / (2 * sigma * sigma));
+    const orn = 0.4 + m.ph.ornament * (0.4 + 0.6 * m.ph.sat);
+    // phenotype matching (species recognition): colour, pattern and body size
+    const p = m.ph, q = fem.ph;
+    const dv = (p.hue - q.hue) ** 2 + 0.5 * ((p.bars - q.bars) ** 2 + (p.spots - q.spots) ** 2 + (p.stripes - q.stripes) ** 2) + ((p.logMmax - q.logMmax) / 2.5) ** 2;
+    const recog = Math.exp(-dv / (2 * 0.12 * 0.12));
+    return Math.pow(pref, P.assort) * recog * orn * Math.sqrt(m.L / fem.L) * m.health;
+  }
+  ready(f, day) {
+    if (!f.mature || f.health < 0.5) return false;
+    if (f.male) return f.E > 0.2 * this.reserveCap(f);
+    return f.repro >= f.ph.eggE * 5 && day - f.lastSpawn >= P.spawnInterval;
+  }
+  addFlow(src, sp, J) {
+    const k = src + '>' + sp;
+    this.flowAcc.set(k, (this.flowAcc.get(k) || 0) + J);
+  }
+
+  // ------------------------------------------------------------------ sensing + neural control
+  sense(f, day, hour) {
+    const env = this.env, ter = this.ter, F = env.f;
+    const c = env.cellAt(f.x, f.y);
+    const I = env.light[c];
+    const lightF = 0.12 + 0.88 * I / (I + 25);
+    const turb = 1 / (1 + 3 * Math.max(0, env.kd[c] - 0.05));
+    const R = Math.max(0.07, Math.min(0.9, P.visionBase * f.visMult * lightF * turb));
+    f.visR = R;
+    const sand = ter.sandAt(f.x, f.z);
+    const myReady = this.ready(f, day);
+    // neighbours
+    let thr = null, thrD = 1e9, nCon = 0, cx = 0, cy = 0, cz = 0, ax = 0, ay = 0, az = 0, sx = 0, sy = 0, sz = 0;
+    let mate = null, mateS = 0, prey = null, preyV = 0;
+    const r2 = R * R;
+    const i0 = clamp(Math.floor((f.x - R) / HC), 0, HX - 1), i1 = clamp(Math.floor((f.x + R) / HC), 0, HX - 1);
+    const j0 = clamp(Math.floor((f.y - R) / HC), 0, HY - 1), j1 = clamp(Math.floor((f.y + R) / HC), 0, HY - 1);
+    const sepR = Math.max(0.025, f.L * 1.6);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const cell = this.hash[i + j * HX];
+      for (let k = 0; k < cell.length; k++) {
+        const o = cell[k]; if (o === f || o.dead) continue;
+        const dx = o.x - f.x, dy = o.y - f.y, dz = o.z - f.z;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > r2) continue;
+        const d = Math.sqrt(d2) + 1e-6;
+        if (d < sepR) { sx -= dx / d * (sepR - d); sy -= dy / d * (sepR - d); sz -= dz / d * (sepR - d); }
+        if (o.sp === f.sp) {
+          nCon++; cx += dx; cy += dy; cz += dz; ax += o.vx; ay += o.vy; az += o.vz;
+        }
+        if (this.canEat(o, f)) {
+          if (d < thrD) { thrD = d; thr = o; }
+        }
+        if (f.ph.diet > 0.42 && this.canEat(f, o)) {
+          const seeR = R * (0.5 + 0.75 * o.conspic);
+          if (d < seeR) {
+            const v = (o.M * P.eDens * f.aeAnimal) / (d + 0.05) * (f.ph.diet - 0.3) * (o.sp === f.sp ? 0.35 : 1);
+            if (v > preyV) { preyV = v; prey = o; }
+          }
+        }
+        if (myReady && o.male !== f.male && this.ready(o, day)) {
+          let s;
+          if (!f.male) s = this.attractiveness(f, o) / (1 + d * 3);
+          else s = (o.sp === f.sp ? 1 : 0.35) / (d + 0.05);
+          if (s > mateS) { mateS = s; mate = o; }
+        }
+      }
+    }
+    // food candidates
+    let best = null, bestV = 0;
+    const gutSpace = this.gutCap(f) - f.gut;
+    const consider = (type, ref, x, y, z, energy, ae, suit) => {
+      if (suit <= 0 || energy <= 0) return;
+      const d = Math.hypot(x - f.x, y - f.y, z - f.z);
+      if (d > R * 1.2) return;
+      const v = Math.min(energy, gutSpace + 1) * ae * suit / (d + 0.04);
+      if (v > bestV) { bestV = v; best = { type, ref, x, y, z }; }
+    };
+    if (gutSpace > 1) {
+      for (const p of this.pellets) {
+        if (p.E <= 0) continue;
+        if (Math.abs(p.x - f.x) > R || Math.abs(p.y - f.y) > R) continue;
+        consider('pellet', p, p.x, p.y, p.z, p.E, 0.78, 0.9 + 0.2 * f.ph.bold);
+      }
+      // eggs
+      const ei0 = clamp(Math.floor((f.x - R) / HC), 0, HX - 1), ei1 = clamp(Math.floor((f.x + R) / HC), 0, HX - 1);
+      const ej0 = clamp(Math.floor((f.y - R) / HC), 0, HY - 1), ej1 = clamp(Math.floor((f.y + R) / HC), 0, HY - 1);
+      for (let j = ej0; j <= ej1; j++) for (let i = ei0; i <= ei1; i++) {
+        const cell = this.eggHash[i + j * HX];
+        for (let k = 0; k < cell.length && k < 40; k++) {
+          const e = cell[k]; if (e.dead) continue;
+          const hidden = e.onPlant ? 0.5 : 1;
+          if (e.mom === f.id || e.guard === f.id) continue;            // no filial egg cannibalism
+          let guarded = 1;
+          if (e.guard) { const gd = this.sim.byId.get(e.guard); if (gd && gd.nest && Math.abs(gd.x - e.x) + Math.abs(gd.y - e.y) + Math.abs(gd.z - e.z) < 0.25) guarded = 0.1; }
+          consider('egg', e, e.x, e.y, e.z, e.E, f.aeAnimal, (0.25 + 0.75 * f.ph.diet) * hidden * guarded * (e.sp === f.sp ? 0.6 : 1));
+        }
+      }
+      if (prey) consider('fish', prey, prey.x, prey.y, prey.z, prey.M * P.eDens, f.aeAnimal, 0.9 * (f.ph.diet - 0.3));
+      if (f.ph.diet < 0.65) {
+        for (const pl of this.plants) {
+          if (Math.abs(pl.x - f.x) > R || (pl.top || 0) < 0.06) continue;   // nothing above the 4 cm stub
+          const top = pl.yb + (pl.top || 0.1) * 0.7;
+          consider('plant', pl, pl.x, Math.max(pl.yb + 0.05, Math.min(top, f.y + 0.1)), pl.z, (pl.epi * 0.15 + 0.05) * pl.C * JC, f.aePlant, (0.65 - f.ph.diet) * 1.0);
+        }
+      }
+      // deposit feeding on the bed
+      if (f.ph.diet < 0.7 && f.ph.depthPref < 0.6 && f.y - sand < 0.35) {
+        const col = clamp(Math.floor(f.x / DX), 0, NX - 1);
+        consider('det', null, f.x + (this.rng.f() - 0.5) * 0.05, sand + 0.012 + f.L * f.ph.depthR * 0.4, f.z, env.SOC[col] * 0.02 * JC, f.aeDet, (0.75 - f.ph.diet) * (1 - f.ph.depthPref) ** 2 * 1.3);
+      }
+      for (const co of this.corpses) consider('corpse', co, co.x, co.y, co.z, co.E, f.aeAnimal * 0.8, 0.3 + 0.6 * f.ph.diet);
+    }
+    if (best && best.type !== 'fish') f.tgt = best; else if (best) f.tgt = best; else f.tgt = null;
+    // zooplankton gradient (planktivory)
+    const zx = env.sample(F.ZOO, f.x + 0.06, f.y) - env.sample(F.ZOO, f.x - 0.06, f.y);
+    const zy = env.sample(F.ZOO, f.x, f.y + 0.06) - env.sample(F.ZOO, f.x, f.y - 0.06);
+    const zm = Math.hypot(zx, zy) + 1e-9;
+    f.foodDir[0] = zx / zm; f.foodDir[1] = zy / zm;
+    // habitat suitability gradient (O2, temperature)
+    const suit = (x, y) => {
+      const o = env.sample(F.O2, x, y), t = env.sample(F.T, x, y);
+      return clamp((o - P.o2Lethal) / (f.ph.pcrit - P.o2Lethal), 0, 1.3) + this.perf(f, t) * 0.8;
+    };
+    f.habx = suit(f.x + 0.1, f.y) - suit(f.x - 0.1, f.y);
+    f.haby = suit(f.x, f.y + 0.1) - suit(f.x, f.y - 0.1);
+    f.threat = thr; f.mate = mate; f.prey = prey;
+    f.sch[0] = nCon; f.sch[1] = cx; f.sch[2] = cy; f.sch[3] = cz;
+    f.sch[4] = ax; f.sch[5] = ay; f.sch[6] = az;
+    f.sepx = sx; f.sepy = sy; f.sepz = sz;
+
+    // neural network inputs
+    const inp = this.inbuf;
+    const T = F.T[c], O2 = F.O2[c];
+    inp[0] = clamp(1 - f.E / this.reserveCap(f), 0, 1);
+    inp[1] = best ? clamp(1 - Math.hypot(best.x - f.x, best.y - f.y) / R, 0, 1) : clamp(F.ZOO[c] / 15, 0, 0.6);
+    inp[2] = thr ? clamp(1 - thrD / R, 0, 1) : 0;
+    inp[3] = clamp(nCon / 8, 0, 1);
+    inp[4] = mate ? clamp(0.4 + mateS, 0, 1) : 0;
+    inp[5] = 1 - clamp((O2 - P.o2Lethal) / (f.ph.pcrit - P.o2Lethal), 0, 1);
+    inp[6] = clamp((T - f.ph.Topt) / f.ph.Tbreadth, -2, 2) * 0.5;
+    inp[7] = clamp(I / 200, 0, 1);
+    inp[8] = clamp((f.y - sand) / LY, 0, 1);
+    inp[9] = clamp(Math.log10(f.M) / 2, -1, 1);
+    inp[10] = f.health;
+    inp[11] = clamp(f.pain, 0, 1);
+    inp[12] = Math.sin(2 * Math.PI * hour / 24);
+    inp[13] = 1;
+    f.lastIn.set(inp);
+    const w = f.ph.nn, hid = f.hid;
+    const nRec = NI * NH, nHo = nRec + NH, nBo = nHo + NH * NO;
+    for (let h = 0; h < NH; h++) {
+      let s = w[nRec + h] * hid[h];
+      const o = h * NI;
+      for (let i = 0; i < NI; i++) s += w[o + i] * inp[i];
+      hid[h] = Math.tanh(s);
+    }
+    for (let o = 0; o < NO; o++) {
+      let s = w[nBo + o];
+      const b = nHo + o * NH;
+      for (let h = 0; h < NH; h++) s += w[b + h] * hid[h];
+      f.dr[o] = sig(s);
+    }
+    if (!thr) f.dr[1] *= 0.2;
+    if (!myReady || !mate) f.dr[3] = 0;
+    f.dr[2] *= f.ph.school;
+    f.dr[1] *= 1.2 - 0.6 * f.ph.bold;
+    // dominant behaviour label
+    const labels = ['foraging', 'fleeing', 'schooling', 'courting', 'exploring', 'resting'];
+    let bi = 0; for (let k = 1; k < 6; k++) if (f.dr[k] > f.dr[bi]) bi = k;
+    f.mode = labels[bi];
+  }
+
+  gutCap(f) { return this.rmax(f) * 0.3; }
+  rmax(f) { return P.cmax * Math.pow(f.M, 0.75) * P.eDens * Math.pow(f.ph.growth, 0.3) * 0.7; }
+
+  // ------------------------------------------------------------------ behaviour step (real time)
+  step(dt, day, hour, stepIndex) {
+    this.time += dt;
+    const fish = this.fish;
+    this.rebuildHash();
+    if ((stepIndex & 3) === 0) this.rebuildEggHash();
+    const env = this.env, ter = this.ter, F = env.f;
+    const dts = dt * P.chrono, dtd = dts / 86400;
+    const t = this.time;
+    for (let n = 0; n < fish.length; n++) {
+      const f = fish[n];
+      if (f.dead) continue;
+      if (((stepIndex + f.sense) & 3) === 0) this.sense(f, day, hour);
+      const dr = f.dr, ph = f.ph;
+      const c = env.cellAt(f.x, f.y);
+      const T = F.T[c];
+      f.perf = this.perf(f, T);
+      f.o2f = clamp((F.O2[c] - P.o2Lethal) / (ph.pcrit - P.o2Lethal), 0, 1);
+      const Umax = P.swimMax * f.L * clamp(f.perf, 0.15, 1.3) * f.speedShape * (0.7 + 0.3 * ph.metab) * (0.3 + 0.7 * f.o2f) * (0.4 + 0.6 * f.health);
+      // ---- steering
+      let dx = 0, dy = 0, dz = 0;
+      const sand = ter.sandAt(f.x, f.z);
+      const tg = f.tgt;
+      if (tg) {
+        if (tg.type === 'fish' || tg.type === 'egg' || tg.type === 'pellet' || tg.type === 'corpse') { if (tg.ref.dead || (tg.ref.E !== undefined && tg.ref.E <= 0)) f.tgt = null; else { tg.x = tg.ref.x; tg.y = tg.ref.y; tg.z = tg.ref.z; } }
+      }
+      if (f.tgt) {
+        const ex = f.tgt.x - f.x, ey = f.tgt.y - f.y, ez = f.tgt.z - f.z, d = Math.hypot(ex, ey, ez) + 1e-6;
+        const w = dr[0] * 1.6;
+        dx += ex / d * w; dy += ey / d * w; dz += ez / d * w;
+      } else {
+        dx += f.foodDir[0] * dr[0] * 0.5; dy += f.foodDir[1] * dr[0] * 0.5;
+      }
+      if (f.threat && !f.threat.dead) {
+        const ex = f.x - f.threat.x, ey = f.y - f.threat.y, ez = f.z - f.threat.z, d = Math.hypot(ex, ey, ez) + 1e-6;
+        const w = dr[1] * 3;
+        dx += ex / d * w; dy += ey / d * w; dz += ez / d * w;
+      }
+      const nc = f.sch[0];
+      if (nc > 0) {
+        const w = dr[2] * 1.4;
+        const cl = Math.hypot(f.sch[1], f.sch[2], f.sch[3]) + 1e-6;
+        const al = Math.hypot(f.sch[4], f.sch[5], f.sch[6]) + 1e-6;
+        dx += w * (0.6 * f.sch[1] / cl + 0.8 * f.sch[4] / al);
+        dy += w * (0.6 * f.sch[2] / cl + 0.8 * f.sch[5] / al);
+        dz += w * (0.6 * f.sch[3] / cl + 0.8 * f.sch[6] / al);
+      }
+      if (f.mate && !f.mate.dead && dr[3] > 0) {
+        const ex = f.mate.x - f.x, ey = f.mate.y - f.y, ez = f.mate.z - f.z, d = Math.hypot(ex, ey, ez) + 1e-6;
+        const w = dr[3] * 2;
+        dx += ex / d * w; dy += ey / d * w; dz += ez / d * w;
+      }
+      // exploration: smooth wander + habitat gradient + preferred height
+      const ws = f.wseed;
+      const wx = Math.sin(t * 0.31 + ws) + 0.6 * Math.sin(t * 0.83 + ws * 1.7);
+      const wy = 0.35 * Math.sin(t * 0.47 + ws * 2.3);
+      const wz = Math.sin(t * 0.29 + ws * 3.1) + 0.5 * Math.sin(t * 0.71 + ws * 0.7);
+      const prefH = sand + 0.03 + ph.depthPref * (LY - sand - 0.12);
+      const hy = clamp((prefH - f.y) * 4, -1, 1);
+      const hm = Math.hypot(f.habx, f.haby) + 1e-6;
+      dx += dr[4] * (wx * 0.8 + f.habx / hm * f.dr[4] * (1 - f.o2f) * 2);
+      dy += dr[4] * (wy * 0.5 + hy * 0.8 + f.haby / hm * (1 - f.o2f) * 2);
+      dz += dr[4] * wz * 0.8;
+      // benthic fishes (gobies lack a swim bladder) are negatively buoyant and settle on the bed
+      if (ph.depthPref < 0.3 && !(f.tgt && f.tgt.y > f.y + 0.05)) dy -= (0.3 - ph.depthPref) * 4 * (1 - dr[1]);
+      // rest: shelter near the bed / rock
+      if (dr[5] > 0.35) {
+        const ry = clamp((sand + 0.04 + ph.depthPref * 0.25 - f.y) * 3, -1, 1);
+        dy += dr[5] * ry; dx += dr[5] * wx * 0.1; dz += dr[5] * (ROCK_Z - 0.1 - f.z) * 0.5;
+      }
+      // paternal care: stay over the nest until the clutch hatches
+      if (f.nest) {
+        // filial abandonment: a male in poor condition deserts the clutch to feed (Manica 2002)
+        if (day > f.nest.until || f.E < 0.25 * this.reserveCap(f)) f.nest = null;
+        else {
+          const ex = f.nest.x - f.x, ey = f.nest.y + 0.03 - f.y, ez = f.nest.z - f.z, d = Math.hypot(ex, ey, ez) + 1e-6;
+          if (d > 0.05) { const w = 2.4 * (1 - 0.7 * dr[1]); dx = dx * 0.4 + ex / d * w; dy = dy * 0.4 + ey / d * w; dz = dz * 0.4 + ez / d * w; }
+          f.mode = 'guarding';
+        }
+      }
+      // separation from everyone
+      dx += f.sepx * 18; dy += f.sepy * 18; dz += f.sepz * 18;
+      // obstacles
+      const fi = f.x / DX - 0.5, fj = f.y / DX - 0.5;
+      const sd = env.sampleIdx(ter.sdf, fi, fj);
+      const halfD = f.L * ph.depthR * 0.5;
+      const margin = 0.035 + f.L * 0.5;
+      if (sd < margin * 2) {
+        const gx = env.sampleIdx(ter.sdf, fi + 0.5, fj) - env.sampleIdx(ter.sdf, fi - 0.5, fj);
+        const gy = env.sampleIdx(ter.sdf, fi, fj + 0.5) - env.sampleIdx(ter.sdf, fi, fj - 0.5);
+        const gm = Math.hypot(gx, gy) + 1e-9;
+        const push = (margin * 2 - sd) / margin * 3;
+        dx += gx / gm * push; dy += gy / gm * push;
+      }
+      if (f.y - sand < halfD + 0.02) dy += 2;
+      if (f.y > LY - 0.05) dy -= 2;
+      if (f.z < 0.07) dz += 2; if (f.z > LZ - 0.07) dz -= 2;
+      // desired velocity
+      const dm = Math.hypot(dx, dy, dz) + 1e-6;
+      // cruising at ≈0.5–2.5 BL s⁻¹; burst speed only to strike or to escape a close threat
+      let spd = Umax * (0.06 + 0.4 * dr[6]);
+      if (f.threat && dr[1] > 0.4 && Math.hypot(f.threat.x - f.x, f.threat.y - f.y, f.threat.z - f.z) < 4 * f.threat.L) spd = Umax;
+      if (f.tgt && f.tgt.type === 'fish' && Math.hypot(f.tgt.x - f.x, f.tgt.y - f.y, f.tgt.z - f.z) < 4 * f.L) spd = Umax;
+      if (dr[5] > 0.6) spd *= 0.35;
+      if (f.tgt && f.tgt.type !== 'fish') {
+        const d = Math.hypot(f.tgt.x - f.x, f.tgt.y - f.y, f.tgt.z - f.z);
+        spd = Math.min(spd, Math.max(0.02, d * 2.5));
+      }
+      const ax = dx / dm * spd - f.vx, ay = dy / dm * spd * 0.7 - f.vy, az = dz / dm * spd - f.vz;
+      const k = Math.min(1, f.agility * dt);
+      f.vx += ax * k; f.vy += ay * k; f.vz += az * k;
+      // water current drags the fish (partially compensated)
+      const uw = env.sample(env.u, f.x, f.y), vw = env.sample(env.v, f.x, f.y);
+      f.x += (f.vx + 0.45 * uw) * dt; f.y += (f.vy + 0.45 * vw) * dt; f.z += f.vz * dt;
+      // hard constraints
+      f.x = clamp(f.x, 0.03, LX - 0.03); f.z = clamp(f.z, 0.04, LZ - 0.04);
+      const s2 = ter.sandAt(f.x, f.z);
+      if (f.y < s2 + halfD + 0.004) { f.y = s2 + halfD + 0.004; if (f.vy < 0) f.vy = 0; }
+      if (f.y > LY - 0.015) { f.y = LY - 0.015; if (f.vy > 0) f.vy = 0; }
+      const sd2 = env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX - 0.5);
+      if (sd2 < 0.01) {
+        const gx = env.sampleIdx(ter.sdf, f.x / DX, f.y / DX - 0.5) - env.sampleIdx(ter.sdf, f.x / DX - 1, f.y / DX - 0.5);
+        const gy = env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX) - env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX - 1);
+        const gm = Math.hypot(gx, gy) + 1e-9;
+        f.x += gx / gm * (0.01 - sd2); f.y += gy / gm * (0.01 - sd2);
+      }
+      // kinematics for rendering: heading, pitch, tail-beat (Bainbridge 1958: f = (4U/L + 1)/0.75)
+      const hs = Math.hypot(f.vx, f.vz);
+      f.U = Math.hypot(f.vx, f.vy, f.vz);
+      f.Urel = Math.hypot(f.vx - 0.45 * uw, f.vy - 0.45 * vw, f.vz);
+      if (hs > 0.004) {
+        const ty = Math.atan2(f.vz, f.vx);
+        let dyaw = ty - f.yaw;
+        while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
+        while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
+        const turn = clamp(dyaw, -f.agility * 1.2 * dt, f.agility * 1.2 * dt);
+        f.yaw += turn; f.turn = f.turn * 0.9 + turn / dt * 0.1;
+      }
+      const tp = Math.atan2(f.vy, hs + 1e-4);
+      f.pitch += (clamp(tp, -0.7, 0.7) - f.pitch) * Math.min(1, 5 * dt);
+      f.beat = Math.min(18, (4 * f.U / Math.max(0.005, f.L) + 1) / 0.75);
+      f.phase += f.beat * 2 * Math.PI * dt;
+      if (f.cool > 0) f.cool -= dt;
+      // ---- interactions
+      this.interact(f, dt, dts, dtd, day, c);
+      // ---- physiology on the biological clock
+      this.physiology(f, dts, dtd, day, c, T);
+    }
+    // remove the dead
+    let w = 0;
+    for (let n = 0; n < fish.length; n++) { const f = fish[n]; if (!f.dead) fish[w++] = f; }
+    fish.length = w;
+  }
+
+  interact(f, dt, dts, dtd, day, c) {
+    const env = this.env, F = env.f, ph = f.ph, tg = f.tgt;
+    const gutCap = this.gutCap(f);
+    const reach = 0.012 + f.L * 0.55;
+    // planktivory (continuous, clearance-rate formulation)
+    if (f.dr[0] > 0.25 && f.gut < gutCap) {
+      const eff = clamp(1 - Math.abs(ph.diet - 0.62) * 1.5, 0.08, 1) * (f.L < 0.12 ? 1 : 0.4);
+      const Rr = 0.012 + 0.22 * f.L;
+      const CR = Math.PI * Rr * Rr * Math.max(0.02, f.U) * eff;     // m³ s⁻¹
+      const avail = F.ZOO[c] * VC * 0.5;                            // mmol C
+      const take = Math.min(avail, CR * dts * F.ZOO[c] * Math.min(1, f.dr[0] * 1.5), (gutCap - f.gut) / (JC * f.aeAnimal));
+      if (take > 0) {
+        F.ZOO[c] -= take / VC;
+        const J = take * JC;
+        f.gut += J * f.aeAnimal; f.ate += J;
+        env.dep.DET[c] += take * (1 - f.aeAnimal);
+        this.addFlow('zoo', f.sp, J);
+      }
+    }
+    if (!tg) return;
+    const ex = tg.x - f.x, ey = tg.y - f.y, ez = tg.z - f.z;
+    const d = Math.hypot(ex, ey, ez);
+    if (d > reach + (tg.type === 'plant' ? 0.04 : 0)) return;    // blades spread ~4 cm around the shoot axis
+    const space = Math.max(0, gutCap - f.gut);
+    switch (tg.type) {
+      case 'pellet': {
+        const p = tg.ref; const bite = Math.min(p.E, space / 0.78 + 1);
+        if (bite <= 0) break;
+        p.E -= bite; f.gut += bite * 0.78; f.ate += bite;
+        env.dep.DET[c] += bite * 0.22 / JC;
+        this.addFlow('pellet', f.sp, bite);
+        if (p.E <= 0.5) f.tgt = null;
+        break;
+      }
+      case 'egg': {
+        const e = tg.ref; if (e.dead) break;
+        e.dead = true; e.cause = 'predation';
+        f.gut += e.E * f.aeAnimal; f.ate += e.E;
+        this.addFlow('egg:' + e.sp, f.sp, e.E);
+        f.tgt = null;
+        break;
+      }
+      case 'plant': {
+        const pl = tg.ref;
+        const avail = pl.blades.reduce((s, bl) => s + Math.max(0, bl.len - 0.04), 0) * pl.dens;
+        let biteC = Math.min(0.12 * (f.L / 0.05) ** 2 * dts / 30, avail * 0.05 + pl.epi * pl.C * 0.075, space / (JC * Math.max(0.05, f.aePlant)));
+        if (biteC <= 0) break;
+        biteC = this.grazePlant(pl, biteC);
+        const J = biteC * JC;
+        f.gut += J * f.aePlant; f.ate += J;
+        env.dep.DET[c] += biteC * (1 - f.aePlant);
+        this.addFlow('plant', f.sp, J);
+        break;
+      }
+      case 'det': {
+        const col = clamp(Math.floor(f.x / DX), 0, NX - 1);
+        const area = 0.25 * (f.L / 0.05) ** 2 * dts / 86400;     // m² of bed processed
+        const takeC = Math.min(env.SOC[col] * area / (DX * LZ) * DX * LZ, env.SOC[col] * DX * LZ * 0.02, space / (JC * Math.max(0.05, f.aeDet)));
+        if (takeC <= 0) break;
+        env.SOC[col] -= takeC / (DX * LZ);
+        const J = takeC * JC;
+        f.gut += J * f.aeDet; f.ate += J;
+        env.dep.DET[c] += takeC * (1 - f.aeDet) * 0.3;          // resuspended faeces
+        env.SOC[col] += takeC * (1 - f.aeDet) * 0.7 / (DX * LZ);
+        this.addFlow('det', f.sp, J);
+        if (this.rng.f() < 0.02) f.tgt = null;
+        break;
+      }
+      case 'corpse': {
+        const co = tg.ref; const bite = Math.min(co.E, space / (f.aeAnimal * 0.8) + 1);
+        co.E -= bite; f.gut += bite * f.aeAnimal * 0.8; f.ate += bite;
+        this.addFlow('corpse', f.sp, bite);
+        if (co.E <= 0) f.tgt = null;
+        break;
+      }
+      case 'fish': {
+        const prey = tg.ref;
+        if (prey.dead || f.cool > 0) break;
+        f.cool = 0.9;
+        const lightC = env.light[c];
+        const lightAdv = 0.35 + 0.65 * lightC / (lightC + 30);
+        const speedR = Math.sqrt((f.U + 0.02) / (prey.U + 0.02 + 0.5 * (prey.dr[1] || 0) * prey.L));
+        const refuge = prey.mode === 'resting' && env.sampleIdx(this.ter.sdf, prey.x / DX - 0.5, prey.y / DX - 0.5) < 0.06 ? 0.4 : 1;
+        const p = clamp(0.32 * speedR * lightAdv * refuge, 0, 0.9);
+        if (this.rng.f() < p) {
+          const J = prey.M * P.eDens + prey.E + prey.repro;
+          const eaten = Math.min(J, 2.5 * gutCap - f.gut + 1);
+          f.gut += eaten * f.aeAnimal; f.ate += eaten; f.kills++;
+          env.dep.DET[c] += (J - eaten * f.aeAnimal) / JC;
+          this.addFlow('fish:' + prey.sp, f.sp, eaten);
+          this.kill(prey, 'predation', day, false);
+          f.tgt = null;
+        } else {
+          prey.pain = Math.min(1, prey.pain + 0.35); prey.health -= 0.03;
+        }
+        break;
+      }
+    }
+  }
+
+  // Grazers crop the epiphytic film first (a mesograzer–epiphyte–seagrass mutualism: cleaning
+  // removes shading) and bite into leaf tissue only for the remainder, tallest blades first.
+  grazePlant(pl, C) {
+    const epiC = pl.epi * pl.C * 0.15;
+    const fromEpi = Math.min(C, epiC * 0.5);
+    if (epiC > 0) pl.epi *= 1 - fromEpi / epiC;
+    let need = (C - fromEpi);
+    const bl = pl.blades.slice().sort((a, b) => b.len - a.len);
+    for (const b of bl) {
+      const dl = Math.min(b.len - 0.04, need / pl.dens);
+      if (dl <= 0) continue;
+      b.len -= dl; need -= dl * pl.dens; b.tip = 0;
+      if (need <= 1e-9) break;
+    }
+    const tissue = C - fromEpi - need;
+    pl.C = Math.max(0, pl.C - tissue); pl.grazed += C;
+    if (this.pstat) this.pstat.graze += tissue;
+    return fromEpi + tissue;
+  }
+
+  physiology(f, dts, dtd, day, c, T) {
+    const env = this.env, F = env.f, ph = f.ph;
+    // metabolic theory of ecology: B = b₀ M^¾ e^{−E/kT}
+    const Tk = T + 273.15;
+    const arr = Math.exp(P.Ea / KB * (1 / 293.15 - 1 / Tk));
+    const smr = P.b0 * Math.pow(f.M, 0.75) * arr * f.costMult * P.oxyCal / 3600;   // W
+    // hydromechanical swimming power (×4 for undulatory drag augmentation)
+    const S = 1.1 * f.L * f.L * (ph.depthR + ph.widthR);
+    const Cd = P.dragCd * (1 + 3 * (ph.depthR - 0.22) ** 2);
+    // ×2.5 undulatory drag augmentation (Lighthill); sustained cost capped at the aerobic scope (MMR ≈ 4·SMR)
+    const swim = Math.min(3 * smr, 2.5 * 0.5 * 1025 * Cd * S * f.Urel * f.Urel * f.Urel / P.swimEff);
+    // digestion
+    const dig = Math.min(f.gut, this.rmax(f) * clamp(f.perf, 0.1, 1.2) * dtd * 1.4);
+    f.gut -= dig;
+    const sda = P.sda * dig;
+    const cost = (smr + swim) * dts + sda;
+    let net = dig - cost;
+    f.met = (smr + swim) * 86400;
+    const cap = this.reserveCap(f);
+    if (net > 0) {
+      let toRepro = 0;
+      if (f.mature) toRepro = net * (1 - ph.kappa) * (f.male ? 0.25 : 1);
+      net -= toRepro;
+      if (!f.male) f.repro += toRepro;
+      // reserve first, growth second (growth costs 30 % overhead)
+      const fill = Math.min(net, Math.max(0, cap - f.E));
+      f.E += fill; net -= fill;
+      if (net > 0 && f.M < f.Mmax) {
+        const gmax = ph.growth * 0.28 * Math.pow(f.M, 0.75) * Math.max(0, 1 - Math.cbrt(f.M / f.Mmax)) * dtd;
+        const dM = Math.min(gmax, net / (P.eDens * 1.3));
+        f.M += dM; net -= dM * P.eDens * 1.3;
+        if (f.M > f.Mpeak) f.Mpeak = f.M;
+      }
+      if (net > 0) f.E = Math.min(cap * 1.15, f.E + net);
+    } else {
+      f.E += net;
+      if (f.E < 0) {
+        f.M += f.E / P.eDens; f.E = 0;
+        f.health -= 0.4 * dtd;
+        if (f.M < 0.55 * f.Mpeak || f.M <= 1e-4) { this.kill(f, 'starvation', day, true); return; }
+      }
+    }
+    f.L = this.lengthOf(f);
+    // respiration products to the grid
+    const J = smr * dts + swim * dts + sda;
+    const mmolO2 = J / P.oxyCal / 32;
+    const dep = env.dep;
+    dep.O2[c] -= mmolO2; dep.DIC[c] += P.rq * mmolO2;
+    dep.NH4[c] += P.aq * mmolO2; dep.TA[c] += P.aq * mmolO2; dep.PO4[c] += P.aq / 16 * mmolO2;
+    // ---- toxicology and environmental stress
+    let dmg = 0, cause = null, big = 0;
+    const pH = env.pH[c];
+    const nh3 = F.NH4[c] * nh3Fraction(T, pH);
+    const thr = P.nh3Tox * ph.nh3Tol;
+    if (nh3 > thr) { const r = 0.05 + 1.5 * clamp((nh3 - thr) / (P.nh3Lethal * ph.nh3Tol - thr), 0, 1); dmg += r; if (r > big) { big = r; cause = 'ammonia'; } }
+    if (f.o2f < 0.7) { const r = 2.2 * (1 - f.o2f / 0.7) ** 2; dmg += r; if (r > big) { big = r; cause = 'hypoxia'; } }
+    if (f.perf < 0.2) { const r = 1.0 * (0.2 - f.perf) / 0.2; dmg += r; if (r > big) { big = r; cause = 'thermal'; } }
+    if (F.NO2[c] > P.no2Tox) { const r = 0.3 * (F.NO2[c] / P.no2Tox - 1); dmg += r; if (r > big) { big = r; cause = 'nitrite'; } }
+    const col = clamp(Math.floor(f.x / DX), 0, NX - 1);
+    if (env.H2S[col] > 40 && F.O2[c] < 25 && f.y - this.ter.sandAt(f.x, f.z) < 0.08) { const r = P.h2sTox * 0.6; dmg += r; if (r > big) { big = r; cause = 'sulfide'; } }
+    // disease (SIR with MHC heterozygote and rare-allele advantage)
+    if (f.infected) {
+      const r = P.pathVir * (1 - 0.5 * P.mhcAdv * ph.mhcHet);
+      dmg += r; if (r > big) { big = r; cause = 'disease'; }
+      dep.PATH[c] += P.pathShed * f.M * dtd;
+      if (this.rng.f() < 1 - Math.exp(-P.pathRecover * (1 + ph.mhcHet) * dtd)) { f.infected = 0; f.immune = day + 12; }
+    } else if (day > f.immune && F.PATH[c] > 0.001) {
+      const fm = this.mhcFreq.get(f.sp);
+      const common = fm ? ((fm.get(ph.mhcA) || 0) + (fm.get(ph.mhcB) || 0) + (fm.get(ph.mhcC) || 0) + (fm.get(ph.mhcD) || 0)) / 4 : 0.5;
+      const susc = (1 - P.mhcAdv * ph.mhcHet * 0.8) * (0.4 + 1.2 * common);
+      if (this.rng.f() < 1 - Math.exp(-P.pathBeta * F.PATH[c] * susc * dtd)) f.infected = 1;
+    }
+    f.dmg = dmg; f.stress = cause || '';
+    if (dmg > 0) { f.health -= dmg * dtd; f.pain = Math.min(1, f.pain + dmg * dtd * 4); }
+    else f.health = Math.min(1, f.health + 0.25 * dtd * clamp(f.E / (cap + 1e-9) * 3, 0, 1));
+    f.pain *= Math.exp(-3 * dtd);
+    if (f.health <= 0) { this.kill(f, cause || 'starvation', day, true); return; }
+    // ---- ageing and maturation
+    f.age += dtd;
+    if (!f.mature && f.age >= ph.ageMat && f.M >= 0.18 * f.Mmax) f.mature = true;
+    const hz = P.gompA * Math.exp(P.gompB * ph.senesc * f.age);
+    const hs = P.sizeMort * Math.pow(f.M, -0.25);
+    const u = this.rng.f();
+    if (u < hz * dtd) { this.kill(f, 'senescence', day, true); return; }
+    if (u < (hz + hs) * dtd) { this.kill(f, 'background', day, true); return; }
+    // ---- spawning (female-initiated, male fertilises the clutch)
+    const m = f.mate;
+    if (!f.male && m && !m.dead && f.dr[3] > 0.3 && this.ready(f, day) && this.ready(m, day)) {
+      const dd = Math.hypot(m.x - f.x, m.y - f.y, m.z - f.z);
+      if (dd < 0.03 + 0.5 * (f.L + m.L)) {
+        const s = this.attractiveness(f, m);
+        const threshold = 0.15 + 0.55 * f.ph.choosy;
+        if (s * (0.6 + 0.8 * this.rng.f()) > threshold) this.spawn(f, m, day);
+        else f.lastSpawn = day - P.spawnInterval + 0.15;   // rejected: brief refractory
+      }
+    }
+  }
+
+  spawn(fem, male, day) {
+    const r = this.rng;
+    const n = Math.min(P.maxClutch, Math.floor(fem.repro / fem.ph.eggE));
+    if (n < 1) return;
+    fem.repro -= n * fem.ph.eggE;
+    fem.lastSpawn = day; fem.eggsLaid += n; male.eggsLaid += n;
+    male.E = Math.max(0, male.E - male.M * P.eDens * 0.01);
+    const dist = geneticDistance(fem.g, male.g);
+    const viab = 1 / (1 + Math.pow(dist / P.hybridD50, 4));
+    // spawning site: bed or vegetation
+    let site = null;
+    if (fem.ph.spawnSite > 0.5) {
+      let bd = 0.5;
+      for (const pl of this.plants) { const d = Math.hypot(pl.x - fem.x, pl.z - fem.z); if (d < bd && pl.blades.length) { bd = d; site = pl; } }
+    }
+    if (!site) {
+      const T = this.env.f.T[this.env.cellAt(fem.x, fem.y)];
+      male.nest = { x: fem.x, y: this.ter.sandAt(fem.x, fem.z) + 0.02, z: fem.z, until: day + P.eggDD / Math.max(1, T - P.eggT0) * 1.1 };
+    }
+    for (let k = 0; k < n; k++) {
+      const ha = meiosis(fem.g, r), hb = meiosis(male.g, r);
+      mutate(ha, r); mutate(hb, r);
+      const g = { a: ha, b: hb };
+      let x, y, z, onPlant = false;
+      if (site) {
+        const b = site.blades[r.int(site.blades.length)];
+        x = site.x + (r.f() - 0.5) * 0.04; z = site.z + (r.f() - 0.5) * 0.04; y = site.yb + b.len * (0.2 + 0.6 * r.f()); onPlant = true;
+      } else {
+        x = clamp(fem.x + (r.f() - 0.5) * 0.06, 0.03, LX - 0.03); z = clamp(fem.z + (r.f() - 0.5) * 0.06, 0.04, LZ - 0.04);
+        y = this.ter.sandAt(x, z) + 0.003;
+      }
+      this.eggs.push({
+        id: this.nextId++, g, mom: fem.id, dad: male.id, sp: fem.sp, gen: Math.max(fem.gen, male.gen) + 1,
+        x, y, z, E: fem.ph.eggE, dd: 0, viable: r.f() < viab, laid: day, dead: false, onPlant,
+        midP: this.midParent(fem, male), guard: site ? 0 : male.id,
+      });
+    }
+    this.eggsLaid += n;
+    this.sim.onSpawn(fem, male, n, dist);
+  }
+
+  midParent(a, b) {
+    return {
+      logMmax: (a.ph.logMmax + b.ph.logMmax) / 2, Topt: (a.ph.Topt + b.ph.Topt) / 2,
+      diet: (a.ph.diet + b.ph.diet) / 2, depthR: (a.ph.depthR + b.ph.depthR) / 2, hue: (a.ph.hue + b.ph.hue) / 2,
+      eggE: (a.ph.eggE + b.ph.eggE) / 2, pcrit: (a.ph.pcrit + b.ph.pcrit) / 2,
+    };
+  }
+
+  kill(f, cause, day, corpse) {
+    if (f.dead) return;
+    f.dead = true; f.cause = cause; f.deathDay = day;
+    this.deaths[cause] = (this.deaths[cause] || 0) + 1;
+    this.deathsRecent[cause] = (this.deathsRecent[cause] || 0) + 1;
+    clearVecCache(f.id);
+    if (corpse) {
+      this.corpses.push({ x: f.x, y: f.y, z: f.z, E: f.M * P.eDens + f.E + f.repro, M: f.M, ph: f.ph, L: f.L, yaw: f.yaw, sp: f.sp, age: 0, infected: f.infected, id: f.id, male: f.male });
+    }
+    this.sim.onDeath(f);
+  }
+
+  // ------------------------------------------------------------------ biological-clock updates
+  bioStep(dtBio, day) {
+    const dtd = dtBio / 86400;
+    this.updateEggs(dtd, day);
+    this.updatePlants(dtd, day);
+    this.updatePellets(dtd);
+    this.updateCorpses(dtd);
+  }
+
+  updateEggs(dtd, day) {
+    const env = this.env, F = env.f, r = this.rng;
+    let w = 0;
+    for (const e of this.eggs) {
+      if (e.dead) { this.eggsDead++; continue; }
+      const c = env.cellAt(e.x, e.y);
+      const T = F.T[c], O2 = F.O2[c];
+      e.dd += Math.max(0, T - P.eggT0) * dtd;
+      let haz = 0.04 + (O2 < 70 ? 0.8 * (1 - O2 / 70) : 0) + (T > 31 ? (T - 31) * 0.4 : 0) + F.PATH[c] * 0.02;
+      if (!e.viable && e.dd > P.eggDD * 0.3) haz = 50;
+      if (r.f() < 1 - Math.exp(-haz * dtd)) {
+        env.dep.DET[c] += e.E / JC; this.eggsDead++; continue;
+      }
+      if (e.dd >= P.eggDD) {
+        if (this.fish.length < P.maxFish) {
+          const M0 = e.E * 0.72 / P.eDens;
+          const f = this.makeFish(e.g, e.sp, e.x, e.y + 0.01, e.z, M0, e.gen, e.mom, e.dad, day);
+          f.E = this.reserveCap(f) * 0.9;
+          this.fish.push(f);
+          this.births++;
+          this.sim.onBirth(f, e);
+        } else { env.dep.DET[c] += e.E / JC; this.eggsDead++; }
+        continue;
+      }
+      this.eggs[w++] = e;
+    }
+    this.eggs.length = w;
+  }
+
+  updatePlants(dtd, day) {
+    const env = this.env, F = env.f, r = this.rng;
+    env.canopy.fill(0);
+    const NC = 16 / 106;
+    const born = [];
+    let w = 0;
+    for (const pl of this.plants) {
+      // average light along the canopy, sampled at mid-height of each blade
+      let I = 0, nb = 0, maxLen = 0;
+      for (const b of pl.blades) { I += env.light[env.cellAt(pl.x, pl.yb + b.len * 0.5)]; nb++; if (b.len > maxLen) maxLen = b.len; }
+      I = nb ? I / nb : 0;
+      const cm = env.cellAt(pl.x, pl.yb + maxLen * 0.5);
+      const T = F.T[cm], DIN = F.NH4[cm] + F.NO3[cm], PO4 = F.PO4[cm];
+      // seagrasses take most of their N and P from sediment porewater through the roots
+      const col = clamp(Math.floor(pl.x / DX), 0, NX - 1), sg = pl.type === 0;
+      const pwN = sg ? env.SOC[col] * 0.12 : 0, pwP = sg ? env.SEDP[col] * 0.05 : 0;   // porewater DIN, SRP (µM)
+      const fN = Math.max(DIN / (P.macKsN + DIN), pwN / (P.macKsN * 3 + pwN));
+      const fP = Math.max(PO4 / (P.macKsP + PO4), pwP / (P.macKsP * 3 + pwP));
+      {
+        const e0 = pl.epi;
+        pl.epi += ((clamp((DIN / 12 + PO4 / 0.6) * 0.35 * P.macEpi, 0, 1) * (I > 30 ? 1 : 0.3)) - pl.epi) * Math.min(1, 0.25 * dtd);
+        const dE = (pl.epi - e0) * pl.C * 0.15;             // epiphyte carbon (mmol C): uptake or sloughing
+        if (dE > 0) { env.dep.DIC[cm] -= dE; env.dep.O2[cm] += dE; env.dep.NO3[cm] -= dE * NC; env.dep.PO4[cm] -= dE / 106; }
+        else env.dep.DET[cm] -= dE;
+      }
+      const shade = 1 - 0.55 * pl.epi;
+      const mu = P.macMu * Math.pow(1.06, T - 20) * Math.tanh(I * shade / P.macIk) * Math.min(fN, fP);
+      // self-shading / space limitation: theta-logistic (θ = 2) against the shoot's potential biomass
+      const capC = (pl.blades.reduce((s, bl) => s + bl.max, 0) + (pl.maxBlades - pl.blades.length) * pl.maxLen * 0.7) * pl.dens;
+      let gross = mu * pl.C * dtd * Math.max(0, 1 - (pl.C / (capC * 1.05)) ** 2);
+      // leaf uptake from the water around the canopy (≈3 cells), remainder from roots
+      const wN = DIN * VC * 1.5, wP = PO4 * VC * 1.5;
+      const rN = sg ? env.SOC[col] * DX * LZ * 0.05 * 16 / 106 : 0, rP = sg ? env.SEDP[col] * DX * LZ * 0.05 : 0;
+      gross = Math.max(0, Math.min(gross, (wN + rN) / NC, (wP + rP) * 106, F.DIC[cm] * VC * 0.6));
+      let rootN = 0, rootP = 0;
+      if (gross > 0) {
+        rootN = Math.max(0, gross * NC - wN); rootP = Math.max(0, gross / 106 - wP);
+        env.SOC[col] = Math.max(0, env.SOC[col] - rootN * 106 / 16 / (DX * LZ));   // mineralised organic N
+        env.dep.DIC[cm] += rootN * 106 / 16;
+        env.SEDP[col] = Math.max(0, env.SEDP[col] - rootP / (DX * LZ));
+      }
+      const resp = P.macResp * Math.pow(1.07, T - 20) * pl.C * dtd * (F.O2[cm] / (F.O2[cm] + 10));
+      const loss = P.macLoss * pl.C * dtd;
+      const dep = env.dep;
+      if (gross > 0) {
+        const fNH = F.NH4[cm] * 3 / (F.NH4[cm] * 3 + F.NO3[cm] + 1e-9);
+        dep.DIC[cm] -= gross; dep.O2[cm] += gross * (1 + 2 * NC * (1 - fNH));
+        const wn = gross * NC - rootN, wp = gross / 106 - rootP;
+        dep.NH4[cm] -= wn * fNH; dep.NO3[cm] -= wn * (1 - fNH); dep.PO4[cm] -= wp;
+        dep.TA[cm] += wn * (1 - 2 * fNH);
+        env.flux.gpp += gross;
+      }
+      dep.DIC[cm] += resp; dep.O2[cm] -= resp; dep.NH4[cm] += resp * NC; dep.PO4[cm] += resp / 106;
+      env.flux.resp += resp;
+      let netC = gross - resp - loss;
+      const ps = this.pstat || (this.pstat = { gross: 0, resp: 0, loss: 0, shed: 0, graze: 0, wasted: 0, died: 0 });
+      ps.gross += gross; ps.resp += resp; ps.loss += loss;
+      // allocate net production to blades
+      if (netC > 0) {
+        const grow = pl.blades.filter(b => b.len < b.max);
+        if (grow.length) {
+          const per = netC / grow.length / pl.dens;
+          for (const b of grow) b.len = Math.min(b.max, b.len + per);
+        } else if (pl.blades.length < pl.maxBlades && netC > 0) pl.blades.push(this.newBlade(pl, 0.02));
+        else ps.wasted += netC;
+      } else {
+        let need = -netC / pl.dens;
+        for (const b of pl.blades) { const dl = Math.min(b.len * 0.5, need); b.len -= dl; need -= dl; if (need <= 0) break; }
+      }
+      // leaf turnover: oldest blades senesce and are shed as detritus
+      for (const b of pl.blades) { b.age += dtd; b.tip = Math.min(1, b.tip + dtd * 0.05); }
+      if (loss > 0) env.dep.DET[env.cellAt(pl.x, pl.yb + maxLen * 0.8)] += loss;
+      if (pl.blades.length > 2 && r.f() < dtd * 0.05) {
+        let oi = 0; for (let k = 1; k < pl.blades.length; k++) if (pl.blades[k].age > pl.blades[oi].age) oi = k;
+        const ob = pl.blades[oi];
+        env.dep.DET[env.cellAt(pl.x, pl.yb + ob.len * 0.5)] += ob.len * pl.dens * 0.5;
+        ps.shed += ob.len * pl.dens;
+        pl.blades.splice(oi, 1);
+      }
+      pl.C = pl.blades.reduce((s, b) => s + b.len, 0) * pl.dens;
+      pl.top = pl.blades.reduce((m, b) => Math.max(m, b.len), 0);
+      pl.health = clamp(mu / (P.macMu + 1e-9) * 2 + 0.2, 0, 1) * 0.3 + pl.health * 0.7;
+      // canopy leaf-area index contribution
+      for (const b of pl.blades) {
+        const area = b.len * b.w / (DX * LZ);
+        const n = Math.max(1, Math.ceil(b.len / DX));
+        for (let k = 0; k < n; k++) {
+          const cc = env.cellAt(pl.x + Math.sin(b.ang) * b.len * (k + 0.5) / n, pl.yb + b.len * (k + 0.5) / n);
+          env.canopy[cc] += area / n;
+        }
+      }
+      if (pl.C < 0.25 || !pl.blades.length) { env.dep.DET[cm] += pl.C; ps.died += pl.C; continue; }
+      // clonal recruitment
+      if (this.plants.length + born.length < 110 && r.f() < P.macSpread * pl.health * dtd * (pl.C / (pl.maxBlades * pl.maxLen * pl.dens))) {
+        born.push([pl.type, pl.x + (r.f() - 0.5) * 0.3, pl.z + (r.f() - 0.5) * 0.25]);
+      }
+      this.plants[w++] = pl;
+    }
+    this.plants.length = w;
+    for (const [type, x, z] of born) {
+      if (x < 0.05 || x > LX - 0.05 || z < 0.05 || z > LZ - 0.05) continue;
+      this.addPlant(type, x, z, 0.15);
+    }
+  }
+
+  dropFood(grams) {
+    const r = this.rng, env = this.env;
+    const n = Math.max(1, Math.min(260, Math.round(grams / 0.012)));
+    const per = grams / n;
+    const x0 = 0.7 + r.f() * 1.4;
+    for (let k = 0; k < n; k++) {
+      this.pellets.push({ x: clamp(x0 + r.gauss() * 0.18, 0.05, LX - 0.05), y: LY - 0.01 - r.f() * 0.01, z: clamp(0.2 + r.f() * 0.5, 0.05, LZ - 0.05), vy: -0.002 - r.f() * 0.01, E: per * 18000, g0: per, landed: false, age: 0, wob: r.f() * 6 });
+    }
+    env.flux.feed += grams * 18000 / JC;
+  }
+
+  movePellets(dt) {
+    const env = this.env, ter = this.ter;
+    for (const p of this.pellets) {
+      if (p.landed) continue;
+      const uw = env.sample(env.u, p.x, p.y), vw = env.sample(env.v, p.x, p.y);
+      p.vy += (-0.016 - p.vy) * Math.min(1, dt * 3);
+      p.x = clamp(p.x + uw * dt * 0.9, 0.02, LX - 0.02);
+      p.y += (p.vy + vw * 0.9) * dt;
+      p.wob += dt * 3;
+      const s = ter.sandAt(p.x, p.z);
+      if (p.y <= s + 0.003) { p.y = s + 0.003; p.landed = true; }
+      if (env.sampleIdx(ter.sdf, p.x / DX - 0.5, p.y / DX - 0.5) < 0) { p.landed = true; }
+      if (p.y > LY - 0.005) p.y = LY - 0.005;
+    }
+  }
+
+  updatePellets(dtd) {
+    const env = this.env;
+    let w = 0;
+    for (const p of this.pellets) {
+      p.age += dtd;
+      const c = env.cellAt(p.x, p.y);
+      // leaching and microbial decay (faster once on the bed)
+      const fr = 1 - Math.exp(-(p.landed ? 1.6 : 0.6) * dtd);
+      const dE = p.E * fr;
+      if (dE > 0) {
+        const C = dE / JC;
+        env.dep.DOC[c] += 0.4 * C; env.dep.DET[c] += 0.6 * C;
+        // protein N above Redfield is released directly as ammonium
+        const nPerJ = P.feedProtein * 0.16 / 14 * 1000 / 18000, pPerJ = P.feedP / 31 * 1000 / 18000;
+        env.dep.NH4[c] += Math.max(0, dE * nPerJ - C * 16 / 106);
+        env.dep.PO4[c] += Math.max(0, dE * pPerJ - C / 106);
+        p.E -= dE;
+      }
+      if (p.E > 0.5) this.pellets[w++] = p;
+      else env.dep.DET[c] += Math.max(0, p.E) / JC;
+    }
+    this.pellets.length = w;
+  }
+
+  updateCorpses(dtd) {
+    const env = this.env, ter = this.ter;
+    let w = 0;
+    for (const co of this.corpses) {
+      co.age += dtd;
+      const s = ter.sandAt(co.x, co.z);
+      const c = env.cellAt(co.x, co.y);
+      const fr = 1 - Math.exp(-0.7 * dtd);
+      const dE = co.E * fr;
+      env.dep.DET[c] += dE / JC * 0.7; env.dep.DOC[c] += dE / JC * 0.3;
+      if (co.infected) env.dep.PATH[c] += P.pathShed * co.M * 3 * dtd;
+      co.E -= dE;
+      if (co.E > co.M * P.eDens * 0.08 && co.age < 4) this.corpses[w++] = co;
+      else env.dep.DET[c] += Math.max(0, co.E) / JC;
+    }
+    this.corpses.length = w;
+  }
+
+  moveCorpses(dt) {
+    const env = this.env, ter = this.ter;
+    for (const co of this.corpses) {
+      const s = ter.sandAt(co.x, co.z) + co.L * 0.1;
+      if (co.y > s) { co.y = Math.max(s, co.y - 0.012 * dt); co.x = clamp(co.x + env.sample(env.u, co.x, co.y) * dt * 0.5, 0.03, LX - 0.03); }
+      if (env.sampleIdx(ter.sdf, co.x / DX - 0.5, co.y / DX - 0.5) < 0.005) co.y += 0.01 * dt * 4;
+    }
+  }
+
+  // MHC allele frequencies per species (for negative frequency-dependent selection)
+  updateMHC() {
+    const m = new Map();
+    const cnt = new Map();
+    for (const f of this.fish) {
+      if (!m.has(f.sp)) { m.set(f.sp, new Map()); cnt.set(f.sp, 0); }
+      const t = m.get(f.sp);
+      for (const a of [f.ph.mhcA, f.ph.mhcB, f.ph.mhcC, f.ph.mhcD]) t.set(a, (t.get(a) || 0) + 1);
+      cnt.set(f.sp, cnt.get(f.sp) + 4);
+    }
+    for (const [sp, t] of m) { const n = cnt.get(sp); for (const [a, v] of t) t.set(a, v / n); }
+    this.mhcFreq = m;
+  }
+
+  // roll flow accumulators into a daily-rate EMA (J d⁻¹)
+  rollFlows(dtd) {
+    const a = 1 - Math.exp(-dtd / 1.0);
+    for (const [k, v] of this.flows) this.flows.set(k, v * (1 - a));
+    for (const [k, v] of this.flowAcc) this.flows.set(k, (this.flows.get(k) || 0) + v / Math.max(1e-6, dtd) * a);
+    this.flowAcc.clear();
+    for (const [k, v] of this.flows) if (v < 0.5) this.flows.delete(k);
+  }
+
+  outbreak(n = 4) {
+    const r = this.rng;
+    for (let k = 0; k < n && this.fish.length; k++) { const f = this.fish[r.int(this.fish.length)]; f.infected = 1; }
+    for (const c of this.env.water) this.env.f.PATH[c] += 0.4;
+  }
+}
