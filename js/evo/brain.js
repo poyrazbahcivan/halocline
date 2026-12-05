@@ -1,0 +1,56 @@
+// Evolving brains: a recurrent network whose topology and weights are encoded by node and conn genes
+// (NEAT; Stanley & Miikkulainen 2002), wired to whatever ports the body grew (develop.portsOf), with
+// neuromodulated Hebbian plasticity so individuals can also learn within a lifetime (Soltoggio et al. 2008).
+//
+// Update rule (synchronous, one step per behaviour tick): every hidden and output neuron reads the previous
+// tick's activations, so any recurrent topology is well defined without sorting.
+//   a_j(t+1) = f_j( b_j + Σ_i w_ij(t) · a_i(t) )
+//   w_ij(t+1) = w_ij(t) + η_ij · m(t) · a_i(t) · a_j(t+1)  − λ (w_ij(t) − w⁰_ij)
+// where η_ij is the gene's plasticity, m(t) a modulatory signal supplied by the ecology (reward: food eaten,
+// punishment: pain), and λ a slow decay back to the inherited weight w⁰.
+import { portsOf } from './develop.js';
+import { portRef, nodeRef } from './genome.js';
+
+const ACT = [Math.tanh, x => x <= 0 ? 0 : x >= 4 ? 1 : x / 4, Math.sin];   // tanh, clipped ramp, periodic
+
+/** Build a runnable network from expressed genes. Returns a plain object (serialisable). */
+export function buildBrain(genes) {
+  const { inputs, outputs } = portsOf(genes);
+  const nodes = genes.filter(g => g.t === 'node' && g.on);
+  const slot = new Map();
+  inputs.forEach((p, i) => slot.set(p.ref, i));
+  const nIn = inputs.length, nHid = nodes.length, nOut = outputs.length;
+  nodes.forEach((g, i) => slot.set(nodeRef(g.id), nIn + i));
+  outputs.forEach((p, i) => slot.set(p.ref, nIn + nHid + i));
+  const conns = genes.filter(g => g.t === 'conn' && g.on && slot.has(g.from) && slot.has(g.to) && slot.get(g.to) >= nIn);
+  const N = nIn + nHid + nOut, C = conns.length;
+  const brain = {
+    nIn, nHid, nOut, N,
+    inNames: inputs.map(p => p.name), outNames: outputs.map(p => p.name),
+    src: new Int32Array(C), dst: new Int32Array(C), w: new Float32Array(C), w0: new Float32Array(C), eta: new Float32Array(C),
+    bias: new Float32Array(N), act: new Uint8Array(N), a: new Float32Array(N), nx: new Float32Array(N),
+  };
+  conns.forEach((c, k) => { brain.src[k] = slot.get(c.from); brain.dst[k] = slot.get(c.to); brain.w[k] = brain.w0[k] = c.w; brain.eta[k] = c.plast; });
+  nodes.forEach((g, i) => { brain.bias[nIn + i] = g.bias; brain.act[nIn + i] = g.act % ACT.length; });
+  return brain;
+}
+
+/** One tick. `input` is a Float32Array (or array) of length >= brain.nIn; `mod` the modulatory signal. Returns outputs view. */
+export function think(b, input, mod = 0) {
+  const { nIn, N, a, nx, src, dst, w, w0, eta, bias, act } = b;
+  for (let i = 0; i < nIn; i++) a[i] = input[i] || 0;
+  for (let j = nIn; j < N; j++) nx[j] = bias[j];
+  for (let k = 0; k < src.length; k++) nx[dst[k]] += w[k] * a[src[k]];
+  for (let j = nIn; j < N; j++) a[j] = ACT[act[j]](nx[j]);
+  if (mod !== 0) for (let k = 0; k < src.length; k++) {
+    if (eta[k] === 0) continue;
+    const nw = w[k] + eta[k] * mod * a[src[k]] * a[dst[k]] - 0.001 * (w[k] - w0[k]);
+    w[k] = nw > 6 ? 6 : nw < -6 ? -6 : nw;
+  }
+  return a.subarray(N - b.nOut);
+}
+
+/** Network size summary (for analytics: behavioural complexity over evolutionary time). */
+export const brainSize = b => ({ neurons: b.nHid, synapses: b.src.length, inputs: b.nIn, outputs: b.nOut, plastic: Array.from(b.eta).filter(x => x !== 0).length });
+
+export { portRef };

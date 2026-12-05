@@ -1,0 +1,171 @@
+// Founding body plans, written in the developmental gene language. These are starting points only: every one
+// of them is a point in one shared genotype space, and lineages can move anywhere in it.
+// Template gene ids (< 1000) are shared between founders where the parts are homologous (eyes, jaws, gills ...),
+// as if all founders descended from one ancestor; new genes created by mutation get ids from the Innovation registry.
+import { axisGene, modGene, hoxGene, connGene, cloneHaplotype, portRef, K } from './genome.js';
+import { CORE_IN, CORE_OUT } from './develop.js';
+
+// ids of shared template genes
+const ID = {
+  HEAD: 10, SHOULDER: 11, TRUNK: 12, TAIL: 13, CARAPACE: 14, ABDOMEN: 15, DISC: 16, FOOTSEG: 17, BODYRING: 18,
+  EYE: 20, JAW: 21, GILL: 22, PECT: 23, DORSAL: 24, CAUDAL: 25, ANAL: 26, LEG: 27, CLAW: 28, ANT: 29, SHELL: 30,
+  TENT: 31, HOLD: 32, SPINE: 33, TUBEFOOT: 34, PARAPOD: 35, PLEOPOD: 36, FOOT: 37, STALK: 38,
+  HOX: 100,   // 100..119
+  CONN: 200,  // 200..299
+};
+const IN = Object.fromEntries(CORE_IN.map((n, i) => [n, portRef(0, i)]));
+const OUT = Object.fromEntries(CORE_OUT.map((n, i) => [n, portRef(0, 32 + i)]));
+
+// a shared starting brain: sensible reflexes that evolution can rewire (hunger -> forage, threat -> flee, ...)
+function baseBrain(o = {}) {
+  const c = (k, a, b, w, pl = 0) => connGene(ID.CONN + k, IN[a], OUT[b], w, pl);
+  return [
+    c(0, 'hunger', 'forage', 3.0, 0.02), c(1, 'prey', 'forage', 2.0, 0.02), c(2, 'threat', 'flee', 4.0),
+    c(3, 'crowd', 'school', 1.2), c(4, 'mate', 'mate', 4.0), c(5, 'light', 'rest', o.nocturnal ? 3 : -3),
+    c(6, 'bias', 'rest', -1.0), c(7, 'bias', 'explore', 0.4), c(8, 'threat', 'vigour', 3.0), c(9, 'hunger', 'vigour', 1.0),
+    c(10, 'hypoxia', 'explore', 2.0), c(11, 'pain', 'flee', 2.5), c(12, 'bias', 'forage', -1.0), c(13, 'bias', 'flee', -2.0),
+    c(14, 'bias', 'mate', -2.0), c(15, 'bias', 'school', -1.0), c(16, 'bias', 'vigour', -0.5),
+  ];
+}
+
+// fish: head (eyes, jaw, gills) | shoulder (pectoral + dorsal fins) | trunk | tail (caudal fin)
+function fish(o) {
+  return [
+    axisGene({ nSeg: 0.3, elong: o.elong, taper: 0.55, flat: o.flat ?? 0.15, size: o.size, gut: o.gut }),
+    modGene(ID.HEAD, 'SEG', [0.5, o.depth, 0.5, 0.4, 0.1, 0.6, 0.5, 0], { ch: [ID.EYE, ID.JAW, ID.GILL] }),
+    modGene(ID.SHOULDER, 'SEG', [0.55, o.depth, 0.5, 0.7, 0.05, 0.5, 0.5, 0.3], { ch: [ID.PECT, ID.DORSAL] }),
+    modGene(ID.TRUNK, 'SEG', [0.5, o.depth, 0.5, 0.75, 0.05, 0.5, 0.5, 0.6], { ch: [] }),
+    modGene(ID.TAIL, 'SEG', [0.3, o.depth * 0.6, 0.5, 0.8, 0.05, 0.6, 0.5, 0], { ch: [ID.CAUDAL, ID.ANAL] }),
+    hoxGene(ID.HOX + 0, ID.HEAD, 0.0, 0.12, 1.2), hoxGene(ID.HOX + 1, ID.SHOULDER, 0.22, 0.06, 1.0), hoxGene(ID.HOX + 2, ID.TAIL, 1.0, 0.14, 1.1),
+    modGene(ID.EYE, 'EYE', [o.eye, 0.6, 0.6, 0, 0.1, 0.6, 0.5, 0.2]),
+    modGene(ID.JAW, 'JAW', [o.jaw, o.bite, 0.4, o.teeth, 0, o.beak, 0.5, 0], { sym: false }),
+    modGene(ID.GILL, 'GILL', [0.6, 0.6, 0, 0.6, 0.1, 0.1, 0.5, 0.8]),
+    modGene(ID.PECT, 'FIN', [o.pect, 0.4, 0.4, 0.6, 0.25, 0.5, 0.5, 0]),
+    modGene(ID.DORSAL, 'FIN', [0.35, 0.3, 0.4, 0.3, 0.4, 0.5, 0.5, o.spines ?? 0.1], { sym: false }),
+    modGene(ID.CAUDAL, 'FIN', [o.caudal, o.aspect, 0.6, 0.9, 1.0, 0.5, 0.5, 0], { sym: false }),
+    modGene(ID.ANAL, 'FIN', [0.25, 0.3, 0.3, 0.3, 0.8, 0.5, 0.5, 0], { sym: false }),
+    ...baseBrain(o),
+  ];
+}
+
+// crab: flattened armoured carapace with stalked eyes, antennae and mandibles | legs, first pair clawed | small abdomen
+function crab(o) {
+  return [
+    axisGene({ nSeg: 0.22, elong: 0.12, taper: 0.4, flat: 0.85, size: o.size, gut: 0.55 }),
+    modGene(ID.CARAPACE, 'SEG', [0.9, 0.35, 0.5, 0.5, 0.85, 0.8, 0.5, 0.5], { ch: [ID.STALK, ID.ANT, ID.JAW, ID.GILL, ID.SHELL] }),
+    modGene(ID.TRUNK, 'SEG', [0.8, 0.35, 0.5, 0.6, 0.8, 0.8, 0.5, 0.4], { ch: [ID.LEG] }),
+    modGene(ID.ABDOMEN, 'SEG', [0.4, 0.2, 0.3, 0.3, 0.5, 0.5, 0.5, 0.3], { ch: [] }),
+    modGene(ID.SHOULDER, 'SEG', [0.85, 0.35, 0.5, 0.6, 0.8, 0.8, 0.5, 0.3], { ch: [ID.CLAW] }),
+    hoxGene(ID.HOX + 0, ID.CARAPACE, 0.0, 0.15, 1.3), hoxGene(ID.HOX + 1, ID.SHOULDER, 0.3, 0.07, 1.2), hoxGene(ID.HOX + 2, ID.ABDOMEN, 1.0, 0.1, 1.2),
+    modGene(ID.STALK, 'LIMB', [0.15, 0.1, 0.1, 0.1, 0.1, 0, 0.5, 0.2], { ch: [ID.EYE] }),
+    modGene(ID.EYE, 'EYE', [0.35, 0.4, 0.5, 0.8, 0.1, 0.8, 0.5, 0.4]),
+    modGene(ID.ANT, 'ANT', [0.4, 0.7, 0.5, 0.5, 0.1, 0, 0.5, 0.3]),
+    modGene(ID.JAW, 'JAW', [0.3, 0.6, 0.1, 0.5, 0, 0.4, 0.5, 0], { sym: false }),
+    modGene(ID.GILL, 'GILL', [0.6, 0.6, 0, 0.6, 0.3, 0.1, 0.5, 1.0]),
+    modGene(ID.SHELL, 'SHELL', [0.9, 0.5, 0.7, 0, 0.5, 0.2, 0.5, 0.1], { sym: false }),
+    modGene(ID.LEG, 'LIMB', [0.55, 0.45, 0.6, 0.6, 0.5, 0, 0.5, 0.7]),
+    modGene(ID.CLAW, 'LIMB', [0.5, 0.7, 0.5, 0.8, 0.3, o.claw ?? 0.9, 0.5, 0.8]),
+    ...baseBrain({ nocturnal: true }),
+  ];
+}
+
+// shrimp: elongated, stalked eyes, long antennae, many walking legs, swimmerets and a tail fan
+function shrimp(o) {
+  return [
+    axisGene({ nSeg: 0.42, elong: 0.45, taper: 0.6, flat: 0.25, size: o.size, gut: 0.5 }),
+    modGene(ID.CARAPACE, 'SEG', [0.45, 0.5, 0.5, 0.4, 0.5, 0.6, 0.5, 0.3], { ch: [ID.STALK, ID.ANT, ID.JAW, ID.GILL] }),
+    modGene(ID.TRUNK, 'SEG', [0.45, 0.5, 0.5, 0.5, 0.4, 0.5, 0.5, 0.4], { ch: [ID.LEG] }),
+    modGene(ID.ABDOMEN, 'SEG', [0.4, 0.45, 0.5, 0.85, 0.35, 0.5, 0.5, 0.2], { ch: [ID.PLEOPOD] }),
+    modGene(ID.TAIL, 'SEG', [0.3, 0.3, 0.5, 0.8, 0.3, 0.5, 0.5, 0], { ch: [ID.CAUDAL] }),
+    hoxGene(ID.HOX + 0, ID.CARAPACE, 0.0, 0.1, 1.3), hoxGene(ID.HOX + 1, ID.TRUNK, 0.3, 0.12, 1.0), hoxGene(ID.HOX + 2, ID.ABDOMEN, 0.65, 0.15, 1.1), hoxGene(ID.HOX + 3, ID.TAIL, 1.0, 0.06, 1.3),
+    modGene(ID.STALK, 'LIMB', [0.1, 0.1, 0.1, 0.1, 0.1, 0, 0.5, 0.1], { ch: [ID.EYE] }),
+    modGene(ID.EYE, 'EYE', [0.4, 0.45, 0.5, 0.6, 0.1, 0.8, 0.5, 0.4]),
+    modGene(ID.ANT, 'ANT', [0.9, 0.7, 0.7, 0.5, 0.1, 0, 0.5, 0.3]),
+    modGene(ID.JAW, 'JAW', [0.15, 0.3, 0.1, 0.3, 0, 0.3, 0.5, 0], { sym: false }),
+    modGene(ID.GILL, 'GILL', [0.5, 0.6, 0, 0.6, 0.3, 0.2, 0.5, 1.0]),
+    modGene(ID.LEG, 'LIMB', [0.45, 0.2, 0.5, 0.4, 0.5, 0.2, 0.5, 0.3]),
+    modGene(ID.PLEOPOD, 'FIN', [0.2, 0.3, 0.3, 0.6, 0.7, 0.5, 0.5, 0]),
+    modGene(ID.CAUDAL, 'FIN', [0.5, 0.2, 0.5, 0.9, 1.0, 0.5, 0.5, 0], { sym: false }),
+    ...baseBrain({ nocturnal: true }),
+  ];
+}
+
+// snail: one body segment, a big coiled shell, a muscular foot, rasping radula, tentacle eyes
+function snail(o) {
+  return [
+    axisGene({ nSeg: 0.0, elong: 0.2, taper: 0.5, flat: 0.5, size: o.size, gut: 0.85 }),
+    modGene(ID.FOOTSEG, 'SEG', [0.6, 0.5, 0.5, 0.4, 0.2, 0.2, 0.5, 0.5], { ch: [ID.SHELL, ID.FOOT, ID.JAW, ID.ANT, ID.GILL] }),
+    modGene(ID.SHELL, 'SHELL', [1.0, 0.7, 0.9, 0, 0.5, 0.5, 0.5, 0], { sym: false }),
+    modGene(ID.FOOT, 'LIMB', [0.1, 0.9, 0.0, 0.7, 0.5, 0, 0.5, 0]),
+    modGene(ID.JAW, 'JAW', [0.15, 0.4, 0.2, 0.2, 0, 0.95, 0.5, 0], { sym: false }),
+    modGene(ID.ANT, 'ANT', [0.4, 0.8, 0.3, 0.5, 0, 0, 0.5, 0.2], { ch: [ID.EYE] }),
+    modGene(ID.EYE, 'EYE', [0.1, 0.2, 0.2, 0, 0, 0.3, 0.5, 0], { sym: false }),
+    modGene(ID.GILL, 'GILL', [0.4, 0.5, 0, 0.3, 0.3, 0, 0.5, 1.0], { sym: false }),
+    ...baseBrain({ nocturnal: true }),
+  ];
+}
+
+// polychaete worm: many similar segments, each with paired parapodia; jaws; burrowing anchor at the tail
+function worm(o) {
+  return [
+    axisGene({ nSeg: 0.95, elong: 0.95, taper: 0.4, flat: 0.3, size: o.size, gut: 0.7 }),
+    modGene(ID.HEAD, 'SEG', [0.3, 0.3, 0.5, 0.5, 0.0, 0.2, 0.5, 0], { ch: [ID.JAW, ID.ANT, ID.EYE] }),
+    modGene(ID.TRUNK, 'SEG', [0.3, 0.3, 0.5, 0.8, 0.0, 0.2, 0.5, 0.4], { ch: [ID.PARAPOD] }),
+    modGene(ID.TAIL, 'SEG', [0.2, 0.2, 0.5, 0.6, 0.0, 0.2, 0.5, 0], { ch: [ID.HOLD] }),
+    hoxGene(ID.HOX + 0, ID.HEAD, 0.0, 0.03, 1.5), hoxGene(ID.HOX + 2, ID.TAIL, 1.0, 0.02, 1.5),
+    modGene(ID.JAW, 'JAW', [0.3, 0.5, 0.7, 0.6, 0, 0.1, 0.5, 0], { sym: false }),
+    modGene(ID.ANT, 'ANT', [0.3, 0.7, 0.4, 0.5, 0, 0, 0.5, 0.2]),
+    modGene(ID.EYE, 'EYE', [0.08, 0.2, 0.2, 0, 0, 0.4, 0.5, 0]),
+    modGene(ID.PARAPOD, 'LIMB', [0.12, 0.3, 0.1, 0.5, 0.5, 0, 0.5, 0]),
+    modGene(ID.HOLD, 'HOLD', [0.2, 0.2, 0.0, 0.5, 1.0, 0.9, 0.5, 0], { sym: false }),
+    ...baseBrain({ nocturnal: true }),
+  ];
+}
+
+// anemone: radial, a holdfast disc, a ring of stinging tentacles with photosynthetic symbionts, no eyes
+function anemone(o) {
+  return [
+    axisGene({ nSeg: 0.0, elong: 0.15, taper: 0.5, flat: 0.1, radial: 1, size: o.size, gut: 0.5 }),
+    modGene(ID.DISC, 'SEG', [0.6, 0.7, 0.5, 0.3, 0.0, 0.1, 0.5, 0.5], { ch: [ID.HOLD, ID.TENT, ID.JAW] }),
+    modGene(ID.HOLD, 'HOLD', [0.9, 0.7, 0.6, 0.6, 0, 0.1, 0.5, 0.2], { sym: false }),
+    modGene(ID.TENT, 'TENT', [0.6, 0.8, 0.8, 0.4, 1, 0.5, 0.5, 0.7], { rep: 12 }),
+    modGene(ID.JAW, 'JAW', [0.2, 0.1, 0.0, 0.0, 0, 0, 0.5, 0], { sym: false }),
+    ...baseBrain({}),
+  ];
+}
+
+// sea urchin: radial, mineral test covered in long spines, tube feet, a five-toothed grazing jaw
+function urchin(o) {
+  return [
+    axisGene({ nSeg: 0.0, elong: 0.1, taper: 0.5, flat: 0.4, radial: 1, size: o.size, gut: 0.85 }),
+    modGene(ID.BODYRING, 'SEG', [0.7, 0.6, 0.5, 0.2, 0.9, 0.9, 0.5, 0.5], { ch: [ID.SHELL, ID.SPINE, ID.TUBEFOOT, ID.JAW] }),
+    modGene(ID.SHELL, 'SHELL', [1.0, 0.5, 1.0, 0, 0.5, 0.3, 0.5, 0], { sym: false }),
+    modGene(ID.SPINE, 'SPINE', [0.8, 0.9, 0.1, 0.5, 0.5, 0, 0.5, 0.7], { rep: 10 }),
+    modGene(ID.TUBEFOOT, 'LIMB', [0.2, 0.4, 0.1, 0.4, 0.5, 0, 0.5, 0], { rep: 10 }),
+    modGene(ID.JAW, 'JAW', [0.3, 0.8, 0.2, 0.9, 0, 0.9, 0.5, 0], { sym: false }),
+    ...baseBrain({ nocturnal: true }),
+  ];
+}
+
+const sortH = h => h.sort((a, b) => a.id - b.id);
+export const BODY_TEMPLATES = {
+  // the three existing fish species (parameters follow their old morphology loci)
+  prima: () => sortH(fish({ elong: 0.42, depth: 0.55, size: (0.42 + 2.5) / 6, gut: 0.3, eye: 0.7, jaw: 0.3, bite: 0.3, teeth: 0.3, beak: 0, pect: 0.3, caudal: 0.55, aspect: 0.8 })),
+  fulvus: () => sortH(fish({ elong: 0.5, depth: 0.4, size: (0.85 + 2.5) / 6, gut: 0.55, eye: 0.7, jaw: 0.35, bite: 0.5, teeth: 0.2, beak: 0.3, pect: 0.85, caudal: 0.45, aspect: 0.2, flat: 0.45 })),
+  ferox: () => sortH(fish({ elong: 0.48, depth: 0.45, size: (1.55 + 2.5) / 6, gut: 0.15, eye: 0.65, jaw: 0.85, bite: 0.7, teeth: 0.9, beak: 0, pect: 0.3, caudal: 0.65, aspect: 0.55, spines: 0.3 })),
+  // new body plans (used by later milestones; here to prove the language can express them)
+  crab: () => sortH(crab({ size: (1.0 + 2.5) / 6 })),
+  shrimp: () => sortH(shrimp({ size: (0.2 + 2.5) / 6 })),
+  snail: () => sortH(snail({ size: (0.6 + 2.5) / 6 })),
+  worm: () => sortH(worm({ size: (-0.3 + 2.5) / 6 })),
+  anemone: () => sortH(anemone({ size: (1.2 + 2.5) / 6 })),
+  urchin: () => sortH(urchin({ size: (1.5 + 2.5) / 6 })),
+};
+
+/** A founder's diploid developmental genome: two copies of its template, lightly varied. */
+export function founderDevGenome(key, rng, spread = 0.03) {
+  const t = BODY_TEMPLATES[key]();
+  const vary = h => { for (const g of h) { if (g.p) for (let k = 0; k < g.p.length; k++) g.p[k] = Math.min(1, Math.max(0, g.p[k] + rng.gauss() * spread)); if (g.t === 'conn') g.w += rng.gauss() * spread * 4; } return h; };
+  return { a: vary(cloneHaplotype(t)), b: vary(cloneHaplotype(t)) };
+}
+export { ID as TEMPLATE_IDS, K };
