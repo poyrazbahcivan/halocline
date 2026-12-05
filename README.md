@@ -14,6 +14,10 @@ python3 -m http.server 8000
 
 Needs a browser with WebGL 2 (any current desktop or mobile browser).
 
+## The 24/7 showcase on nucleus
+
+A headless engine (`kiosk/engine.mjs`, systemd user service `halocline-engine`) evolves the tank at full speed (~750 simulated days per hour) and saves it to `data/` every minute. The HDMI monitor (`halocline-kiosk.service`) shows `showcase.html`: real-time samples of that tank, filmed by an automatic camera, with a quiet stats rail. Fresh tank: `kiosk/fresh.sh`.
+
 ## What's inside
 
 | Layer | Model |
@@ -54,4 +58,9 @@ js/render.js      WebGL 2 voxel renderer with water optics
 js/ui.js          panels, charts, lenses, parameters
 js/params.js      164 parameters and scenario presets
 js/rng.js         seeded RNG
+js/showcase*.js   monitor showcase: camera director and stats rail
+js/persist.js     save/restore of the whole simulation (IndexedDB and portable JSON)
+js/keeper.js      restocks a founding lineage that falls below 3 fish
+kiosk/            engine, local server, kiosk session and services
+tools/            headless runners, diagnostics, browser tests, monitor helpers
 ```

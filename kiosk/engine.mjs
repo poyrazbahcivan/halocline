@@ -1,0 +1,54 @@
+// Halocline engine: runs the tank headless at full speed, forever, and writes the master copy to data/.
+// The showcase on the monitor plays real-time samples of this tank.
+//   data/tank.json     latest full snapshot (atomic rename, every 60 s and on exit)
+//   data/status.json   tiny summary for the monitor to poll
+//   data/archive/      one snapshot per 10 simulated days (last 30 kept)
+//   data/FRESH         if present at start, the tank is discarded and a new one founded
+import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync, unlinkSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const { Simulation } = await import(join(ROOT, 'js/sim.js'));
+const { exportSnapshot, importSnapshot } = await import(join(ROOT, 'js/persist.js'));
+const { keeper } = await import(join(ROOT, 'js/keeper.js'));
+
+const DATA = join(ROOT, 'data'), ARCH = join(DATA, 'archive'), TANK = join(DATA, 'tank.json');
+mkdirSync(ARCH, { recursive: true });
+const atomic = (file, text) => { writeFileSync(file + '.tmp', text); renameSync(file + '.tmp', file); };
+const log = m => console.log(new Date().toISOString().slice(0, 19), m);
+
+let sim = null;
+if (existsSync(join(DATA, 'FRESH'))) { unlinkSync(join(DATA, 'FRESH')); log('fresh start requested'); }
+else if (existsSync(TANK)) {
+  try { sim = importSnapshot(readFileSync(TANK, 'utf8'))?.sim || null; if (sim) log(`resumed day ${sim.day.toFixed(2)}`); }
+  catch (e) { log('could not read tank.json: ' + e.message); }
+}
+if (!sim) { sim = new Simulation((Date.now() % 100000) | 0, 0); while (sim.day < 9.5 / 24) sim.advance(64); sim.log('system', 'Engine founded a new tank.'); log(`new tank, seed ${sim.seed}`); }
+
+let rate = 0, lastSave = Date.now(), lastDay = sim.day, lastArch = Math.floor(sim.day / 10), keepDay = sim.day;
+const gen = () => sim.biota.fish.reduce((m, f) => Math.max(m, f.gen), 0);
+function save() {
+  const t0 = Date.now(), now = Date.now();
+  rate = (sim.day - lastDay) / Math.max(1, (now - lastSave) / 1000) * 3600; lastDay = sim.day; lastSave = now;
+  atomic(TANK, exportSnapshot(sim, { engine: { daysPerHour: rate } }));
+  const st = { savedAt: now, day: sim.day, gen: gen(), fish: sim.biota.fish.length, species: sim.species.alive().length, daysPerHour: rate };
+  atomic(join(DATA, 'status.json'), JSON.stringify(st));
+  const a = Math.floor(sim.day / 10);
+  if (a > lastArch) {
+    lastArch = a; writeFileSync(join(ARCH, `day-${String(a * 10).padStart(5, '0')}.json`), readFileSync(TANK));
+    const old = readdirSync(ARCH).filter(f => f.endsWith('.json')).sort(); while (old.length > 30) unlinkSync(join(ARCH, old.shift()));
+  }
+  log(`day ${sim.day.toFixed(2)} gen ${st.gen} fish ${st.fish} species ${st.species} · ${rate.toFixed(0)} d/h · save ${Date.now() - t0} ms`);
+}
+let stopping = false;
+const stop = () => { if (stopping) return; stopping = true; try { save(); } catch (e) { log('final save failed ' + e.message); } process.exit(0); };
+process.on('SIGTERM', stop); process.on('SIGINT', stop);
+save();
+const step = () => {
+  if (stopping) return;
+  const t0 = Date.now();
+  while (Date.now() - t0 < 200) { sim.advance(64); if (sim.day - keepDay > 0.02) { keepDay = sim.day; keeper(sim); } }
+  if (Date.now() - lastSave > 60000) save();
+  setImmediate(step);
+};
+step();

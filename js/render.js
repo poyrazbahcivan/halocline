@@ -38,6 +38,7 @@ const m4 = {
 // ---------------------------------------------------------------- shared GLSL
 const COMMON = `#version 300 es
 precision highp float;
+uniform float uVivid;
 precision highp int;
 uniform mat4 uVP;
 uniform vec3 uCam;
@@ -154,17 +155,27 @@ void main(){
   n = normalize(n - (t * (hx - h0) + b * (hy - h0)) / e * 0.012);
   float n1 = fbm(q * 12.0), n2 = fbm(q * 48.0 + 7.0);
   vec3 lime = mix(vec3(0.40, 0.35, 0.28), vec3(0.66, 0.60, 0.49), n1);
-  float coral = smoothstep(0.5, 0.85, vC.g + (n2 - 0.5) * 0.9) * 0.8;
-  vec3 corC = mix(vec3(0.52, 0.24, 0.30), vec3(0.74, 0.44, 0.50), n2);           // crustose coralline algae
+  float coral = smoothstep(0.5 - 0.32 * uVivid, 0.85 - 0.2 * uVivid, vC.g + (n2 - 0.5) * 0.9 + uVivid * (0.2 + 0.55 * (fbm(q * 5.0 + 1.7) - 0.35))) * mix(0.8, 1.0, uVivid);
+  vec3 corC = mix(vec3(0.52, 0.24, 0.30), vec3(0.74, 0.44, 0.50), n2);
+  // display grade: a denser, more varied reef palette (magenta and violet corallines, gold and teal encrusters)
+  float pick = fbm(q * 4.0 + 5.3);
+  vec3 reef = mix(vec3(0.80, 0.36, 0.52), vec3(0.56, 0.36, 0.70), smoothstep(0.30, 0.45, pick));   // magenta -> violet
+  reef = mix(reef, vec3(0.86, 0.50, 0.30), smoothstep(0.52, 0.62, pick));                          // coral orange
+  reef = mix(reef, vec3(0.30, 0.60, 0.55), smoothstep(0.66, 0.74, pick));                          // teal
+  reef = mix(reef, vec3(0.78, 0.34, 0.36), (1.0 - smoothstep(0.24, 0.30, pick)));                          // red
+  corC = mix(corC, clamp(reef * mix(0.78, 0.95, n2), 0.0, 0.9), uVivid);           // crustose coralline algae
   vec3 c = mix(lime, corC, coral * 0.85);
   float turf = smoothstep(0.5, 0.75, n1 + 0.2 * (n2 - 0.5)) * (1.0 - coral) * smoothstep(-0.2, 0.6, n.y);
   c = mix(c, vec3(0.26, 0.30, 0.15), turf * 0.8);                                 // filamentous turf
   float sponge = smoothstep(0.35, 0.6, vC.b + (n2 - 0.5) * 0.4);
   c = mix(c, mix(vec3(0.72, 0.36, 0.10), vec3(0.80, 0.60, 0.16), n2), sponge * 0.85); // encrusting sponge
+  float zoa = smoothstep(0.78, 0.86, vnoise(q * 210.0)) * smoothstep(0.45, 0.7, fbm(q * 9.0 + 11.0)) * uVivid;
+  c = mix(c, mix(vec3(0.36, 0.72, 0.58), vec3(0.82, 0.72, 0.36), step(0.5, vnoise(q * 31.0))), zoa * 0.7);   // polyp clusters
   float pore = 1.0 - smoothstep(0.08, 0.2, h0 - 0.3);
   c *= 1.0 - 0.5 * pore;
   float ao = clamp(vC.r, 0.0, 1.0);
   vec3 col = shade(vP, n, c * 0.85, 0.85, ao) * mix(0.35, 1.0, ao);
+  if (any(isnan(col)) || any(isinf(col))) col = vec3(0.05);
   o = vec4(col, 1.0);
 }`;
 
@@ -176,7 +187,7 @@ void main(){
   float n = fbm(q * 4.0);
   vec3 c = vC.rgb * (0.85 + 0.3 * n);
   // biofilm on the back glass: faint coralline and diatom patches near the bed
-  float bio = smoothstep(0.55, 0.8, fbm(q * 9.0)) * smoothstep(0.7, 0.0, vP.y) * vC.a;
+  float bio = smoothstep(0.55, 0.8, fbm(q * 9.0)) * (1.0 - smoothstep(0.0, 0.7, vP.y)) * vC.a;
   c = mix(c, vec3(0.24, 0.20, 0.12), bio * 0.6);
   vec3 E = downwell(vP) * 0.6 + uAmb;
   o = vec4(c * E, 1.0);
@@ -338,8 +349,8 @@ void main(){
   vec3 v = normalize(uCam - vP);
   int part = int(vPart + 0.5);
   float s = vL.x, vy = vL.y, side = vL.z;
-  vec3 base = hsl(hue, 0.18 + 0.72 * sat, 0.18 + 0.6 * lum);
-  vec3 pat = hsl(hue2, 0.25 + 0.6 * sat, 0.1 + 0.3 * lum);
+  vec3 base = hsl(hue, mix(0.18 + 0.72 * sat, 0.62 + 0.38 * sat, uVivid), mix(0.18 + 0.6 * lum, 0.34 + 0.36 * lum, uVivid));
+  vec3 pat = hsl(mix(hue2, fract(hue + 0.45), 0.35 * uVivid), mix(0.25 + 0.6 * sat, 0.75 + 0.25 * sat, uVivid), mix(0.1 + 0.3 * lum, 0.22 + 0.3 * lum, uVivid));
   vec3 c;
   if (part == 0) {
     float bodyM = smoothstep(0.06, 0.16, s) * (1.0 - smoothstep(0.78, 0.84, s));
@@ -475,7 +486,8 @@ out vec4 vC; out float vK; out vec3 vW;
 void main(){
   vec4 cp = uVP * vec4(aP.xyz, 1.0);
   gl_Position = cp;
-  gl_PointSize = clamp(aP.w * uPx / max(cp.w, 0.05), 1.0, 64.0);
+  gl_PointSize = clamp(aP.w * uPx / max(cp.w, 0.05), 1.0, 24.0);
+  if (cp.w < 0.3) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // specks right at the lens are culled instead of smearing into puffs
   vC = aC; vK = aK; vW = aP.xyz;
 }`;
 const FS_PTS = COMMON + `
@@ -489,10 +501,10 @@ void main(){
   int k = int(vK + 0.5);
   vec3 E = downwell(vW) * causticAt(vW) + uAmb;
   if (k == 2) {          // bubble: bright rim, specular dot
-    a = smoothstep(1.0, 0.8, r) * (0.25 + 0.75 * smoothstep(0.55, 0.95, r)) + (1.0 - smoothstep(0.0, 0.25, length(q - vec2(-0.35, 0.35))));
+    a = (1.0 - smoothstep(0.8, 1.0, r)) * (0.25 + 0.75 * smoothstep(0.55, 0.95, r)) + (1.0 - smoothstep(0.0, 0.25, length(q - vec2(-0.35, 0.35))));
     c = vec3(0.9, 0.95, 1.0) * (E * 0.8 + 0.05);
   } else if (k == 4) {   // egg: translucent sphere with an oil droplet and embryo
-    a = smoothstep(1.0, 0.85, r) * 0.85;
+    a = (1.0 - smoothstep(0.85, 1.0, r)) * 0.85;
     c = c * E * (0.6 + 0.6 * (1.0 - r)) + (1.0 - smoothstep(0.0, 0.3, length(q - vec2(0.25, -0.2)))) * E * 0.6;
   } else if (k == 1) {   // copepod: dense body, red eye spot
     a = 1.0 - smoothstep(0.3, 1.0, r);
@@ -552,7 +564,7 @@ void main(){ float r = length(gl_PointCoord * 2.0 - 1.0); o = vec4(vA * (1.0 - s
 // --- post
 const FS_BRIGHT = `#version 300 es
 precision highp float; in vec2 vUV; uniform sampler2D uT; uniform float uExp; out vec4 o;
-void main(){ vec3 c = texture(uT, vUV).rgb * uExp; float l = max(c.r, max(c.g, c.b)); o = vec4(c * smoothstep(0.75, 2.2, l), 1.0); }`;
+void main(){ vec3 c = texture(uT, vUV).rgb * uExp; if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0); c = clamp(c, 0.0, 64.0); float l = max(c.r, max(c.g, c.b)); o = vec4(c * smoothstep(0.75, 2.2, l), 1.0); }`;
 const FS_BLUR = `#version 300 es
 precision highp float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uD; out vec4 o;
 void main(){ vec3 c = texture(uT, vUV).rgb * 0.2270;
@@ -560,7 +572,7 @@ void main(){ vec3 c = texture(uT, vUV).rgb * 0.2270;
   c += (texture(uT, vUV + uD * 3.2308).rgb + texture(uT, vUV - uD * 3.2308).rgb) * 0.0703; o = vec4(c, 1.0); }`;
 const FS_FINAL = `#version 300 es
 precision highp float; in vec2 vUV;
-uniform sampler2D uT, uB1, uB2; uniform float uExp, uTime; uniform vec2 uRes;
+uniform sampler2D uT, uB1, uB2; uniform float uExp, uTime, uSat; uniform vec2 uRes;
 out vec4 o;
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -568,10 +580,16 @@ void main(){
   vec2 d = (vUV - 0.5);
   float ca = dot(d, d) * 0.006;
   vec3 c = vec3(texture(uT, vUV - d * ca).r, texture(uT, vUV).g, texture(uT, vUV + d * ca).b);
-  c += texture(uB1, vUV).rgb * 0.16 + texture(uB2, vUV).rgb * 0.22;
+  vec3 bl = texture(uB1, vUV).rgb * 0.16 + texture(uB2, vUV).rgb * 0.22;
+  if (any(isnan(bl)) || any(isinf(bl))) bl = vec3(0.0);
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+  c += bl;
   c *= uExp;
   c = aces(c * 0.9);
   c = pow(c, vec3(1.0 / 2.2));
+  // display grade: saturation with vibrance (dull colours gain most), so the water stays clear and the life pops
+  float L = dot(c, vec3(0.2126, 0.7152, 0.0722)), S = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  c = clamp(mix(vec3(L), c, uSat * (1.0 + 0.6 * (1.0 - S) * (uSat - 1.0))), 0.0, 1.0);
   c *= 1.0 - 0.38 * smoothstep(0.35, 0.95, length(d * vec2(uRes.x / uRes.y, 1.0)) * 1.05);
   c += (h(gl_FragCoord.xy + fract(uTime * 7.31) * 113.0) - 0.5) * 0.022;
   o = vec4(c, 1.0);
@@ -1124,7 +1142,7 @@ export class Renderer {
     const par = P.lampPAR / 400;
     // display-only grading (showcase): a visible blue night floor and an exposure gain; the simulation is untouched
     const vw = this.view || { floor: 0, gain: 1, amb: 1 };
-    const lvlV = Math.max(lvl, vw.floor), nightK = [0.42, 0.62, 1.15];
+    const lvlV = Math.max(lvl, vw.floor), nightK = [0.66, 0.74, 1.0];
     const lamp = lampK.map((c, i) => c * lvl * 3.2 * par + nightK[i] * (lvlV - lvl) * 3.2 * par + moonK[i] * moon * 0.35);
     const kdm = d.kd || 0.12;
     const Kd = [0.36 + kdm * 0.6, 0.07 + kdm * 0.8, 0.03 + kdm];
@@ -1142,6 +1160,7 @@ export class Renderer {
       if (u.uAmb) gl.uniform3fv(u.uAmb, amb);
       if (u.uKd) gl.uniform3fv(u.uKd, Kd);
       if (u.uSurfY) gl.uniform1f(u.uSurfY, LY);
+      if (u.uVivid) gl.uniform1f(u.uVivid, vw.vivid || 0);
       if (u.uShadow) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.uniform1i(u.uShadow, 7); }
     };
     const bindTex = (pr, name, tex, unit) => { if (pr.u[name] == null) return; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(pr.u[name], unit); };
@@ -1205,7 +1224,7 @@ export class Renderer {
     // ---- final
     pr = this.progs.final; gl.useProgram(pr.p);
     bindTex(pr, 'uT', this.compT, 0); bindTex(pr, 'uB1', this.b1, 1); bindTex(pr, 'uB2', this.b2b, 2);
-    gl.uniform1f(pr.u.uExp, this.exposure); gl.uniform1f(pr.u.uTime, this.time); gl.uniform2f(pr.u.uRes, this.W, this.H);
+    gl.uniform1f(pr.u.uExp, this.exposure); gl.uniform1f(pr.u.uTime, this.time); gl.uniform2f(pr.u.uRes, this.W, this.H); gl.uniform1f(pr.u.uSat, (this.view && this.view.sat) || 1);
     full(pr, null, this.W, this.H);
     gl.bindVertexArray(null);
   }

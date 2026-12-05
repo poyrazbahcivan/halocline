@@ -7,7 +7,8 @@ import { FOUNDERS } from './genome.js';
 import { rgbCss } from './species.js';
 import { LX, LY, LZ } from './terrain.js';
 import { Rail } from './showcase-rail.js';
-import { saveTank, loadTank, clearTank } from './persist.js';
+import { saveTank, loadTank, clearTank, importSnapshot } from './persist.js';
+import { keeper } from './keeper.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,7 +61,7 @@ class Director {
     }
     if (kind === 'glide') {
       const dir = r() < 0.5 ? 1 : -1;
-      shot = { kind, x0: LX / 2 - dir * LX * 0.24, x1: LX / 2 + dir * LX * 0.24, y: 0.36, z: LZ * 0.45, dur: 20 + r() * 8, zoom: 2.3 + r() * 0.4, yaw0: -dir * 0.1, yaw1: dir * 0.1, pitch: 0.0 + r() * 0.05 };
+      shot = { kind, x0: LX / 2 - dir * LX * 0.24, x1: LX / 2 + dir * LX * 0.24, y: 0.5, z: LZ * 0.45, dur: 20 + r() * 8, zoom: 2.3 + r() * 0.4, yaw0: -dir * 0.1, yaw1: dir * 0.1, pitch: 0.0 + r() * 0.05 };
     }
     if (kind === 'wide') shot = { kind, dur: 16 + r() * 8, zoom: 1.22 + r() * 0.12, yaw0: (r() - 0.5) * 0.3, yaw1: (r() - 0.5) * 0.3, pitch: 0.02 + r() * 0.05 };
     this.shot = shot; this.t = 0; this.last = kind;
@@ -73,7 +74,8 @@ class Director {
     clearTimeout(this.capT);
     this.capT = setTimeout(() => {
       let a = '', b = '';
-      if (shot.kind === 'follow' && !shot.f.dead) {
+      if (shot.text) [a, b] = shot.text;
+      else if (shot.kind === 'follow' && !shot.f.dead) {
         const f = shot.f, sp = this.sim.species.get(f.sp);
         a = sp ? sp.name : 'Unknown';
         const parts = [f.male ? 'male' : 'female', f.gen ? `generation ${f.gen}` : 'founder', `${(f.L * 1000).toFixed(0)} mm`];
@@ -112,17 +114,6 @@ class Director {
 }
 
 // ------------------------------------------------------------------ keeper: the showcase never runs dry
-function keeper(sim) {
-  const counts = new Map();
-  for (const f of sim.biota.fish) counts.set(f.sp, (counts.get(f.sp) || 0) + 1);
-  for (let k = 0; k < FOUNDERS.length; k++) {
-    const fd = FOUNDERS[k];
-    const root = s => { while (s.parent) s = sim.species.get(s.parent); return s.id; };
-    const living = sim.species.list.filter(s => s.extinct === null && root(s) === fd.spId);
-    const n = living.reduce((a, s) => a + (counts.get(s.id) || 0), 0);
-    if (n < 3) { sim.stock(k, 6, true); sim.log('keeper', `Keeper restocked 6 × ${fd.genus} ${fd.epithet}.`); }
-  }
-}
 
 async function boot() {
   const bar = $('#bootbar i'), tick = () => new Promise(r => setTimeout(r, 0));
@@ -131,8 +122,13 @@ async function boot() {
   try { const r = await fetch('kiosk/fresh-token.txt', { cache: 'no-store' }); if (r.ok) token = (await r.text()).trim(); } catch (e) { /* no token file */ }
   let stored = null; try { stored = localStorage.getItem('halocline-fresh-token'); } catch (e) { /* storage blocked */ }
   const fresh = location.hash === '#fresh' || (token && token !== stored);
-  let sim = null;
+  let sim = null, engine = null;
+  // engine mode: a background process evolves the tank at full speed; the screen plays real-time samples of it
   try {
+    const st = await fetch('data/status.json', { cache: 'no-store' });
+    if (st.ok) { $('.bootbox p').textContent = 'Loading the evolving tank'; const got = importSnapshot(await (await fetch('data/tank.json', { cache: 'no-store' })).text()); if (got) { sim = got.sim; engine = got.snap; } }
+  } catch (e) { console.warn('No engine snapshot, running the tank locally', e); }
+  if (!engine) try {
     if (fresh) { await clearTank(); try { localStorage.setItem('halocline-fresh-token', token); } catch (e) { /* ignore */ } }
     else { const got = await loadTank(); if (got) { sim = got.sim; $('.bootbox p').textContent = `Resuming day ${Math.floor(sim.day)}`; } }
   } catch (e) { console.warn('Could not restore the saved tank', e); }
@@ -142,15 +138,19 @@ async function boot() {
     while (sim.day < target) { const t0 = performance.now(); while (performance.now() - t0 < 40 && sim.day < target) sim.advance(64); bar.style.width = (sim.day / target * 100).toFixed(0) + '%'; await tick(); }
   } else bar.style.width = '100%';
   const renderer = new Renderer($('#gl'), sim);
-  renderer.view = { floor: 0.55, gain: 1.45, amb: 2.2 };   // brighter, gallery-lit tank; nights read as cool blue
-  const save = () => saveTank(sim).catch(e => console.warn('Save failed', e));
-  if (!sim.flags.savedOnce) { sim.flags.savedOnce = true; save(); }
-  setInterval(save, 3 * 60 * 1000);
-  addEventListener('pagehide', save);
-  const SPEED = Math.max(1, Math.min(8, +(new URLSearchParams(location.search).get('speed')) || 3));   // biology and behaviour together, ×3 by default
+  renderer.view = { floor: 0.68, gain: 1.5, amb: 2.4, sat: 1.14, vivid: 0.75 };   // brighter, gallery-lit tank; nights read as cool blue
+  const save = () => engine ? Promise.resolve() : saveTank(sim).catch(e => console.warn('Save failed', e));
+  if (!engine) {
+    if (!sim.flags.savedOnce) { sim.flags.savedOnce = true; save(); }
+    setInterval(save, 3 * 60 * 1000);
+    addEventListener('pagehide', save);
+  }
+  // samples of the engine play at natural speed; a stand-alone tank runs ×3 so it still evolves visibly
+  const SPEED = Math.max(1, Math.min(8, +(new URLSearchParams(location.search).get('speed')) || (engine ? 1 : 3)));
   const dir = new Director(sim, renderer.cam), rail = new Rail(sim);
   new ResizeObserver(() => renderer.resize()).observe($('#gl'));
   $('#boot').classList.add('out');
+  if (engine) setTimeout(() => dir.caption({ text: [`Day ${Math.floor(sim.day)}`, `generation ${engine.gen} · live sample of the evolving tank`] }), 2500);
   let last = performance.now(), stepMs = 0.6, perfT = 0, perfN = 0, keepT = 0;
   const loop = now => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -158,7 +158,7 @@ async function boot() {
     const want = Math.round(SPEED * dt / DT_B) || 1;
     const n = Math.max(1, Math.min(want, Math.floor(18 / Math.max(0.05, stepMs))));
     const t0 = performance.now(); sim.advance(n); stepMs = stepMs * 0.9 + (performance.now() - t0) / n * 0.1;
-    keepT += dt; if (keepT > 5) { keepT = 0; keeper(sim); }
+    keepT += dt; if (keepT > 5 && !engine) { keepT = 0; keeper(sim); }
     dir.update(dt);
     renderer.render(dt);
     rail.frame(dt);
@@ -167,7 +167,24 @@ async function boot() {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-  window.halocline = { sim, renderer, dir, rail, get stepMs() { return stepMs; } };
+  window.halocline = { get sim() { return sim; }, renderer, dir, rail, get engine() { return engine; }, get stepMs() { return stepMs; } };
+  // every few minutes, cut to the engine's newest state: a new chapter of the same evolving tank
+  if (engine) {
+    const veil = $('#veil');
+    setInterval(async () => {
+      try {
+        const st = await (await fetch('data/status.json', { cache: 'no-store' })).json();
+        if (!(st.savedAt > engine.savedAt + 30000)) return;
+        const got = importSnapshot(await (await fetch('data/tank.json', { cache: 'no-store' })).text());
+        if (!got) return;
+        veil.classList.add('on'); await new Promise(r => setTimeout(r, 1300));
+        sim = got.sim; engine = got.snap; renderer.sim = sim; dir.sim = sim; rail.sim = sim; rail.t = rail.dwell;
+        renderer.fieldsOnce = false; dir.lastId = null; dir.cut('wide', true);
+        dir.caption({ text: [`Day ${Math.floor(sim.day)}`, `generation ${engine.gen} · ${sim.biota.fish.length} fish · evolving ${Math.round(engine.engine?.daysPerHour || 0)} days an hour off screen`] });
+        setTimeout(() => veil.classList.remove('on'), 400);
+      } catch (e) { console.warn('Chapter refresh failed', e); }
+    }, 5 * 60 * 1000);
+  }
   // unattended screen: recover from a lost GPU context, and reload daily (from the save) to keep memory clean
   $('#gl').addEventListener('webglcontextlost', e => { e.preventDefault(); save().then(() => setTimeout(() => location.reload(), 1000)); });
   setTimeout(() => save().then(() => location.reload()), 24 * 3600 * 1000);

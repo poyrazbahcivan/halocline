@@ -89,3 +89,44 @@ export async function loadTank() {
 }
 
 export async function clearTank() { await tx('readwrite', s => s.delete(KEY)); }
+
+// ------------------------------------------------------------------ portable snapshots (engine <-> showcase)
+// JSON text that both Node and the browser can read: typed arrays become base64, non-finite numbers are tagged.
+const TA = { Float32Array, Float64Array, Int32Array, Uint32Array, Int16Array, Uint16Array, Int8Array, Uint8Array, Uint8ClampedArray };
+function b64(u8) {
+  if (typeof Buffer !== 'undefined') return Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength).toString('base64');
+  let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s);
+}
+function unb64(s) {
+  if (typeof Buffer !== 'undefined') { const b = Buffer.from(s, 'base64'); return new Uint8Array(b.buffer, b.byteOffset, b.byteLength).slice(); }
+  const bin = atob(s), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8;
+}
+const num = v => typeof v === 'number' && !Number.isFinite(v) ? { $n: String(v) } : v;
+const unnum = v => (v && typeof v === 'object' && '$n' in v) ? Number(v.$n) : v;
+
+export function exportSnapshot(sim, extra = {}) {
+  const graph = encode(sim, new Map([[sim.ter, 'terrain']])).map(r => {
+    if (r.t === 'ta') return { t: 'ta', k: r.v.constructor.name, b: b64(new Uint8Array(r.v.buffer, r.v.byteOffset, r.v.byteLength)) };
+    if (r.t === 'a' || r.t === 's') return { t: r.t, v: r.v.map(num) };
+    if (r.t === 'm') return { t: 'm', v: r.v.map(([k, x]) => [num(k), num(x)]) };
+    const o = {}; for (const k in r.v) o[k] = num(r.v[k]); return { t: 'o', c: r.c, v: o };
+  });
+  const gen = sim.biota.fish.reduce((m, f) => Math.max(m, f.gen), 0);
+  return JSON.stringify({ v: 1, savedAt: Date.now(), day: sim.day, fish: sim.biota.fish.length, gen, seed: sim.seed, params: { ...P }, founders: FOUNDERS.map(f => f.spId), graph, ...extra });
+}
+
+export function importSnapshot(text) {
+  const snap = typeof text === 'string' ? JSON.parse(text) : text;
+  if (!snap || snap.v !== 1) return null;
+  const recs = snap.graph.map(r => {
+    if (r.t === 'ta') { const u8 = unb64(r.b), C = TA[r.k]; return { t: 'ta', v: new C(u8.buffer, 0, u8.byteLength / C.BYTES_PER_ELEMENT) }; }
+    if (r.t === 'a' || r.t === 's') return { t: r.t, v: r.v.map(unnum) };
+    if (r.t === 'm') return { t: 'm', v: r.v.map(([k, x]) => [unnum(k), unnum(x)]) };
+    const o = {}; for (const k in r.v) o[k] = unnum(r.v[k]); return { t: 'o', c: r.c, v: o };
+  });
+  Object.assign(P, snap.params);
+  snap.founders.forEach((id, k) => { if (FOUNDERS[k]) FOUNDERS[k].spId = id; });
+  const ter = buildTerrain(snap.seed);
+  const sim = decode(recs, tag => tag === 'terrain' ? ter : undefined);
+  return sim instanceof Simulation ? { sim, snap } : null;
+}

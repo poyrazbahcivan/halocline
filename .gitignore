@@ -2,3 +2,4 @@ kiosk/fresh-token.txt
 .claude/
 .mcp.json
 js/.claude/
+data/

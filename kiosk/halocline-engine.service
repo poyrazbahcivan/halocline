@@ -1,0 +1,12 @@
+[Unit]
+Description=Halocline evolution engine (headless, full speed)
+
+[Service]
+ExecStart=/home/pyro/.local/node22/bin/node --max-old-space-size=1536 /home/pyro/kalman/projects/halocline/kiosk/engine.mjs
+Nice=10
+Restart=always
+RestartSec=10
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
