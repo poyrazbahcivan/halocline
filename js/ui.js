@@ -144,6 +144,7 @@ export class UI {
     $('#p-water').innerHTML = G.map(([g, rows]) => `<h3>${esc(g)}</h3><div class="rows">` + rows.map(([k, label, unit]) =>
       `<div class="rd" data-k="${k}"><span class="dot"></span><span class="lb">${esc(label)}</span><span class="v" id="w-${k}">–</span><span class="u">${esc(unit)}</span>${seriesOf(k) ? `<canvas class="sp" id="ws-${k}"></canvas>` : '<span class="sp"></span>'}</div>`).join('') + '</div>').join('');
     $('#varcount').textContent = `${PARAMS.length} parameters · ${CHEM_SERIES.length} recorded series · 17 transported fields`;
+    $('#psearch').placeholder = `Search ${PARAMS.length} parameters`;
   }
 
   renderSide(force) {

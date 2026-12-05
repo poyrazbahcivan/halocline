@@ -34,7 +34,7 @@ Needs a browser with WebGL 2 (any current desktop or mobile browser).
 - **Lenses:** overlay temperature, O₂, pH, ammonia, nitrate, phosphate, chlorophyll, zooplankton, DOC, light, pathogen load or flow on the water column.
 - **Keeper actions:** feed, water change, introduce a pathogen, stock fish.
 - **Scenarios:** reference reef, eutrophication, heatwave, pump failure, acidification, no feeding, evolution sprint, epizootic.
-- **Analysis dock:** Muller plot of lineages, phylogeny, trait space, Lande–Arnold selection gradients and heritability, population genetics (Ho, He, F_IS, G_ST, MHC), food web with realised trophic levels, causes of death, chemistry time series, all 159 parameters as live sliders, full Methods with references, and the event log.
+- **Analysis dock:** Muller plot of lineages, phylogeny, trait space, Lande–Arnold selection gradients and heritability, population genetics (Ho, He, F_IS, G_ST, MHC), food web with realised trophic levels, causes of death, chemistry time series, all 164 parameters as live sliders, full Methods with references, and the event log.
 
 ## Files
 
@@ -52,6 +52,6 @@ js/species.js     species registry, census, speciation detection
 js/analytics.js   time series, selection, heritability, population genetics
 js/render.js      WebGL 2 voxel renderer with water optics
 js/ui.js          panels, charts, lenses, parameters
-js/params.js      159 parameters and scenario presets
+js/params.js      164 parameters and scenario presets
 js/rng.js         seeded RNG
 ```

@@ -1,0 +1,8 @@
+# Same treatment Ubuntu gives Google Chrome: allow user namespaces so Chromium's own sandbox works.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile halocline-chromium /home/pyro/.cache/ms-playwright/chromium-*/chrome-linux64/chrome flags=(unconfined) {
+  userns,
+  include if exists <local/halocline-chromium>
+}

@@ -224,7 +224,7 @@ export class Biota {
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > r2) continue;
         const d = Math.sqrt(d2) + 1e-6;
-        if (d < sepR) { sx -= dx / d * (sepR - d); sy -= dy / d * (sepR - d); sz -= dz / d * (sepR - d); }
+        if (d < sepR && !(f.tgt && f.tgt.ref === o)) { sx -= dx / d * (sepR - d); sy -= dy / d * (sepR - d); sz -= dz / d * (sepR - d); }
         if (o.sp === f.sp) {
           nCon++; cx += dx; cy += dy; cz += dz; ax += o.vx; ay += o.vy; az += o.vz;
         }
@@ -304,6 +304,21 @@ export class Biota {
     };
     f.habx = suit(f.x + 0.1, f.y) - suit(f.x - 0.1, f.y);
     f.haby = suit(f.x, f.y + 0.1) - suit(f.x, f.y - 0.1);
+    // beyond sight, ready fish keep their last partner and follow chemical courtship cues from
+    // ready conspecifics of the opposite sex (rare species would otherwise never meet in 3 m of water)
+    if (myReady && !mate) {
+      const mem = f.mate;
+      if (mem && !mem.dead && mem.sp === f.sp && this.ready(mem, day)) { mate = mem; mateS = 0.15; }
+      else if (this.rng.f() < 0.25) {
+        let bd = P.mateCueR * P.mateCueR;
+        for (const o of this.fish) {
+          if (o.dead || o.sp !== f.sp || o.male === f.male || !this.ready(o, day)) continue;
+          const d2 = (o.x - f.x) ** 2 + (o.y - f.y) ** 2 + (o.z - f.z) ** 2;
+          if (d2 < bd) { bd = d2; mate = o; }
+        }
+        if (mate) mateS = 0.15;
+      }
+    }
     f.threat = thr; f.mate = mate; f.prey = prey;
     f.sch[0] = nCon; f.sch[1] = cx; f.sch[2] = cy; f.sch[3] = cz;
     f.sch[4] = ax; f.sch[5] = ay; f.sch[6] = az;
@@ -352,7 +367,10 @@ export class Biota {
   }
 
   gutCap(f) { return this.rmax(f) * 0.3; }
-  rmax(f) { return P.cmax * Math.pow(f.M, 0.75) * P.eDens * Math.pow(f.ph.growth, 0.3) * 0.7; }
+  rmax(f) {
+    const juv = Math.max(0, 1 - f.M / (0.25 * f.Mmax));
+    return P.cmax * Math.pow(f.M, 0.75) * P.eDens * Math.pow(f.ph.growth, 0.3) * 0.7 * (1 + (P.juvIntake - 1) * juv);
+  }
 
   // ------------------------------------------------------------------ behaviour step (real time)
   step(dt, day, hour, stepIndex) {
@@ -590,8 +608,11 @@ export class Biota {
         const lightC = env.light[c];
         const lightAdv = 0.35 + 0.65 * lightC / (lightC + 30);
         const speedR = Math.sqrt((f.U + 0.02) / (prey.U + 0.02 + 0.5 * (prey.dr[1] || 0) * prey.L));
-        const refuge = prey.mode === 'resting' && env.sampleIdx(this.ter.sdf, prey.x / DX - 0.5, prey.y / DX - 0.5) < 0.06 ? 0.4 : 1;
-        const p = clamp(0.32 * speedR * lightAdv * refuge, 0, 0.9);
+        const nearRock = env.sampleIdx(this.ter.sdf, prey.x / DX - 0.5, prey.y / DX - 0.5) < 0.06;
+        const refuge = nearRock ? (prey.mode === 'resting' ? 0.3 : 0.6) : 1;
+        // predator interference (Beddington–DeAngelis): conspecific hunters in view spoil each other's strikes
+        const interf = 1 / (1 + P.predInterf * f.sch[0]);
+        const p = clamp(P.strikeP * speedR * lightAdv * refuge * interf, 0, 0.9);
         if (this.rng.f() < p) {
           const J = prey.M * P.eDens + prey.E + prey.repro;
           const eaten = Math.min(J, 2.5 * gutCap - f.gut + 1);
@@ -707,7 +728,8 @@ export class Biota {
     if (f.health <= 0) { this.kill(f, cause || 'starvation', day, true); return; }
     // ---- ageing and maturation
     f.age += dtd;
-    if (!f.mature && f.age >= ph.ageMat && f.M >= 0.18 * f.Mmax) f.mature = true;
+    // maturation reaction norm: the size threshold relaxes with age past the genetic age at maturity
+    if (!f.mature && f.age >= ph.ageMat && f.M >= f.Mmax * Math.max(P.matMinFrac, 0.18 * Math.exp(-(f.age - ph.ageMat) / ph.ageMat))) f.mature = true;
     const hz = P.gompA * Math.exp(P.gompB * ph.senesc * f.age);
     const hs = P.sizeMort * Math.pow(f.M, -0.25);
     const u = this.rng.f();

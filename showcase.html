@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halocline · Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Serif:ital,wght@1,400;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/showcase.css">
+</head>
+<body>
+<div id="boot"><div class="bootbox"><h1>Halocline</h1><p>Filling the tank</p><div id="bootbar"><i></i></div></div></div>
+<main id="show">
+  <section id="view">
+    <canvas id="gl" aria-label="Live aquarium"></canvas>
+    <div id="veil"></div>
+    <div id="caption"><div class="cap-name"></div><div class="cap-sub"></div></div>
+    <div id="live"><span class="dot"></span>Live</div>
+  </section>
+  <aside id="rail">
+    <header>
+      <h1>Halocline</h1>
+      <p class="sub">A closed reef tank where fish evolve</p>
+      <div class="clock"><span id="c-day">Day 0</span><span id="c-hour">00:00</span><span id="c-phase"></span></div>
+    </header>
+    <section>
+      <h2>Population</h2>
+      <div id="pop"></div>
+      <div class="kv"><span>Generations</span><b id="k-gen">0</b></div>
+      <div class="kv"><span>Born today</span><b id="k-born">0</b></div>
+      <div class="kv"><span>Species, living / ever</span><b id="k-sp">3 / 3</b></div>
+    </section>
+    <section>
+      <h2>Water</h2>
+      <div class="kv"><span>Temperature</span><b><span id="w-T">–</span> <i>°C</i></b></div>
+      <div class="kv"><span>pH</span><b id="w-pH">–</b></div>
+      <div class="kv"><span>Oxygen</span><b><span id="w-O2">–</span> <i>% sat.</i></b></div>
+      <div class="kv"><span>Ammonia (NH₃)</span><b><span id="w-NH3">–</span> <i>µM</i></b></div>
+      <div class="kv"><span>Nitrate</span><b><span id="w-NO3">–</span> <i>µM</i></b></div>
+      <div class="kv"><span>Light at the bed</span><b><span id="w-PAR">–</span> <i>µmol/m²/s</i></b></div>
+    </section>
+    <section class="grow">
+      <h2>Recently</h2>
+      <ol id="events"></ol>
+    </section>
+    <footer><span id="f-shot"></span><span id="f-time"></span></footer>
+  </aside>
+</main>
+<script type="module" src="js/showcase.js"></script>
+</body>
+</html>

@@ -135,6 +135,7 @@ const R = [
   ['aePlant', 'Fish physiology', 'Assimilation of plant tissue', '–', 0.45, 0.1, 0.9, 0.01, 'For a pure herbivore gut; declines with carnivory.'],
   ['aeAnimal', 'Fish physiology', 'Assimilation of animal tissue', '–', 0.85, 0.3, 0.98, 0.01, 'For a pure carnivore gut; declines with herbivory.'],
   ['aeDet', 'Fish physiology', 'Assimilation of detritus', '–', 0.22, 0.05, 0.6, 0.01, 'Deposit feeding on sediment organic matter.'],
+  ['juvIntake', 'Fish physiology', 'Juvenile intake scope', '×', 2.5, 1, 5, 0.1, 'Mass-specific ingestion capacity of small juveniles relative to the adult allometry, tapering to 1× at a quarter of asymptotic mass (ontogenetic scope for growth).'],
   ['sda', 'Fish physiology', 'Specific dynamic action', '–', 0.14, 0, 0.4, 0.01, 'Fraction of assimilated energy spent on digestion and biosynthesis.'],
   ['eDens', 'Fish physiology', 'Tissue energy density', 'J g⁻¹', 4600, 2500, 8000, 50, 'Energy per gram wet mass.'],
   ['oxyCal', 'Fish physiology', 'Oxycalorific coefficient', 'J mg⁻¹ O₂', 13.6, 12, 15, 0.1, 'Energy released per mg O₂ consumed (Elliott & Davison 1975).'],
@@ -155,7 +156,11 @@ const R = [
   ['gompA', 'Life history', 'Gompertz baseline hazard', 'd⁻¹', 0.0015, 0, 0.05, 0.0005, 'Initial mortality rate in h(t) = A·e^(Bt).'],
   ['gompB', 'Life history', 'Gompertz ageing rate', 'd⁻¹', 0.045, 0, 0.3, 0.001, 'Rate of actuarial senescence (scaled by each genome).'],
   ['spawnInterval', 'Life history', 'Minimum inter-spawn interval', 'd', 2.5, 0.5, 15, 0.1, 'Ovarian recovery time between clutches.'],
-  ['sizeMort', 'Life history', 'Size-dependent mortality', 'g^¼ d⁻¹', 0.02, 0, 0.2, 0.002, 'Background hazard ∝ M^−¼ (Peterson & Wroblewski 1984).'],
+  ['strikeP', 'Life history', 'Predator strike success', '–', 0.2, 0.02, 0.9, 0.01, 'Baseline probability that a strike captures the prey, scaled by relative speed, light and rock refuge (field piscivores succeed in roughly 5–40 % of strikes).'],
+  ['predInterf', 'Life history', 'Predator interference', 'per neighbour', 0.5, 0, 3, 0.05, 'Beddington–DeAngelis interference: each conspecific in view divides strike success by (1 + c·n), so crowded predators hunt less efficiently.'],
+  ['mateCueR', 'Life history', 'Courtship cue range', 'm', 1.6, 0, 3.5, 0.05, 'Distance over which ready fish detect ready conspecifics of the opposite sex by chemical and acoustic courtship cues when none is in sight.'],
+  ['matMinFrac', 'Life history', 'Minimum maturation size', 'fraction of M∞', 0.03, 0.01, 0.18, 0.005, 'Probabilistic maturation reaction norm (Heino et al. 2002): past the genetic age at maturity the size threshold falls from 18 % of asymptotic mass toward this floor, so slow growers mature later and smaller.'],
+  ['sizeMort', 'Life history', 'Size-dependent mortality', 'g^¼ d⁻¹', 0.004, 0, 0.2, 0.002, 'Background hazard ∝ M^−¼ (Peterson & Wroblewski 1984), set low because predation is simulated explicitly.'],
   ['maxClutch', 'Life history', 'Maximum clutch', 'eggs', 60, 5, 300, 1, 'Ovarian capacity per spawning bout.'],
 
   // ---------------------------------------------------------------- Genetics & evolution

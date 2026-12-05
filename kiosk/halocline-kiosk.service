@@ -1,0 +1,23 @@
+[Unit]
+Description=Halocline aquarium showcase on the HDMI monitor
+After=systemd-user-sessions.service network.target
+Conflicts=getty@tty7.service
+
+[Service]
+User=pyro
+WorkingDirectory=/home/pyro
+PAMName=login
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+UtmpIdentifier=tty7
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+ExecStartPre=/usr/bin/chvt 7
+ExecStart=/usr/bin/xinit /home/pyro/kalman/projects/halocline/kiosk/session.sh -- :7 vt7 -nolisten tcp -nocursor -keeptty
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
