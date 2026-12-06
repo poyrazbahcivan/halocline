@@ -77,6 +77,7 @@ const R = [
   ['nobYield', 'Nitrogen & phosphorus', 'NOB yield', 'mol C mol⁻¹ N', 0.03, 0.005, 0.2, 0.005, 'Biomass carbon fixed per mol NO₂⁻ oxidised.'],
   ['nitrDecay', 'Nitrogen & phosphorus', 'Nitrifier decay', 'd⁻¹', 0.04, 0, 0.5, 0.005, 'Endogenous decay of nitrifier biomass.'],
   ['nitrTheta', 'Nitrogen & phosphorus', 'Nitrifier temperature coefficient θ', '–', 1.072, 1, 1.15, 0.001, 'Rate multiplier per °C (θ^(T−20)).'],
+  ['denitV', 'Nitrogen & phosphorus', 'Sediment denitrification velocity', 'm d⁻¹', 0.08, 0, 0.5, 0.01, 'Nitrate transfer velocity into the anoxic sediment layer (coastal sands 0.02-0.2 m/d).'],
   ['denitMax', 'Nitrogen & phosphorus', 'Sediment denitrification capacity', 'd⁻¹', 0.6, 0, 3, 0.05, 'First-order NO₃⁻ reduction coefficient in anoxic sediment, inhibited by O₂.'],
   ['denitKiO', 'Nitrogen & phosphorus', 'Denitrification O₂ inhibition', 'µM', 15, 1, 100, 1, 'Non-competitive inhibition constant for oxygen.'],
   ['poAdsorb', 'Nitrogen & phosphorus', 'PO₄³⁻ sorption to sediment', 'd⁻¹', 0.03, 0, 0.5, 0.005, 'Sorption to Fe-oxyhydroxides and carbonate surfaces under oxic conditions.'],

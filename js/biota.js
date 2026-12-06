@@ -12,7 +12,7 @@ import { think } from './evo/brain.js';
 const KB = 8.617e-5;
 const JC = 467;                 // J per mmol organic C
 const RHO_FISH = 1.05e6;        // g m⁻³
-const HC = 0.2, HX = Math.ceil(LX / HC) + 1, HY = Math.ceil(LY / HC) + 1;
+const ATTN = 48, HC = 0.2, HX = Math.ceil(LX / HC) + 1, HY = Math.ceil(LY / HC) + 1;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const sig = x => 1 / (1 + Math.exp(-x));
 
@@ -277,13 +277,20 @@ export class Biota {
     const i0 = clamp(Math.floor((f.x - R) / HC), 0, HX - 1), i1 = clamp(Math.floor((f.x + R) / HC), 0, HX - 1);
     const j0 = clamp(Math.floor((f.y - R) / HC), 0, HY - 1), j1 = clamp(Math.floor((f.y + R) / HC), 0, HY - 1);
     const sepR = Math.max(0.025, f.L * 1.6);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    // limited attention: nearest cells first (own cell and its ring, then the rest), at most ATTN neighbours tracked
+    // (fish attend to a handful of neighbours: Ballerini et al. 2008); keeps sensing O(N) in crowded tanks
+    const ci = clamp(Math.floor(f.x / HC), 0, HX - 1), cj = clamp(Math.floor(f.y / HC), 0, HY - 1);
+    let seen = 0;
+    for (let pass = 0; pass < 2 && seen < ATTN; pass++) for (let j = j0; j <= j1 && seen < ATTN; j++) for (let i = i0; i <= i1; i++) {
+      const inner = Math.abs(i - ci) <= 1 && Math.abs(j - cj) <= 1;
+      if (inner !== (pass === 0)) continue;
       const cell = this.hash[i + j * HX];
       for (let k = 0; k < cell.length; k++) {
         const o = cell[k]; if (o === f || o.dead) continue;
         const dx = o.x - f.x, dy = o.y - f.y, dz = o.z - f.z;
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > r2) continue;
+        if (++seen > ATTN) break;
         const d = Math.sqrt(d2) + 1e-6;
         if (d < sepR && !(f.tgt && f.tgt.ref === o)) { sx -= dx / d * (sepR - d); sy -= dy / d * (sepR - d); sz -= dz / d * (sepR - d); }
         if (o.sp === f.sp) {
@@ -466,7 +473,7 @@ export class Biota {
     for (let n = 0; n < fish.length; n++) {
       const f = fish[n];
       if (f.dead) continue;
-      if (((stepIndex + f.sense) & 3) === 0) this.sense(f, day, hour);
+      if (((stepIndex + f.sense) & (f.sessile ? 15 : 3)) === 0) this.sense(f, day, hour);   // sessile bodies rescan less often
       const dr = f.dr, ph = f.ph;
       const c = env.cellAt(f.x, f.y);
       const T = F.T[c];

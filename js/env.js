@@ -642,11 +642,15 @@ export class Environment {
       this.flux.burial += bur * DX * LZ;
       const Mv = M / DX;                                // mmol m⁻³ of the bed cell
       const O2 = F.O2[c];
-      const aer = Math.min(Mv, 0.6 * O2 * O2 / (O2 + 15));
-      let rem = Mv - aer;
+      // the sediment is layered: oxygen penetrates only millimetres, so nitrate diffusing into the anoxic layer below is
+      // denitrified even under fully oxygenated water (coupled with nitrification; Seitzinger 1988, Rysgaard et al. 1994).
+      // Flux = transfer velocity x bottom-water NO3 (mmol m^-2 d^-1), weakly reduced by high O2 (thinner anoxic zone),
+      // limited by the organic carbon being mineralised (5 C per 4 N).
+      const denN = P.denitV * Math.pow(1.07, T - 20) * F.NO3[c] * dtd * P.denitKiO / (P.denitKiO + 0.1 * O2) / DX;   // mmol N m^-3
+      const den = Math.min(Mv, denN / 0.8);                 // mmol C oxidised by nitrate
+      const aer = Math.min(Mv - den, 0.6 * O2 * O2 / (O2 + 15));
+      let rem = Mv - den - aer;
       F.O2[c] -= aer;
-      const den = Math.min(rem, P.denitMax * F.NO3[c] * dtd / 0.8 * P.denitKiO / (P.denitKiO + O2));
-      rem -= den;
       F.NO3[c] = Math.max(0, F.NO3[c] - 0.8 * den);
       this.flux.denit += 0.8 * den * VC;
       const sr = Math.max(0, rem);
