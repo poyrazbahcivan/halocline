@@ -8,14 +8,15 @@
 //   t3 r1, shape, phase, waveAmp                 t4 colour.rgb, flat (cross-section aspect)
 // shapes: 0 tapered tube (rounded tip), 1 ellipsoid, 2 coiled cone (shell), 3 fan, 4 jointed leg, 5 claw (tube + bulb)
 import { K } from './evo/genome.js';
+import { plantColour } from './flora.js';
 
-export const PART_W = 5, MAX_PARTS_INST = 6000;
+export const PART_W = 5, PART_ROW = 64, MAX_PARTS_INST = 16000;   // texture: PART_ROW instances per row
 
 export const VS_PART = (COMMON) => COMMON + `
 layout(location=0) in vec2 aT;          // s along (0..1), theta around
 uniform sampler2D uPart;
 out vec3 vP; out vec3 vN; out vec3 vC; out float vS; flat out int vShape;
-vec4 F(int k){ return texelFetch(uPart, ivec2(k, gl_InstanceID), 0); }
+vec4 F(int k){ return texelFetch(uPart, ivec2(k + 5 * (gl_InstanceID % 64), gl_InstanceID / 64), 0); }
 void main(){
   vec4 t0 = F(0), t1 = F(1), t2 = F(2), t3 = F(3), t4 = F(4);
   vec3 base = t0.xyz; float len = t0.w;
@@ -289,6 +290,84 @@ export function packColony(I, n, f, kind, time) {
     const sc = tint(hsl(hue, 0.28 + 0.25 * sat, 0.3 + 0.18 * lum));
     const k = 2 + Math.floor(rnd() * 3);
     for (let i = 0; i < k; i++) { const a = rnd() * 6.283, l = H * (0.5 + 0.5 * rnd()); emit([x + Math.cos(a) * L * 0.2, y, z + Math.sin(a) * L * 0.2], [Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3], l, L * 0.16, L * 0.3, 0, 1, sc); }
+  }
+  return n;
+}
+
+/**
+ * Seaweeds drawn as solid parts (forms 2-4): every living blade of the shoot is one frond / branch system whose size
+ * comes from the blade's grown length and the shoot's genes (width, branching, pigment, calcification, epiphytes).
+ *   2 Caulerpa: runner (stolon) on the sand, upright feather fronds: rachis with paired pinnules
+ *   3 Halimeda: short stalk, chains of flat calcified segments that fork
+ *   4 Gracilaria: cylindrical, repeatedly branched axes with rounded tips, flexible
+ */
+export function packPlant(I, n, pl, time) {
+  const g = pl.g; if (!g || pl.type < 2) return n;
+  const W = PART_W * 4, ep = Math.min(1, pl.epi || 0);
+  const base0 = plantColour(pl.type, g), foul = [0.4, 0.34, 0.22];
+  const col = base0.map((v, i) => v + (foul[i] - v) * 0.5 * ep);
+  let seed = (pl.id * 2654435761 + 7) >>> 0; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const emit = (b, d, len, r0, r1, shape, flat, c, wave = 0, bn = [1, 0, 0], bend = 0) => {
+    if (n >= MAX_PARTS_INST) return;
+    const o = n * W; d = norm(d);
+    I[o] = b[0]; I[o + 1] = b[1]; I[o + 2] = b[2]; I[o + 3] = len;
+    I[o + 4] = d[0]; I[o + 5] = d[1]; I[o + 6] = d[2]; I[o + 7] = r0;
+    I[o + 8] = bn[0]; I[o + 9] = bn[1]; I[o + 10] = bn[2]; I[o + 11] = bend;
+    I[o + 12] = r1; I[o + 13] = shape; I[o + 14] = pl.id * 0.77; I[o + 15] = wave;
+    I[o + 16] = c[0]; I[o + 17] = c[1]; I[o + 18] = c[2]; I[o + 19] = flat;
+    n++;
+  };
+  const add = (a, d, l) => [a[0] + d[0] * l, a[1] + d[1] * l, a[2] + d[2] * l];
+  const sway = Math.sin(time * 0.8 + pl.id) * 0.06;
+  const y0 = pl.yb - 0.002;
+  if (pl.type === 2) emit([pl.x - 0.05, y0 + 0.002, pl.z - 0.01], [1, 0, 0.25], 0.1, pl.width * 0.45, pl.width * 0.4, 0, 1, col.map(v => v * 0.85));   // runner
+  for (let bi = 0; bi < pl.blades.length && n < MAX_PARTS_INST - 40; bi++) {
+    const bl = pl.blades[bi], L = bl.len; if (L < 0.006) continue;
+    const az = bl.twist, lean = bl.ang * 0.5 + sway;
+    const b = [pl.x + Math.cos(az) * (pl.type === 2 ? 0.035 : 0.01), y0, pl.z + Math.sin(az) * 0.012];
+    const d = norm([Math.sin(lean) + Math.cos(az) * 0.15, 1, Math.sin(az) * 0.2]);
+    if (pl.type === 2) {                                  // Caulerpa frond
+      const w = pl.width;                                 // pinnule length ~ 3 x width gene scale
+      emit(b, d, L, w * 0.28, w * 0.18, 0, 1, col);
+      const side = norm([d[2], 0, -d[0]].map((v, i) => v + [0.001, 0, 0][i]));
+      const pairs = Math.max(3, Math.min(11, Math.round(L / (w * 2.2))));
+      for (let k = 0; k < pairs; k++) {
+        const t = 0.12 + 0.85 * (k + 0.5) / pairs, p = add(b, d, L * t), pl2 = w * (2.6 + 1.2 * g.branch) * (1 - 0.45 * t);
+        for (const sgn of [-1, 1]) emit(p, add(d, side, sgn * 1.4), pl2, w * 0.16, w * 0.1, 0, 1, col);
+      }
+    } else if (pl.type === 3) {                           // Halimeda segment chains
+      const seg = pl.width, cTip = col.map(v => Math.min(1, v * 1.15 + 0.03));
+      emit(b, d, seg * 0.7, seg * 0.12, seg * 0.1, 0, 1, col.map(v => v * 0.8));          // stalk
+      let budget = Math.max(1, Math.min(18, Math.round(L / seg * 1.2)));
+      const chain = (p, dir, left, depth) => {
+        let h = dir;
+        for (let k = 0; k < left && budget > 0 && n < MAX_PARTS_INST; k++) {
+          budget--;
+          const face = norm([Math.cos(az + k), 0.15, Math.sin(az + k)]);
+          emit(p, h, seg * 0.78, seg * 0.55, seg * 0.55, 1, 0.28, k === left - 1 ? cTip : col, 0, face);
+          p = add(p, h, seg * 0.72);
+          if (k % 3 === 2 && depth < 3 && rnd() < g.branch) {
+            const sp = 0.35 + 0.3 * rnd(), q = norm([h[0] + Math.cos(az) * sp, h[1], h[2] + Math.sin(az) * sp]);
+            chain(p, q, Math.ceil((left - k - 1) * 0.7), depth + 1);
+            h = norm([h[0] - Math.cos(az) * sp, h[1], h[2] - Math.sin(az) * sp]);
+          }
+          h = norm([h[0] + (rnd() - 0.5) * 0.25, h[1] + 0.05, h[2] + (rnd() - 0.5) * 0.25]);
+        }
+      };
+      chain(add(b, d, seg * 0.6), d, budget, 0);
+    } else {                                              // Gracilaria branched axes
+      const r = pl.width * 0.45, maxD = 1 + Math.round(2 * g.branch);
+      const grow = (p, dir, len, rr, depth) => {
+        emit(p, dir, len, rr, rr * 0.8, 7, 1, depth === 0 ? col.map(v => v * 0.9) : col, 0.05 + 0.05 * g.curl);
+        if (depth >= maxD || n >= MAX_PARTS_INST - 4) return;
+        const k = 2 + (rnd() < g.branch * 0.5 ? 1 : 0);
+        for (let i = 0; i < k; i++) {
+          const t = 0.45 + 0.5 * rnd(), a = rnd() * 6.283, sp = 0.5 + 0.4 * rnd();
+          grow(add(p, dir, len * t), norm([dir[0] + Math.cos(a) * sp, dir[1] + 0.2, dir[2] + Math.sin(a) * sp]), len * (0.45 + 0.2 * rnd()), rr * 0.8, depth + 1);
+        }
+      };
+      grow(b, d, L * 0.6, r, 0);
+    }
   }
   return n;
 }

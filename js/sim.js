@@ -156,6 +156,17 @@ export class Simulation {
       if (e && this.biota.fish.length === 0 && !this.flags.dead) { this.flags.dead = true; this.log('extinction', 'All fish are dead. The microbial and plant loops continue.'); }
     }
     if (day >= this.nextSample) { this.analytics.sample(day); this.nextSample = day + 0.1; }
+    // seaweed forms added to the model after a tank was founded are planted once by the keeper (an aquarist adding
+    // new macroalgae); after that they live or die on their own
+    if (!this.flags.flora2) {
+      this.flags.flora2 = true;
+      const sites = [[0.8, 0.3, 2], [2.25, 0.25, 2], [1.0, 0.2, 3], [2.05, 0.15, 3], [0.6, 0.45, 4], [2.4, 0.42, 4]];
+      for (const [mx, mz, type] of sites) {
+        if (this.biota.plants.some(p => p.type === type && Math.hypot(p.x - mx, p.z - mz) < 0.3)) continue;
+        for (let k = 0; k < 4; k++) this.biota.addPlant(type, mx + (this.rng.f() - 0.5) * 0.3, mz + (this.rng.f() - 0.5) * 0.2, 0.6);
+      }
+      this.log('keeper', 'Keeper planted Caulerpella, Halimedella and Gracilariella.');
+    }
     if (P.wcAuto && day - this.lastWC >= P.wcInterval) { this.waterChange(P.wcPct / 100, true); }
     // a reef keeper tests the water and answers a nutrient spike (die-off, overfeeding) with larger, more frequent
     // changes: 20 % every 2 days while NO3 or PO4 stays above the alarm levels

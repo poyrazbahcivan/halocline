@@ -7,7 +7,8 @@
 //    data lens; • post: bloom, exposure, ACES, vignette, grain.
 import { LX, LY, LZ, NX, NY, DX, SAND_W, SAND_D, ROCK_W, ROCK_H, ROCK_Z, EQUIP } from './terrain.js';
 import { P } from './params.js';
-import { VS_PART, FS_PART, partTemplate, packParts, packColony, colonyKind, PART_W, MAX_PARTS_INST } from './render-parts.js';
+import { VS_PART, FS_PART, partTemplate, packParts, packColony, packPlant, colonyKind, PART_W, PART_ROW, MAX_PARTS_INST } from './render-parts.js';
+import { plantColour } from './flora.js';
 
 const FISH_TEX_W = 10, MAX_INST = 1024;
 const SNOW = 2600, ZOOP = 1400, BUB = 260, TRACERS = 1800;
@@ -236,9 +237,11 @@ void main(){
   vec3 n = normalize(vN); if (dot(n, uCam - vP) < 0.0) n = -n;
   float type = vE.x, epi = vE.y, along = vC.a, across = vC.b;
   float edge = abs(across * 2.0 - 1.0);
-  vec3 young, old;
-  if (type < 0.5) { young = vec3(0.16, 0.40, 0.12); old = vec3(0.30, 0.38, 0.12); }
-  else { young = vec3(0.40, 0.29, 0.11); old = vec3(0.30, 0.20, 0.08); }
+  // living tissue colour from the shoot's pigment genes: chlorophyll green -> fucoxanthin brown -> phycoerythrin red
+  float pig = vE.z, lum = vE.w;
+  vec3 green = vec3(0.13, 0.36, 0.10), brown = vec3(0.38, 0.27, 0.09), red = vec3(0.42, 0.10, 0.13);
+  vec3 young = (pig < 0.5 ? mix(green, brown, pig * 2.0) : mix(brown, red, pig * 2.0 - 1.0)) * (1.25 - 0.5 * lum);
+  vec3 old = young * vec3(1.15, 0.92, 0.8);
   float age = clamp(vC.r, 0.0, 1.0);
   vec3 c = mix(young, old, smoothstep(0.6, 1.0, along) * age);
   c = mix(c, vec3(0.45, 0.36, 0.20), smoothstep(0.9, 1.0, along) * age * 0.7); // necrotic tips
@@ -897,7 +900,7 @@ export class Renderer {
       gl.bindVertexArray(null);
       this.partN = idx.length; this.nParts = 0;
       this.partInst = new Float32Array(PART_W * 4 * MAX_PARTS_INST);
-      this.partTex = this.tex(PART_W, MAX_PARTS_INST, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+      this.partTex = this.tex(PART_W * PART_ROW, MAX_PARTS_INST / PART_ROW, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
     }
     // ---- plants (dynamic)
     this.plantVao = gl.createVertexArray(); gl.bindVertexArray(this.plantVao);
@@ -909,7 +912,7 @@ export class Renderer {
     gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, st, 40);
     this.plantIB = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.plantIB);
     gl.bindVertexArray(null);
-    this.plantV = new Float32Array(160 * 12 * 9 * 2 * 14);
+    this.plantV = new Float32Array(150000 * 14);
     // ---- points (dynamic)
     this.ptsVao = gl.createVertexArray(); gl.bindVertexArray(this.ptsVao);
     this.ptsVB = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.ptsVB);
@@ -1141,6 +1144,7 @@ export class Renderer {
       put(f, false, f.phase, [f.x, f.y, f.z], f.yaw, pitch, roll, amp, Math.max(-3, Math.min(3, f.turn)), f === sim.selected);
       if (f.body) np = packParts(this.partInst, np, f, [f.x, f.y, f.z], f.yaw, pitch, roll, this.time || 0);
     }
+    for (const pl of sim.biota.plants) if (pl.type >= 2) np = packPlant(this.partInst, np, pl, this.time || 0);
     this.nParts = np;
     for (const co of sim.biota.corpses) {
       const sand = sim.ter.sandAt(co.x, co.z);
@@ -1149,50 +1153,76 @@ export class Renderer {
     }
     this.nInst = n;
     const gl = this.gl;
-    if (this.nParts) { gl.bindTexture(gl.TEXTURE_2D, this.partTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PART_W, this.nParts, gl.RGBA, gl.FLOAT, this.partInst, 0); }
+    if (this.nParts) { gl.bindTexture(gl.TEXTURE_2D, this.partTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PART_W * PART_ROW, Math.ceil(this.nParts / PART_ROW), gl.RGBA, gl.FLOAT, this.partInst, 0); }
     gl.bindTexture(gl.TEXTURE_2D, this.instTex);
     if (n) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, FISH_TEX_W, n, gl.RGBA, gl.FLOAT, I, 0);
   }
 
   plantGeometry(t) {
-    const sim = this.sim, env = sim.env, V = this.plantV, idx = [];
+    // ribbon-bladed forms (0 seagrass, 1 Dictyota): each blade is a centreline bent by the local flow, swept with a
+    // three-vertex cupped cross-section (so blades have a midline and catch light like real leaves), twisted by the
+    // curl gene; Dictyota forks dichotomously (branch gene). Colour comes from the shoot's pigment genes.
+    const sim = this.sim, env = sim.env, V = this.plantV, idx = [], cap = V.length / 14;
     let nv = 0;
-    const SEG = 8;
+    const ribbon = (pl, b, x, y, z, ang, angZ, len, w, s0, s1, segs, depth, age, tipFlag) => {
+      const sg = pl.type === 0, g = pl.g || {};
+      const segL = len / segs, base0 = nv, curl = g.curl ?? 0.2;
+      const cupK = 0.12 + 0.3 * curl;
+      for (let k = 0; k <= segs; k++) {
+        if (nv + 3 >= cap) break;
+        const u = k / segs, s = s0 + (s1 - s0) * u;
+        const fu = env.sample(env.u, x, Math.min(LY - 0.02, y)), fw = env.sample(env.v, x, Math.min(LY - 0.02, y));
+        // width profile: seagrass straps keep their width to a rounded tip; Dictyota straps narrow slightly and fork
+        let width = w * (sg ? (s > 0.93 ? Math.sqrt(Math.max(0.05, 1 - ((s - 0.93) / 0.07) ** 2)) : 1 - 0.12 * s) : (u === 1 && depth >= 0 ? 0.55 : 1 - 0.15 * u));
+        if (s1 >= 1 && u === 1) width *= sg ? 0.15 : 0.5;
+        width *= 1 + 0.12 * curl * Math.sin(s * 40 + b.phase);   // undulate margins
+        const tw = b.twist + s * (0.4 + 4 * curl);
+        const dirx = Math.sin(ang), diry = Math.cos(ang) * Math.cos(angZ), dirz = Math.sin(angZ);
+        const wx = Math.cos(tw) * width * 0.5, wz = Math.sin(tw) * width * 0.5;
+        let nx = diry * wz, ny = dirz * wx - dirx * wz, nz = -diry * wx;
+        const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+        const cup = width * cupK, wl = Math.hypot(wx, wz) || 1, ux = wx / wl, uz = wz / wl;
+        const meta = [age, tipFlag, 0, s, pl.type, pl.epi, g.pig ?? (sg ? 0 : 0.5), g.lum ?? 0.5];
+        const o = nv * 14;
+        V.set([x - wx, y, z - wz, nx - ux * 0.55, ny, nz - uz * 0.55, age, tipFlag, 0, s, pl.type, pl.epi, meta[6], meta[7]], o);
+        V.set([x + nx * cup, y + ny * cup, z + nz * cup, nx, ny, nz, age, tipFlag, 0.5, s, pl.type, pl.epi, meta[6], meta[7]], o + 14);
+        V.set([x + wx, y, z + wz, nx + ux * 0.55, ny, nz + uz * 0.55, age, tipFlag, 1, s, pl.type, pl.epi, meta[6], meta[7]], o + 28);
+        nv += 3;
+        if (k === segs) break;
+        // flexural bending under drag + buoyant restoring moment + wave sway (tough blades bend less)
+        const stiff = 0.25 + 0.35 * (g.tough ?? 0.4);
+        const sway = Math.sin(t * (sg ? 1.3 : 0.9) + b.phase + x * 3) * 0.05 * (sg ? 1 : 1.6);
+        ang += ((fu * 9 + sway) * (0.25 + s) * (1.2 - stiff) - (ang - b.ang * 0.6) * stiff) * 0.5;
+        angZ += Math.sin(t * 0.7 + b.phase * 2) * 0.02;
+        ang = Math.max(-1.3, Math.min(1.3, ang));
+        x += Math.sin(ang) * segL; y += Math.cos(ang) * Math.cos(angZ) * segL + fw * segL * 2; z += Math.sin(angZ) * segL;
+        y = Math.min(y, LY - 0.01);
+      }
+      const rows = (nv - base0) / 3;
+      for (let k = 0; k < rows - 1; k++) { const a = base0 + k * 3; idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a + 1, a + 4, a + 2, a + 2, a + 4, a + 5); }
+      return [x, y, z, ang, angZ];
+    };
     for (const pl of sim.biota.plants) {
-      const sg = pl.type === 0;
+      if (pl.type >= 2) continue;
+      const sg = pl.type === 0, g = pl.g || {};
       for (let bi = 0; bi < pl.blades.length; bi++) {
         const b = pl.blades[bi];
-        if (nv + (SEG + 1) * 2 >= V.length / 14) break;
+        if (nv + 60 >= cap) break;
         const bx = pl.x + Math.cos(b.twist) * 0.012, bz = pl.z + Math.sin(b.twist) * 0.01;
-        let x = bx, y = pl.yb - 0.005, z = bz;
-        let ang = b.ang * 0.6, angZ = Math.sin(b.twist * 1.3) * 0.15;
-        const segL = b.len / SEG;
-        const facing = b.twist + t * 0.0;
-        const age = Math.min(1, b.age / 40);
-        const base0 = nv;
-        for (let k = 0; k <= SEG; k++) {
-          const s = k / SEG;
-          const u = env.sample(env.u, x, Math.min(LY - 0.02, y)), w = env.sample(env.v, x, Math.min(LY - 0.02, y));
-          const width = b.w * (sg ? (k === SEG ? (b.tip < 0.05 ? 0.9 : 0.12) : 1 - 0.2 * s) : (k === SEG ? 0.25 : 0.65 + 0.45 * Math.sin(s * 3.1) + 0.14 * Math.sin(s * 23 + b.phase)));
-          const tw = facing + s * (sg ? 0.8 : 2.2);
-          const wx = Math.cos(tw) * width * 0.5, wz = Math.sin(tw) * width * 0.5;
-          const dirx = Math.sin(ang), diry = Math.cos(ang) * Math.cos(angZ), dirz = Math.sin(angZ);
-          // normal: perpendicular to both the blade axis and its width vector
-          let nx = diry * wz - dirz * 0, ny = dirz * wx - dirx * wz, nz = dirx * 0 - diry * wx;
-          const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-          const o = nv * 14;
-          V.set([x - wx, y, z - wz, nx, ny, nz, age, b.tip < 0.05 ? 1 : 0, 0, s, pl.type, pl.epi, 0, 0], o);
-          V.set([x + wx, y, z + wz, nx, ny, nz, age, b.tip < 0.05 ? 1 : 0, 1, s, pl.type, pl.epi, 0, 0], o + 14);
-          nv += 2;
-          // flexural bending under drag + buoyant restoring moment + wave sway
-          const sway = Math.sin(t * (sg ? 1.3 : 0.9) + b.phase + x * 3) * 0.05 * (sg ? 1 : 1.6);
-          ang += ((u * 9 + sway) * (0.25 + s) - (ang - b.ang * 0.6) * 0.25) * 0.5;
-          angZ += Math.sin(t * 0.7 + b.phase * 2) * 0.02;
-          ang = Math.max(-1.3, Math.min(1.3, ang));
-          x += Math.sin(ang) * segL; y += Math.cos(ang) * Math.cos(angZ) * segL + w * segL * 2; z += Math.sin(angZ) * segL;
-          y = Math.min(y, LY - 0.01);
-        }
-        for (let k = 0; k < SEG; k++) { const a = base0 + k * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+        const age = Math.min(1, b.age / 40), tip = b.tip < 0.05 ? 1 : 0;
+        const ang0 = b.ang * 0.6, angZ0 = Math.sin(b.twist * 1.3) * 0.15;
+        if (sg) { ribbon(pl, b, bx, pl.yb - 0.005, bz, ang0, angZ0, b.len, b.w, 0, 1, 8, 0, age, tip); continue; }
+        // Dictyota: dichotomous forks (each fork narrower), number of fork levels from the branch gene
+        const levels = Math.round(2 * (g.branch ?? 0.6));
+        const fork = (x, y, z, ang, angZ, s0, w, lvl) => {
+          const last = lvl >= levels, s1 = last ? 1 : s0 + (1 - s0) * 0.45;
+          const e = ribbon(pl, b, x, y, z, ang, angZ, b.len * (s1 - s0), w, s0, s1, last ? 5 : 3, lvl, age, tip);
+          if (last) return;
+          const spread = 0.22 + 0.25 * (g.branch ?? 0.6);
+          fork(e[0], e[1], e[2], e[3] - spread, e[4] - 0.1, s1, w * 0.78, lvl + 1);
+          fork(e[0], e[1], e[2], e[3] + spread, e[4] + 0.1, s1, w * 0.78, lvl + 1);
+        };
+        fork(bx, pl.yb - 0.005, bz, ang0, angZ0, 0, b.w, 0);
       }
     }
     const gl = this.gl;

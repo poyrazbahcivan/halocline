@@ -116,6 +116,8 @@ const R = [
   ['macResp', 'Macrophytes', 'Respiration', 'd⁻¹', 0.015, 0, 0.2, 0.001, 'Maintenance respiration of shoots.'],
   ['macLoss', 'Macrophytes', 'Leaf turnover', 'd⁻¹', 0.012, 0, 0.1, 0.001, 'Senescent leaf loss to detritus.'],
   ['macSpread', 'Macrophytes', 'Clonal recruitment', 'd⁻¹', 0.35, 0, 2, 0.01, 'Rhizome / holdfast recruitment probability per shoot at full condition.'],
+  ['plantMut', 'Macrophytes', 'Trait mutation', 'sd', 0.04, 0, 0.2, 0.005, 'Standard deviation of new heritable variation per generation in each plant trait (0..1 scale).'],
+  ['plantSex', 'Macrophytes', 'Sexual recruitment', 'fraction', 0.15, 0, 1, 0.01, 'Share of recruits that come from seeds or spores (outcrossed) instead of clonal spread.'],
   ['macEpi', 'Macrophytes', 'Epiphyte loading', '–', 1, 0, 4, 0.05, 'Strength of epiphytic algal fouling under high nutrients; shades leaves.'],
 
   // ---------------------------------------------------------------- Zooplankton

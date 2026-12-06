@@ -3,6 +3,7 @@
 // predation, disease and mate choice in the shared environment.
 import { P } from './params.js';
 import { NX, NY, N, LX, LY, LZ, DX, VC, ROCK_Z } from './terrain.js';
+import { PLANT_FORMS, founderPlantG, clonePlantG, crossPlantG, plantPhen } from './flora.js';
 import { meiosis, mutate, express, geneticDistance, NI, NH, NO, newGenome, founderGenome, FOUNDERS, L as LI, NL } from './genome.js';
 import { nh3Fraction } from './chem.js';
 import { clearVecCache } from './species.js';
@@ -181,7 +182,7 @@ export class Biota {
 
   seedPlants() {
     const r = this.rng, ter = this.ter;
-    const meadows = [[1.42, 0.3, 14, 0], [1.72, 0.5, 12, 0], [1.3, 0.12, 8, 0], [0.3, 0.35, 10, 0], [2.7, 0.4, 9, 0], [1.6, 0.18, 6, 0], [1.15, 0.45, 5, 1], [1.95, 0.4, 5, 1], [0.5, 0.2, 4, 1], [2.55, 0.15, 4, 1]];
+    const meadows = [[1.42, 0.3, 14, 0], [1.72, 0.5, 12, 0], [1.3, 0.12, 8, 0], [0.3, 0.35, 10, 0], [2.7, 0.4, 9, 0], [1.6, 0.18, 6, 0], [1.15, 0.45, 5, 1], [1.95, 0.4, 5, 1], [0.5, 0.2, 4, 1], [2.55, 0.15, 4, 1], [0.8, 0.3, 6, 2], [2.25, 0.25, 5, 2], [1.0, 0.2, 5, 3], [2.05, 0.15, 5, 3], [0.6, 0.45, 5, 4], [2.4, 0.42, 5, 4]];
     for (const [mx, mz, n, type] of meadows) {
       for (let k = 0; k < n; k++) {
         const x = clamp(mx + (r.f() - 0.5) * 0.3, 0.08, LX - 0.08), z = clamp(mz + (r.f() - 0.5) * 0.22, 0.06, LZ - 0.06);
@@ -190,23 +191,26 @@ export class Biota {
     }
   }
 
-  addPlant(type, x, z, fill) {
+  addPlant(type, x, z, fill, g) {
     const ter = this.ter;
     const yb = ter.sandAt(x, z);
     if (z > ROCK_Z - 0.12 && ter.rockAt(x, yb + 0.03) > 0) return null;
     for (const p of this.plants) if (Math.hypot(p.x - x, p.z - z) < 0.035) return null;
     const r = this.rng;
-    const sg = type === 0;
-    const pl = {
-      id: this.nextPlant++, type, x, z, yb, blades: [], C: 0, health: 1, epi: 0, grazed: 0,
-      maxBlades: sg ? 5 + r.int(4) : 3 + r.int(3), dens: sg ? 15 : 34,
-      maxLen: sg ? 0.28 + r.f() * 0.3 : 0.45 + r.f() * 0.4, width: sg ? 0.007 + r.f() * 0.003 : 0.026 + r.f() * 0.014,
-    };
+    const pl = { id: this.nextPlant++, type, x, z, yb, blades: [], C: 0, health: 1, epi: 0, grazed: 0, g: g || founderPlantG(type, r) };
+    this.plantForm(pl);
     const nb = Math.max(1, Math.round(pl.maxBlades * fill));
     for (let k = 0; k < nb; k++) pl.blades.push(this.newBlade(pl, pl.maxLen * (0.3 + 0.7 * r.f()) * fill));
     pl.C = pl.blades.reduce((s, b) => s + b.len, 0) * pl.dens;
     this.plants.push(pl);
     return pl;
+  }
+  /** Apply a shoot's genome to its form (new blades follow it; existing blades keep their size). */
+  plantForm(pl) {
+    if (!pl.g) pl.g = founderPlantG(pl.type, this.rng);
+    const ph = plantPhen(pl.type, pl.g);
+    pl.ph = ph; pl.maxLen = ph.maxLen; pl.width = ph.width; pl.maxBlades = ph.maxBlades; pl.dens = ph.dens;
+    return ph;
   }
   newBlade(pl, len) {
     const r = this.rng;
@@ -354,7 +358,7 @@ export class Biota {
         for (const pl of this.plants) {
           if (Math.abs(pl.x - f.x) > R || (pl.top || 0) < 0.06) continue;   // nothing above the 4 cm stub
           const top = pl.yb + (pl.top || 0.1) * 0.7;
-          consider('plant', pl, pl.x, Math.max(pl.yb + 0.05, Math.min(top, f.y + 0.1)), pl.z, (pl.epi * 0.15 + 0.05) * pl.C * JC, f.aePlant, (0.65 - f.ph.diet) * 1.0);
+          consider('plant', pl, pl.x, Math.max(pl.yb + 0.05, Math.min(top, f.y + 0.1)), pl.z, (pl.epi * 0.15 + 0.05) * pl.C * JC, f.aePlant, (0.65 - f.ph.diet) * (pl.ph ? 0.2 + 0.8 * pl.ph.palat : 1));
         }
       }
       // algal turf and mats on nearby rock and sand (js/benthos.js): grazers with a scraping jaw do best
@@ -646,6 +650,22 @@ export class Biota {
         env.dep.DET[c] += take * (1 - f.aeAnimal);
         this.addFlow('zoo', f.sp, J);
       }
+      // suspension feeders with filtering organs (sponge choanocyte chambers, fan-worm radioles, ascidian baskets)
+      // also strain phytoplankton (retention of 2-10 µm cells 75-95 %; Riisgård & Larsen 2010, Pile et al. 1996);
+      // stinging tentacles (corals, anemones) capture zooplankton but barely retain phytoplankton
+      if (f.cap && f.cap.filter > 0.3 && f.gut < gutCap) {
+        const CRf = f.cap.filter * 1e-6 * Math.pow(f.M, 0.75) * 0.85 * (1 - Math.min(0.9, f.cap.sting));
+        let pSum = 0; for (const q of nb) pSum += F.PHY[q];
+        const pMean = pSum / nb.length;
+        const takeP = Math.min(pSum * VC * 0.5, CRf * dts * pMean, (gutCap - f.gut) / (JC * f.aeAnimal));
+        if (takeP > 0) {
+          const fr = takeP / (pSum * VC); for (const q of nb) F.PHY[q] -= F.PHY[q] * fr;
+          const J = takeP * JC;
+          f.gut += J * f.aeAnimal * 0.8; f.ate += J;                   // phytoplankton assimilated a bit less well
+          env.dep.DET[c] += takeP * (1 - f.aeAnimal * 0.8);
+          this.addFlow('phyto', f.sp, J);
+        }
+      }
     }
     if (!tg) return;
     const ex = tg.x - f.x, ey = tg.y - f.y, ez = tg.z - f.z;
@@ -673,7 +693,8 @@ export class Biota {
       case 'plant': {
         const pl = tg.ref;
         const avail = pl.blades.reduce((s, bl) => s + Math.max(0, bl.len - 0.04), 0) * pl.dens;
-        let biteC = Math.min(0.12 * (f.L / 0.05) ** 2 * dts / 30, avail * 0.05 + pl.epi * pl.C * 0.075, space / (JC * Math.max(0.05, f.aePlant)));
+        const palat = pl.ph ? pl.ph.palat : 1;
+        let biteC = Math.min(0.12 * (f.L / 0.05) ** 2 * dts / 30 * (0.3 + 0.7 * palat), avail * 0.05 + pl.epi * pl.C * 0.075, space / (JC * Math.max(0.05, f.aePlant)));
         if (biteC <= 0) break;
         biteC = this.grazePlant(pl, biteC);
         const J = biteC * JC;
@@ -1028,6 +1049,7 @@ export class Biota {
     const born = [];
     let w = 0;
     for (const pl of this.plants) {
+      const gp = pl.ph && pl.g ? pl.ph : this.plantForm(pl);
       // average light along the canopy, sampled at mid-height of each blade
       let I = 0, nb = 0, maxLen = 0;
       for (const b of pl.blades) { I += env.light[env.cellAt(pl.x, pl.yb + b.len * 0.5)]; nb++; if (b.len > maxLen) maxLen = b.len; }
@@ -1035,10 +1057,11 @@ export class Biota {
       const cm = env.cellAt(pl.x, pl.yb + maxLen * 0.5);
       const T = F.T[cm], DIN = F.NH4[cm] + F.NO3[cm], PO4 = F.PO4[cm];
       // seagrasses take most of their N and P from sediment porewater through the roots
-      const col = clamp(Math.floor(pl.x / DX), 0, NX - 1), sg = pl.type === 0;
+      const col = clamp(Math.floor(pl.x / DX), 0, NX - 1), sg = gp.rooted;   // rooted forms reach porewater
       const pwN = sg ? env.SOC[col] * 0.12 : 0, pwP = sg ? env.SEDP[col] * 0.05 : 0;   // porewater DIN, SRP (µM)
-      const fN = Math.max(DIN / (P.macKsN + DIN), pwN / (P.macKsN * 3 + pwN));
-      const fP = Math.max(PO4 / (P.macKsP + PO4), pwP / (P.macKsP * 3 + pwP));
+      const ksN = P.macKsN * gp.ksMult, ksP = P.macKsP * gp.ksMult;
+      const fN = Math.max(DIN / (ksN + DIN), pwN / (ksN * 3 + pwN));
+      const fP = Math.max(PO4 / (ksP + PO4), pwP / (ksP * 3 + pwP));
       {
         const e0 = pl.epi;
         pl.epi += ((clamp((DIN / 12 + PO4 / 0.6) * 0.35 * P.macEpi, 0, 1) * (I > 30 ? 1 : 0.3)) - pl.epi) * Math.min(1, 0.25 * dtd);
@@ -1047,7 +1070,7 @@ export class Biota {
         else env.dep.DET[cm] -= dE;
       }
       const shade = 1 - 0.55 * pl.epi;
-      const mu = P.macMu * Math.pow(1.06, T - 20) * Math.tanh(I * shade / P.macIk) * Math.min(fN, fP);
+      const mu = P.macMu * gp.muMult * Math.pow(1.06, T - 20) * Math.tanh(I * shade / (P.macIk * gp.ikMult)) * Math.min(fN, fP);
       // self-shading / space limitation: theta-logistic (θ = 2) against the shoot's potential biomass
       const capC = (pl.blades.reduce((s, bl) => s + bl.max, 0) + (pl.maxBlades - pl.blades.length) * pl.maxLen * 0.7) * pl.dens;
       let gross = mu * pl.C * dtd * Math.max(0, 1 - (pl.C / (capC * 1.05)) ** 2);
@@ -1063,7 +1086,7 @@ export class Biota {
         env.SEDP[col] = Math.max(0, env.SEDP[col] - rootP / (DX * LZ));
       }
       const resp = P.macResp * Math.pow(1.07, T - 20) * pl.C * dtd * (F.O2[cm] / (F.O2[cm] + 10));
-      const loss = P.macLoss * pl.C * dtd;
+      const loss = P.macLoss * gp.lossMult * pl.C * dtd;
       const dep = env.dep;
       if (gross > 0) {
         const fNH = F.NH4[cm] * 3 / (F.NH4[cm] * 3 + F.NO3[cm] + 1e-9);
@@ -1072,6 +1095,12 @@ export class Biota {
         dep.NH4[cm] -= wn * fNH; dep.NO3[cm] -= wn * (1 - fNH); dep.PO4[cm] -= wp;
         dep.TA[cm] += wn * (1 - 2 * fNH);
         env.flux.gpp += gross;
+        // calcifying thallus (Halimeda: CaCO3 deposition roughly matches organic production; Borowitzka & Larkum 1976)
+        if (pl.g.calc > 0.05) {
+          const room = Math.max(0, F.TA[cm] - 1500) * VC / 2;
+          const caco3 = Math.min(gross * 0.9 * pl.g.calc, room * 0.5);
+          if (caco3 > 0) { dep.TA[cm] -= 2 * caco3; dep.DIC[cm] -= caco3; this.calcified = (this.calcified || 0) + caco3; }
+        }
       }
       dep.DIC[cm] += resp; dep.O2[cm] -= resp; dep.NH4[cm] += resp * NC; dep.PO4[cm] += resp / 106;
       env.flux.resp += resp;
@@ -1114,15 +1143,21 @@ export class Biota {
       }
       if (pl.C < 0.25 || !pl.blades.length) { env.dep.DET[cm] += pl.C; ps.died += pl.C; continue; }
       // clonal recruitment
-      if (this.plants.length + born.length < 110 && r.f() < P.macSpread * pl.health * dtd * (pl.C / (pl.maxBlades * pl.maxLen * pl.dens))) {
-        born.push([pl.type, pl.x + (r.f() - 0.5) * 0.3, pl.z + (r.f() - 0.5) * 0.25]);
+      if (this.plants.length + born.length < 150 && r.f() < P.macSpread * pl.health * dtd * (pl.C / (pl.maxBlades * pl.maxLen * pl.dens))) {
+        let g;
+        if (r.f() < P.plantSex) {                    // seed / spore: outcross with a nearby shoot of the same form
+          const mates = this.plants.filter(o => o !== pl && o.type === pl.type && o.g && Math.hypot(o.x - pl.x, o.z - pl.z) < 0.6);
+          g = mates.length ? crossPlantG(pl.g, mates[r.int(mates.length)].g, r) : clonePlantG(pl.g, r);
+        } else g = clonePlantG(pl.g, r);               // rhizome / runner / fragment
+        const disp = r.f() < P.plantSex ? 0.8 : 0.3;
+        born.push([pl.type, pl.x + (r.f() - 0.5) * disp, pl.z + (r.f() - 0.5) * disp * 0.8, g]);
       }
       this.plants[w++] = pl;
     }
     this.plants.length = w;
-    for (const [type, x, z] of born) {
+    for (const [type, x, z, g] of born) {
       if (x < 0.05 || x > LX - 0.05 || z < 0.05 || z > LZ - 0.05) continue;
-      this.addPlant(type, x, z, 0.15);
+      this.addPlant(type, x, z, 0.15, g);
     }
   }
 
