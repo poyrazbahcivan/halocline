@@ -58,3 +58,50 @@ export function spectralLight(env) {
     }
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Stage 2: odour fields (master plan B2). A 1-D chemical axis s in [0, 1] (molecule identity) discretised into 8
+// advected, diffusing, decaying fields on the env grid; bin k sits at s = k/7. Bins 0-3 are labile (half-life 10 min:
+// alarm cues, kairomones, decay amines), bins 4-7 stable (3 h: pheromones, metabolite trails). A release at s splits
+// linearly between the two nearest bins, so nearby signatures overlap (mimicry and crosstalk are physical).
+// Units: signal-equivalents of carbon (mmol C); signal molecules are part of the DOC already released, so they carry
+// no extra N or P and are not in the ledger [A]. Sources now: every animal leaks metabolites in proportion to its
+// respiration at its lineage signature (MHC-linked odour, Milinski 2006), in the stable band; corpses release a
+// labile decay cue (putrescine/cadaverine-like, s = 0.05). Later phases add alarm substance, gland products, prey cues.
+// SHADOW: transient (not saved, not in the digest), nothing reads it yet (P4 chemoreceptors will).
+export const NOD = 8, OD_HALF = [600, 600, 600, 600, 10800, 10800, 10800, 10800], OD_LEAK = 1e-3, S_DECAY = 0.05;
+function odourArrays(env) {
+  if (!env.odour) {
+    Object.defineProperty(env, 'odour', { value: new Float32Array(NOD * N), enumerable: false, writable: true });
+    Object.defineProperty(env, 'odDep', { value: new Float32Array(NOD * N), enumerable: false, writable: true });
+  }
+}
+/** Lineage signature of an animal on the chemical axis (stable band 4/7..1), from its MHC genotype. */
+export function signatureOf(ph) { const m1 = ((ph.mhcA || 0) + (ph.mhcB || 0)) / 126, m2 = ((ph.mhcC || 0) + (ph.mhcD || 0)) / 126; return 4 / 7 + 3 / 7 * Math.min(1, m1 * 0.85 + m2 * 0.15); }
+/** Release amt (mmol C signal-equivalents) at signature s into cell c (deposited at the next odour step). */
+export function emitOdour(env, c, s, amt) {
+  if (!(amt > 0)) return;
+  odourArrays(env);
+  const x = Math.min(NOD - 1, Math.max(0, s * (NOD - 1))), k = Math.min(NOD - 2, x | 0), t = x - k;
+  env.odDep[k * N + c] += amt * (1 - t); env.odDep[(k + 1) * N + c] += amt * t;
+}
+/** Deposit, advect (semi-Lagrangian, mass-conserving), diffuse (implicit, same eddy diffusivity) and decay. */
+export function odourStep(env, dtReal, dtBio) {
+  odourArrays(env);
+  const O = env.odour, D = env.odDep, s = dtReal / DX, { u, v, water, wi, wj } = env, t = env.tmp;
+  const a = P.kTurb * dtBio / (DX * DX);
+  if (!env.rowSegs) env.buildSegments();
+  for (let b = 0; b < NOD; b++) {
+    const f = O.subarray(b * N, (b + 1) * N), d = D.subarray(b * N, (b + 1) * N);
+    for (let c = 0; c < N; c++) f[c] += d[c];
+    d.fill(0);
+    let before = 0; for (const c of water) before += f[c];
+    if (before <= 0) continue;
+    env.fillSolids(f); t.set(f);
+    for (let q = 0; q < water.length; q++) { const c = water[q]; f[c] = env.sampleIdx(t, wi[q] - u[c] * s, wj[q] - v[c] * s); }
+    env.conserve(f, before, false);
+    if (a > 0) { env.solveSegs(f, env.rowSegs, 1, a); env.solveSegs(f, env.colSegs, NX, a); }
+    const k = Math.exp(-Math.LN2 * dtBio / OD_HALF[b]);
+    for (const c of water) f[c] *= k;
+  }
+}

@@ -1,6 +1,7 @@
 // Organisms: fish (individual-based, diploid), eggs, macrophyte shoots, pellets, carcasses.
 // Fitness is never computed: survival and reproduction emerge from energetics, physiology,
 // predation, disease and mate choice in the shared environment.
+import { emitOdour, signatureOf, OD_LEAK, S_DECAY } from './env-signal.js';
 import { P } from './params.js';
 import { NX, NY, N, LX, LY, LZ, DX, VC, ROCK_Z, rockFront } from './terrain.js';
 import { PLANT_FORMS, founderPlantG, clonePlantG, crossPlantG, plantPhen } from './flora.js';
@@ -1082,6 +1083,7 @@ export class Biota {
     const dep = env.dep;
     dep.O2[c] -= mmolO2; dep.DIC[c] += Cb;
     dep.NH4[c] += Cb * NCR; dep.TA[c] += Cb * NCR; dep.PO4[c] += Cb * PCR;
+    emitOdour(env, c, f.sig ?? (f.sig = signatureOf(ph)), Cb * OD_LEAK);   // P3 shadow: metabolite odour at the lineage signature
     // ---- toxicology and environmental stress
     let dmg = 0, cause = null, big = 0;
     const pH = env.pH[c];
@@ -1451,6 +1453,7 @@ export class Biota {
       const fr = 1 - Math.exp(-0.7 * dtd);
       const dE = co.E * fr;
       env.dep.DET[c] += dE / JC * 0.7; env.dep.DOC[c] += dE / JC * 0.3;
+      emitOdour(env, c, S_DECAY, dE / JC * 0.3 * OD_LEAK * 10);                // decay amines (P3 shadow)
       if (co.infected) env.dep.PATH[c] += P.pathShed * co.M * 3 * dtd;
       co.E -= dE;
       if (co.E > co.M * P.eDens * 0.08 && co.age < 4) this.corpses[w++] = co;

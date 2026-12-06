@@ -661,6 +661,8 @@ const MAPS = [
   { name: 'Light (PAR)', unit: 'µmol/m²/s', f: (e, c) => e.light[c], dp: 0 },
   { name: 'Blue light 460 nm', unit: 'µmol/m²/s', f: (e, c) => e.spec ? e.spec[N + c] : NaN, dp: 0 },
   { name: 'Red:blue ratio (610:460)', unit: '', f: (e, c) => e.spec && e.spec[N + c] > 0.05 ? e.spec[3 * N + c] / e.spec[N + c] : NaN, dp: 3 },
+  { name: 'Animal odour (stable bins)', unit: 'nmol C', f: (e, c) => { if (!e.odour) return NaN; let s = 0; for (let b = 4; b < 8; b++) s += e.odour[b * N + c]; return s * 1e6; }, dp: 1 },
+  { name: 'Decay cue (carcass amines)', unit: 'nmol C', f: (e, c) => e.odour ? (e.odour[c] + e.odour[N + c]) * 1e6 : NaN, dp: 2 },
   { name: 'Flow speed', unit: 'cm/s', f: (e, c) => Math.hypot(e.u[c], e.v[c]) * 100, dp: 2 },
 ];
 class MiniMap {

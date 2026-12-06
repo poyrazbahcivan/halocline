@@ -2,7 +2,7 @@
 // Resolved flow: 2-D incompressible Navier–Stokes (Stam 1999 stable fluids, Boussinesq buoyancy,
 // vorticity confinement). Scalars: advection–diffusion–reaction for 17 state variables, plus
 // a well-mixed sump reactor (index N) and a 1-D sediment model under every column.
-import { spectralLight } from './env-signal.js';
+import { spectralLight, odourStep } from './env-signal.js';
 import { P } from './params.js';
 import { o2sat, solveCarb, solveWith, carbConsts, nh3Fraction, omegaAragonite } from './chem.js';
 import { NX, NY, N, LX, LY, LZ, DX, VC, EQUIP } from './terrain.js';
@@ -476,6 +476,7 @@ export class Environment {
     this.applyDeposits();
     this.advectScalars(dtReal);
     this.diffuseScalars(dtBio);
+    odourStep(this, dtReal, dtBio);                       // P3 shadow: odour bins (js/env-signal.js)
     this.vertical('DET', P.detSink, dtd, true);
     this.vertical('PHY', P.phySink, dtd, true);
     this.vertical('ZOO', (this.lightLevel > 0.2 ? 1 : -1) * P.zooDVM * 14, dtd, false);
