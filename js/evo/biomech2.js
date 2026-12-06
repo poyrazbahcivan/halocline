@@ -13,9 +13,9 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 // scale constants fitted by tools/organ-calib.mjs --fit (2026-12-06, 85 founder draws + 80 evolved bodies)
 export const KC = {
-  thrust: 128.2, support: 186.9, anchor: 1156, spineArea: 37.5, pump: 40, shellK: 129, venom: 224.7,
-  sting: 93, filter: 74.9, symb: 191, chemo: 420, mechano: 420, gill: 0.558,
-  rough: 0.1946, partMass: 0.4, neural: 428, muscle: 0.03691,
+  thrust: 127.6, support: 186.9, anchor: 1156, spineArea: 37.5, pump: 40, shellK: 129,
+  venom: 224.7, sting: 93, filter: 74.9, symb: 191, chemo: 420, mechano: 420,
+  gill: 0.558, rough: 0.2082, partMass: 0.372, neural: 389.3, muscle: 0.03433,
 };
 
 /** Organ descriptors for a body (cached on the body object; non-enumerable so it never serialises). */
@@ -76,7 +76,7 @@ export function biomech2(body, org = organDescriptors(body)) {
       jawSize = Math.max(jawSize, Math.max(0, (r.len - 0.05) / 0.3) * (0.4 + 0.6 * Math.min(1, Math.max(0, fwd - 0.7) / 0.3)));
       jawBite = Math.max(jawBite, leverF);
       teeth = Math.max(teeth, pointed / 0.9); beak = Math.max(beak, r.flat);
-    } else if (r.joints >= 1 && r.swell > 0 && ft[T.MIN] > 0.4) clawBite = Math.max(clawBite, Math.min(1, r.swell) * Math.max(0, r.r0 / 0.02 - 0.2));
+    } else if (r.joints >= 1 && r.swell > 0 && ft[T.MIN] > 0.4) clawBite = Math.max(clawBite, Math.min(1, r.swell) * Math.max(0, r.r0 / 0.03 - 0.4));
     // chemical weapons: gland behind a piercing mineral point is venom; gland on soft surface is a sting
     // (a venomous bite needs no point of its own: the lever drives the gland's product into the wound)
     if (tox > 0 && (lever || (pointed > 0.05 && ft[T.MIN] > 0.3))) {

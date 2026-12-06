@@ -18,7 +18,7 @@ export function partToOrgan(k, q) {
         tb: tissues({ MUS: 0.05 + 0.25 * q[3], MIN: 0.25 * q[2], CHR: 0.1 * q[6] }), tt: tissues({ MIN: 0.3 * q[2] + 0.3 * q[7], CHR: 0.1 * q[6] }) };
     }
     case K.LIMB: {       // length, thickness, joints, muscle, position, claw, pigment, armour
-      const r0 = 0.02 * (0.2 + q[1]);
+      const r0 = 0.012 + 0.03 * q[1];
       return { g: encode({ len: 0.1 + q[0], r0, rT: r0 * 0.6, swell: q[5], joints: 1 + Math.round(3 * q[2]) }), a: att(q[4], 0.85, 0.3, 0.5),
         tb: tissues({ MUS: 0.4 * (0.3 + q[3]) / 1.3, MIN: 0.2 + 0.3 * q[7], CHR: 0.05 * q[6] }), tt: tissues({ MUS: 0.1, MIN: 0.2 + 0.3 * q[7] + 0.4 * q[5] }) };
     }

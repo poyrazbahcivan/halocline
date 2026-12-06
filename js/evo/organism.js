@@ -4,6 +4,8 @@
 import { express as devExpress, meiosis as devMeiosis, mutate as devMutate, distance as devDist, Innovation } from './genome.js';
 import { develop, portsOf, describe, morphVector } from './develop.js';
 import { biomech, abilities } from './biomech.js';
+import { biomech2, organDescriptors } from './biomech2.js';
+import { compileOrgan, ROLE, O } from './morph.js';
 import { buildBrain } from './brain.js';
 import { founderDevGenome, BODY_TEMPLATES } from './founders.js';
 
@@ -26,7 +28,9 @@ export function childDev(gm, gd, rng, innov, mult = 1, events) {
 export function grow(f) {
   const dev = f.g.dev;
   if (!dev) return;
-  const e = devExpress(dev), body = develop(e), c = biomech(body), ph = f.ph;
+  // organ genomes (master plan P2) develop organs from tissues and are read by biomech2; module genomes as before
+  const e = devExpress(dev), body = develop(e), organMode = body.parts.some(q => q.org);
+  const org = organMode ? organDescriptors(body) : null, c = organMode ? biomech2(body, org) : biomech(body), ph = f.ph;
   // anatomy now decides these; physiology loci (Topt, P_crit, metabolism ...) remain quantitative genes and are
   // modulated by anatomy (gills set the ceiling of O2 uptake, tissue mix sets maintenance cost)
   ph.logMmax = c.logMmax; ph.depthR = c.depthR; ph.widthR = c.widthR;
@@ -41,8 +45,10 @@ export function grow(f) {
   f.abil = abilities(c);
   f.morph = morphVector(body);
   f.nParts = body.parts.length;
-  f.body = { radial: body.radial, nSeg: body.nSeg, parts: body.parts.map(q => ({ k: q.k, parent: q.parent, side: q.side, copy: q.copy, ring: q.ring, x: q.x, p: Array.from(q.p) })) };
-  f.finN = body.parts.filter(q => q.k === 1).length;    // fins drawn by the trunk shader (caudal, dorsal, anal) only if fin genes exist
+  f.body = { radial: body.radial, nSeg: body.nSeg, parts: body.parts.map((q, i) => q.org
+    ? { k: -1, parent: q.parent, side: q.side, copy: q.copy, ring: q.ring, x: q.x, o: compileOrgan(org[i], ph) }
+    : { k: q.k, parent: q.parent, side: q.side, copy: q.copy, ring: q.ring, x: q.x, p: Array.from(q.p) }) };
+  f.finN = organMode ? f.body.parts.filter(q => q.o[O.ROLES] & ROLE.BLADE).length : body.parts.filter(q => q.k === 1).length;    // fins drawn by the trunk shader (caudal, dorsal, anal) only if fin genes exist
   // bottom-bound bodies: heavy and poor swimmers walk on the bed; strongly anchored bodies stay put
   f.benthic = !(c.sessile > 0.5) && (c.swimBL < 1.2 || c.walkBL > 0.4 * c.swimBL || c.burrow > 0.3);
   f.sessile = c.sessile > 0.5;

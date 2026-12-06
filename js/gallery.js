@@ -5,6 +5,7 @@ import { Renderer } from './render.js';
 import { LX, LY, LZ } from './terrain.js';
 import { BODY_TEMPLATES, founderDevGenome } from './evo/founders.js';
 import { express, meiosis, mutate } from './evo/genome.js';
+import { migrateDev } from './evo/translate.js';
 import { FOUNDERS, founderGenome } from './genome.js';
 import { develop, portsOf, describe } from './evo/develop.js';
 import { biomech } from './evo/biomech.js';
@@ -20,6 +21,7 @@ if (q.has('file')) {
   const list = JSON.parse(await (await fetch(q.get('file'))).text(), (k, v) => v && v.f32 ? Float32Array.from(v.f32) : v);
   const pick = q.get('pick'); geno = list.filter(e => !pick || e.label.includes(pick)).slice(0, +(q.get('max') || 12)).map(e => ({ key: e.label, dev: e.dev }));
 }
+if (q.has('organs')) geno = geno.map(g => ({ ...g, dev: migrateDev(g.dev) }));   // P1: draw the same bodies as organ genomes
 const only = q.get('only'); if (only) geno = geno.filter(g => only.split(',').includes(g.key));
 if (!q.has('live')) b.fish.length = 0; if (!q.has('plants')) b.plants.length = 0;
 const n = geno.length;

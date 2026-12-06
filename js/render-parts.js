@@ -8,6 +8,7 @@
 //   t3 r1, shape, phase, waveAmp                 t4 colour.rgb, flat (cross-section aspect)
 // shapes: 0 tapered tube (rounded tip), 1 ellipsoid, 2 coiled cone (shell), 3 fan, 4 jointed leg, 5 claw (tube + bulb)
 import { K } from './evo/genome.js';
+import { ROLE, O } from './evo/morph.js';
 import { plantColour } from './flora.js';
 
 export const PART_W = 5, PART_ROW = 64, MAX_PARTS_INST = 16000;   // texture: PART_ROW instances per row
@@ -126,9 +127,11 @@ export function packParts(I, n, f, pos, yaw, pitch, roll, time) {
   const radial = body.radial, coiled = radial || body.nSeg <= 2;
   const baseHue = ph.hue ?? 0.1;
   const walking = f.benthic && f.U > 0.002, gait = (f.phase || 0) + time * (walking ? 9 : 0);
+  const ctx = { ph, L, W, W3, D3, radial, coiled, walking, gait };
   for (let i = 0; i < body.parts.length; i++) {
     if (n >= MAX_PARTS_INST) break;
     const p = body.parts[i], q = p.p, k = p.k, side = p.side || 0;
+    if (k === -1) { n = packOrgan(I, n, f, p, i, tips, ctx); continue; }
     // which parts to draw: the fish shader already draws fins, depth-1 eyes, jaws and covered gills
     if (k === K.FIN || k === K.JAW) { tips[i] = null; continue; }
     if (k === K.EYE && p.parent < 0) { tips[i] = null; continue; }
@@ -250,6 +253,88 @@ export function packParts(I, n, f, pos, yaw, pitch, roll, time) {
       const b2 = W3(bl), d2 = D3(dl2);
       I[o2] = b2[0]; I[o2 + 1] = b2[1]; I[o2 + 2] = b2[2]; I[o2 + 4] = d2[0]; I[o2 + 5] = d2[1]; I[o2 + 6] = d2[2];
       n++;
+    }
+  }
+  return n;
+}
+
+/**
+ * Generic organ (master plan P1): drawn from its compiled recipe (js/evo/morph.js) only. Organs the trunk shader
+ * already draws on bilateral bodies (propulsive blades as fins, the mouth lever as the gape, head eyes, covered gills)
+ * are skipped, exactly as the old per-kind rules did, but identified by function.
+ */
+function packOrgan(I, n, f, p, i, tips, cx) {
+  const o = p.o, roles = o[O.ROLES], side = p.side || 0, { ph, L, W, W3, D3, radial, coiled } = cx;
+  if (!radial && ((roles & ROLE.BLADE) || (roles & ROLE.MOUTH) || ((roles & ROLE.EYE) && p.parent < 0) || ((roles & ROLE.GILL) && o[O.ELEV] < 0.5))) { tips[i] = null; return n; }
+  const par = p.parent >= 0 ? tips[p.parent] : null;
+  const ringC = Math.cos(p.ring || 0), ringS = Math.sin(p.ring || 0), spread = ((p.copy || 0) % 6) / 6 - 0.4;
+  let len = L * o[O.LEN], r0 = L * Math.max(0.004, o[O.R0]), r1 = L * Math.max(0.0015, o[O.RT]), flat = 1 - 0.85 * o[O.FLAT];
+  let shape = 0, wave = o[O.SOFT] > 0.6 && o[O.LEN] > 0.08 ? 0.1 : 0, bend = o[O.CURV], bendL = [0, 1, 0], extra = null;
+  const elev = o[O.ELEV], az = o[O.AZ], fwdC = 2 * o[O.FWD] - 1;
+  let baseL, dirL, foot = false;
+  if (par) {
+    baseL = par.tip; const ph2 = az * Math.PI;
+    dirL = norm([par.dir[0] + 0.6 * fwdC, par.dir[1] + 0.6 * Math.cos(ph2), par.dir[2] + 0.6 * side * Math.sin(ph2)]);
+  } else if (radial) {
+    const crown = elev > 0.5, basal = az > 0.8 && elev < 0.2, tr = trunk(ph, L, crown ? 0.1 : basal ? 0.8 : 0.45);
+    if (basal) { baseL = [-0.42 * L, 0, 0]; dirL = [-1, 0, 0]; }
+    else { baseL = [tr.x + 0.05 * L, ringC * tr.H, ringS * tr.W]; dirL = [0.2 + elev, ringC, ringS]; bendL = [0, ringC, ringS]; }
+  } else {
+    const tr = trunk(ph, L, 0.06 + p.x * 0.74), phi = az * Math.PI, nrm = [0, Math.cos(phi), side * Math.sin(phi)];
+    baseL = [tr.x + spread * 0.1 * L, Math.cos(phi) * tr.H * 0.95, side * Math.sin(phi) * tr.W * 0.95];
+    const k = 1 - Math.abs(fwdC) * 0.8;
+    dirL = [fwdC, nrm[1] * k + 0.5 * elev, nrm[2] * k];
+    if (side === 0 && az > 0.8 && o[O.SOFT] > 0.3 && !(roles & ROLE.ANCHOR) && o[O.FLAT] < 0.5) foot = true;   // unpaired ventral muscular organ: crawling foot
+  }
+  // form from geometry and tissue
+  if (foot) { const tr = trunk(ph, L, 0.06 + p.x * 0.74); dirL = [0, -1, 0]; shape = 1; r0 = Math.max(tr.W, L * 0.05); r1 = r0; len = Math.max(tr.H * 0.6, L * 0.05); wave = 0; }
+  else if (roles & ROLE.EYE) { shape = 1; r0 = Math.max(r1, L * 0.012); r1 = r0; len = Math.max(len, r0 * 1.6); wave = 0; }
+  else if (roles & ROLE.PLATE) {
+    if (radial && o[O.LEN] > 0.3) { len = L * 0.86; r0 = Math.max(trunk(ph, L, 0.3).H, trunk(ph, L, 0.3).W, L * 0.25); r1 = r0; shape = 1; flat = 1; baseL = [0.43 * L, 0, 0]; dirL = [-1, 0, 0]; bendL = [0, 1, 0]; bend = 0; }
+    else if (coiled) { const tr = trunk(ph, L, 0.5); len = L * (0.7 + o[O.LEN]); r0 = Math.max(tr.H, tr.W) * (1.1 + 20 * Math.max(0, o[O.R0] - 0.009)); r1 = r0 * 0.04; shape = 2; bend = 5.5 + 3 * o[O.MIN]; baseL = [tr.x - 0.1 * L, tr.H * 0.6, 0]; dirL = [-0.6, 0.8, 0.15]; bendL = [0, 0, 1]; }
+    else { const tr = trunk(ph, L, 0.06 + p.x * 0.74); r0 = Math.max(tr.W, tr.H) * (1.05 + 3 * o[O.R0]); r1 = r0; shape = 1; flat = 0.45 + 6 * o[O.R0]; baseL = [tr.x + len * 0.5, tr.H * 0.15, 0]; dirL = [-1, 0, 0]; bendL = [0, 1, 0]; bend = 0; }
+    wave = 0;
+  }
+  else if (roles & ROLE.FLOAT) { shape = 1; r0 = r1 = Math.max(r0, L * o[O.LEN] * 0.35 * o[O.HOLLOW]); flat = 1; wave = 0.02; }
+  else if (roles & ROLE.CHAMBER) { shape = 3; r1 = Math.max(r1, len * 0.45); flat = 1; wave = 0; }
+  else if (roles & ROLE.ANCHOR) { shape = 1; flat = 0.35; r0 = Math.max(r0, len * 0.8); r1 = r0 * 0.9; wave = 0; }
+  else if (roles & ROLE.SPINE) spineField();
+  else if (o[O.JOINTS] >= 1) { shape = o[O.SWELL] > 0.3 && o[O.MINT] > 0.4 ? 5 : 4; wave = 0; bendL = [0, -1, 0]; bend = bend || (shape === 4 ? 1.1 : 0.5);
+    if (shape === 5 && !par && !radial) dirL = [0.9, -0.15, side * 0.55];     // grasping levers are carried forward
+    if (roles & ROLE.LEG && cx.walking) { const step = Math.sin(cx.gait + i * 1.7 + side * 1.57); dirL = [dirL[0] + 0.35 * step, dirL[1] + 0.12 * Math.max(0, step), dirL[2]]; } }
+  else if ((roles & ROLE.FILTER) && o[O.FLAT] > 0.6) { shape = 3; r1 = Math.max(r1, len * 0.35); flat = 0.15; wave = 0.05; }
+  function spineField() {                  // one spine gene stands for a field of spines: 5 per part over the surface
+    const Rt = radial ? Math.max(trunk(ph, L, 0.3).H, trunk(ph, L, 0.3).W, L * 0.25) : 0, pts = [];
+    for (let j = 0; j < 5; j++) {
+      const h = (p.copy || 0) * 5 + j + i * 0.618, a = h * 2.39996;
+      if (radial) { const u = 0.08 + 0.84 * ((h * 0.618034) % 1), rr = Rt * Math.sqrt(Math.sin(Math.PI * u)) * 0.97, ca = Math.cos(a), sa = Math.sin(a); pts.push([[0.43 * L - u * 0.86 * L, ca * rr, sa * rr], [(0.5 - u) * 1.2, ca, sa]]); }
+      else { const t2 = trunk(ph, L, 0.08 + ((h * 0.37) % 0.7)), ca = Math.abs(Math.cos(a)), sa = Math.sin(a); pts.push([[t2.x, ca * t2.H * 0.95, sa * t2.W * 0.95], [-0.3, ca, sa]]); }
+    }
+    baseL = pts[0][0]; dirL = pts[0][1]; extra = pts.slice(1); wave = 0;
+  }
+  const dl = norm(dirL);
+  tips[i] = { tip: [baseL[0] + dl[0] * len, baseL[1] + dl[1] * len, baseL[2] + dl[2] * len], dir: dl };
+  const col = (roles & ROLE.EYE) ? [o[O.C1], o[O.C1 + 1], o[O.C1 + 2]] : [0.45 * o[O.C0] + 0.55 * o[O.C1], 0.45 * o[O.C0 + 1] + 0.55 * o[O.C1 + 1], 0.45 * o[O.C0 + 2] + 0.55 * o[O.C1 + 2]];
+  const put = (b, d, ln, ra, rb) => {
+    if (n >= MAX_PARTS_INST) return;
+    const dW = D3(d), bW = D3(bendL), bW0 = W3(b), q = n * W;
+    I[q] = bW0[0]; I[q + 1] = bW0[1]; I[q + 2] = bW0[2]; I[q + 3] = ln;
+    I[q + 4] = dW[0]; I[q + 5] = dW[1]; I[q + 6] = dW[2]; I[q + 7] = ra;
+    I[q + 8] = bW[0]; I[q + 9] = bW[1]; I[q + 10] = bW[2]; I[q + 11] = bend;
+    I[q + 12] = rb; I[q + 13] = shape; I[q + 14] = (f.phase || 0) + i * 0.9; I[q + 15] = f.dead ? 0 : wave;
+    I[q + 16] = col[0]; I[q + 17] = col[1]; I[q + 18] = col[2]; I[q + 19] = flat;
+    n++;
+  };
+  put(baseL, dirL, len, r0, r1);
+  if (extra) for (const [b2, d2] of extra) put(b2, d2, len, r0, r1);
+  // tip branches (one rendered level): copies at 0.6x splayed by the branch angle around the organ axis
+  const nb = o[O.BRANCH] | 0;
+  if (nb > 0 && !extra) {
+    const t = tips[i].tip, ax = dl, perp = norm(Math.abs(ax[1]) < 0.9 ? [ax[2], 0, -ax[0]] : [0, ax[2], -ax[1]]), perp2 = [ax[1] * perp[2] - ax[2] * perp[1], ax[2] * perp[0] - ax[0] * perp[2], ax[0] * perp[1] - ax[1] * perp[0]];
+    const sa = Math.sin(o[O.BANG]), ca = Math.cos(o[O.BANG]);
+    for (let j = 0; j < nb; j++) {
+      const th = (j / nb) * Math.PI * 2 + i * 0.7, c1 = Math.cos(th), s1 = Math.sin(th);
+      put(t, [ax[0] * ca + sa * (perp[0] * c1 + perp2[0] * s1), ax[1] * ca + sa * (perp[1] * c1 + perp2[1] * s1), ax[2] * ca + sa * (perp[2] * c1 + perp2[2] * s1)], len * 0.6, r1 * 0.8 + r0 * 0.1, r1 * 0.5);
     }
   }
   return n;
