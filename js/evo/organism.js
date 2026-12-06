@@ -7,7 +7,7 @@ import { biomech, abilities } from './biomech.js';
 import { biomech2, organDescriptors } from './biomech2.js';
 import { organVector } from './organ.js';
 import { compileOrgan, ROLE, O, morphVectorOrgans } from './morph.js';
-import { migrateDev, addFishSenses, addGate } from './translate.js';
+import { migrateDev, addFishSenses, addGate, placeFins } from './translate.js';
 import { P } from '../params.js';
 import { seedOrganTypes } from '../organ-types.js';
 import { buildBrain } from './brain.js';
@@ -53,13 +53,60 @@ export function grow(f) {
   f.morph = organMode ? morphVectorOrgans(body, org) : morphVector(body);
   if (organMode) { const vs = org.map(organVector), nv = vs[0] ? vs[0].length : 0; f.orgV = new Float32Array(vs.length * nv); vs.forEach((v, i) => f.orgV.set(v, i * nv)); } else f.orgV = undefined;
   f.nParts = body.parts.length;
-  f.body = { radial: body.radial, nSeg: body.nSeg, parts: body.parts.map((q, i) => q.org
-    ? { k: -1, parent: q.parent, side: q.side, copy: q.copy, ring: q.ring, x: q.x, o: compileOrgan(org[i], ph) }
-    : { k: q.k, parent: q.parent, side: q.side, copy: q.copy, ring: q.ring, x: q.x, p: Array.from(q.p) }) };
+  f.body = renderBody(body, org, ph);
   f.finN = organMode ? f.body.parts.filter(q => q.o[O.ROLES] & ROLE.BLADE).length : body.parts.filter(q => q.k === 1).length;    // fins drawn by the trunk shader (caudal, dorsal, anal) only if fin genes exist
   // bottom-bound bodies: heavy and poor swimmers walk on the bed; strongly anchored bodies stay put
   f.benthic = !(c.sessile > 0.5) && (c.swimBL < 1.2 || c.walkBL > 0.4 * c.swimBL || c.burrow > 0.3);
   f.sessile = c.sessile > 0.5;
+}
+
+/**
+ * Render body (P1): parts compiled once from their genes, plus for organ-bodied bilateral animals the trunk profile
+ * (P1 S2): half-depth and half-width (body lengths) at PROF_N stations over the shader's body coordinate u = 0..0.84
+ * (snout .. tail end). Two heritable sources multiply: the fusiform outline loci (head bluntness, position of greatest
+ * depth, caudal peduncle; the same envelope the shader used) and the segment genes (segment p[1] depth, p[0] width,
+ * linear between segment centres), so homeotic and segment-level changes show along the body. Scaled so the deepest
+ * and widest stations equal biomech2's depthR and widthR: what is drawn is what the physics uses. Radial and module
+ * bodies keep the shader's parametric outline.
+ */
+export const PROF_N = 16;
+export function trunkProfile(body, ph) {
+  const segs = body.segs, n = segs.length; if (!n || body.radial) return null;
+  const at = (q, k) => { const x = Math.min(n - 1, Math.max(0, q * n - 0.5)), i = Math.floor(x), t = x - i, j = Math.min(n - 1, i + 1); return segs[i].p[k] * (1 - t) + segs[j].p[k] * t; };
+  const dp = ph.depthPos ?? 0.3, head = ph.head ?? 0.5, ped = ph.peduncle ?? 0.3;
+  const env = u => { if (u < dp) return Math.pow(Math.sin(1.5708 * Math.min(1, Math.max(0, u / dp))), 0.45 + 1.1 * head); const t = Math.min(1, Math.max(0, (u - dp) / (0.8 - dp))); return 1 + (ped - 1) * t * t * (3 - 2 * t); };
+  const d = new Float64Array(PROF_N), w = new Float64Array(PROF_N); let dm = 0, wm = 0;
+  for (let k = 0; k < PROF_N; k++) {
+    const q = k / (PROF_N - 1), u = 0.84 * q, e = env(u);
+    d[k] = e * (0.35 + 0.65 * at(q, 1)); w[k] = (0.55 * e + 0.45 * e * e) * (0.35 + 0.65 * at(q, 0));
+    dm = Math.max(dm, d[k]); wm = Math.max(wm, w[k]);
+  }
+  const prof = new Float32Array(2 * PROF_N);
+  for (let k = 0; k < PROF_N; k++) { prof[k] = 0.5 * ph.depthR * d[k] / dm; prof[PROF_N + k] = 0.5 * ph.widthR * w[k] / wm; }
+  return prof;
+}
+export function renderBody(body, org, ph) {
+  const rb = { radial: body.radial, nSeg: body.nSeg, parts: body.parts.map((q, i) => q.org
+    ? { k: -1, parent: q.parent, side: q.side, copy: q.copy, ring: q.ring, x: q.x, o: compileOrgan(org[i], ph) }
+    : { k: q.k, parent: q.parent, side: q.side, copy: q.copy, ring: q.ring, x: q.x, p: Array.from(q.p) }) };
+  if (org) { const prof = trunkProfile(body, ph); if (prof) rb.prof = prof; }
+  return rb;
+}
+
+/** One-time pass (P1 S2): founder fin organs get their anatomical attachment (translate.placeFins) and every living
+ *  organ-bodied animal recompiles its render body (parts + trunk profile). Phenotype, capabilities, brain and learning
+ *  are untouched. Returns { genomes, bodies } (0 when already done). */
+export function placeFinsTank(sim) {
+  if (sim.finPlaced) return { genomes: 0, bodies: 0 };
+  let genomes = 0, bodies = 0;
+  for (const f of [...sim.biota.fish, ...sim.biota.eggs]) if (f.g?.dev && f.g.dev.a.some(g => g.t === 'org') && placeFins(f.g.dev.a) + placeFins(f.g.dev.b)) genomes++;
+  for (const f of sim.biota.fish) {
+    if (f.dead || !f.g?.dev || !f.body) continue;
+    const body = develop(devExpress(f.g.dev)); if (!body.parts.some(q => q.org)) continue;
+    f.body = renderBody(body, organDescriptors(body), f.ph); bodies++;
+  }
+  sim.finPlaced = true;
+  return { genomes, bodies };
 }
 
 /** Speed factor relative to the original fish model (~6 body lengths per second burst). */

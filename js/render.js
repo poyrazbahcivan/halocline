@@ -10,7 +10,7 @@ import { P } from './params.js';
 import { VS_PART, FS_PART, partTemplate, packParts, packColony, packPlant, colonyKind, PART_W, PART_ROW, MAX_PARTS_INST } from './render-parts.js';
 import { plantColour } from './flora.js';
 
-const FISH_TEX_W = 10, MAX_INST = 1024;
+const FISH_TEX_W = 18, MAX_INST = 1024;   // texels 10-17: segment trunk profile (P1 S2), 16 half-depths + 16 half-widths
 const SNOW = 2600, ZOOP = 1400, BUB = 260, TRACERS = 1800;
 
 // ---------------------------------------------------------------- math
@@ -300,6 +300,13 @@ layout(location=0) in vec4 aT;      // s, t, part, side
 uniform sampler2D uInst;
 out vec3 vP; out vec3 vN; out vec3 vL; flat out int vI; out float vPart;
 vec4 F(int k){ return texelFetch(uInst, ivec2(k, gl_InstanceID), 0); }
+// segment trunk profile (P1 S2): 16 stations over the body (s 0..0.84), texels 10-13 half-depth, 14-17 half-width (BL)
+float profAt(int base, float s){
+  float x = clamp(s / 0.84, 0.0, 1.0) * 15.0; int i = int(min(floor(x), 14.0)); float t = x - float(i);
+  vec4 a = F(base + i / 4), b = F(base + (i + 1) / 4);
+  float va = a[i % 4], vb = b[(i + 1) % 4];
+  return mix(va, vb, t);
+}
 float profile(float s, float dp, float head, float ped){
   if (s < dp) return pow(sin(1.5708 * clamp(s / dp, 0.0, 1.0)), 0.45 + 1.1 * head);
   float q = clamp((s - dp) / (0.8 - dp), 0.0, 1.0);
@@ -315,9 +322,11 @@ void main(){
   float s = aT.x, t = aT.y; int part = int(aT.z + 0.5); float side = aT.w;
   vec3 lp; vec3 ln; float sw;           // local position, normal, spine coordinate for bending
   float Hs, Ws;
+  bool segProf = F(9).w > 0.5;
   if (part == 0) {                       // body: elliptic rings
     float pr = profile(s, dp, head, ped);
     Hs = 0.5 * dR * L * pr; Ws = 0.5 * wR * L * mix(pr, pr * pr, 0.45);
+    if (segProf) { Hs = L * profAt(10, s); Ws = L * profAt(14, s); }
     float bellyFlat = 0.85 + 0.15 * step(0.0, sin(t));
     lp = vec3((0.42 - s) * L, Hs * sin(t) * bellyFlat, Ws * cos(t));
     ln = normalize(vec3(0.0, sin(t) / max(Hs, 1e-4), cos(t) / max(Ws, 1e-4)));
@@ -1172,7 +1181,11 @@ export class Renderer {
       I[o + 28] = p.bars; I[o + 29] = p.stripes; I[o + 30] = p.spots; I[o + 31] = p.patFreq;
       const swimmer = !f.body || (f.cap && f.cap.swimBL >= 1);   // fish-like skin only on swimmers
       I[o + 32] = p.contrast * (juv ? 0.5 : 1) * (swimmer ? 1 : 0.35); I[o + 33] = p.counter; I[o + 34] = swimmer ? p.irid : 0; I[o + 35] = p.finHue;
-      I[o + 36] = f.male && f.mature ? p.ornament : 0; I[o + 37] = Math.min(1, f.infected || 0); I[o + 38] = sel ? 1 : 0; I[o + 39] = 0;
+      I[o + 36] = f.male && f.mature ? p.ornament : 0; I[o + 37] = Math.min(1, f.infected || 0); I[o + 38] = sel ? 1 : 0;
+      // organ bodies: trunk outline from the segment genes, and every fin is drawn from its own organ gene (render-parts)
+      const prof = !dead && f.body && f.body.prof;
+      I[o + 39] = prof ? 1 : 0;
+      if (prof) { for (let k = 0; k < 32; k++) I[o + 40 + k] = prof[k]; I[o + 18] = 0; I[o + 19] = 0; I[o + 21] = 0; I[o + 22] = 0; }
       n++;
     };
     let np = 0;
@@ -1188,7 +1201,7 @@ export class Renderer {
       const ck = f.body ? (f.colony ?? (f.colony = colonyKind(f))) : 0;
       if (ck) { np = packColony(this.partInst, np, f, ck, this.time || 0); continue; }   // coral / sponge colony
       put(f, false, f.phase, [f.x, f.y, f.z], f.yaw, pitch, roll, amp, Math.max(-3, Math.min(3, f.turn)), f === sim.selected);
-      if (f.body) np = packParts(this.partInst, np, f, [f.x, f.y, f.z], f.yaw, pitch, roll, this.time || 0);
+      if (f.body) np = packParts(this.partInst, np, f, [f.x, f.y, f.z], f.yaw, pitch, roll, this.time || 0, amp, Math.max(-3, Math.min(3, f.turn)));
     }
     for (const pl of sim.biota.plants) if (pl.type >= 2) np = packPlant(this.partInst, np, pl, this.time || 0);
     this.nParts = np;

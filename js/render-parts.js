@@ -33,6 +33,7 @@ void main(){
   vec3 bn = t2.xyz; float bend = t2.w;
   float r1 = t3.x; int shape = int(t3.y + 0.5); float ph = t3.z, wa = t3.w;
   float s = aT.x, th = aT.y;
+  // fin membrane (shape 16, fork encoded as 16 + 0.4 fork): the trailing edge is notched toward the middle
   bn = normalize(bn - dir * dot(bn, dir) + vec3(1e-4, 0.0, 0.0));
   float a = bend * s;
   vec3 cl = abs(bend) < 1e-3 ? dir * s * len : len * (dir * sin(a) / bend + bn * (1.0 - cos(a)) / bend);
@@ -48,12 +49,20 @@ void main(){
   else if (shape == 4) r = mix(r0, r1, s) * (1.0 + 0.35 * pow(abs(sin(s * 9.42)), 8.0));
   else if (shape == 6) r = r0 * sqrt(max(0.0, sin(3.14159 * s)));
   else if (shape == 7) r = mix(r0, r1, s) * (s > 0.9 ? sqrt(max(0.0, 1.0 - pow((s - 0.9) / 0.1, 2.0))) : 1.0);
+  else if (shape == 16) r = mix(r0, r1, s) * (s > 0.7 ? sqrt(max(0.0, 1.0 - pow((s - 0.7) / 0.3, 2.0))) : 1.0);   // fin: rounded distal edge
+  else if (shape == 17) {                // tail blade, s tip to tip: root chord r0 at the axis, r1 at the lobe tips, forked trailing edge
+    float q = abs(2.0 * s - 1.0), fk = clamp((t3.y - 17.0) / 0.4, 0.0, 1.0);
+    r = mix(r0, r1, q) * sqrt(max(0.0, 1.0 - pow(q, 6.0)));
+    if (sin(th) > 0.0) r *= 1.0 - fk * 0.8 * pow(1.0 - q, 1.4);
+  }
   else if (shape == 5) r = mix(r0, r1, s) + r0 * 1.6 * sqrt(max(0.0, 1.0 - pow((s - 0.78) / 0.22, 2.0))) * step(0.56, s);
   else r = mix(r0, r1, s) * (s > 0.85 ? sqrt(max(0.0, 1.0 - pow((s - 0.85) / 0.15, 2.0))) : 1.0);
   float fl = t4.w;
   // motion: travelling wave (tentacles, antennae, fans) or stepping (legs)
   float w = shape == 14 ? 0.0 : wa * len * s * sin(uTime * 2.2 + ph - 5.0 * s);
-  cl += B * w + N1 * (0.5 * w);
+  if (shape == 16) cl += N1 * (wa * len * s * s * sin(uTime * 6.0 + ph - 2.5 * s));   // fin beats out of its plane
+  else if (shape == 17) cl += N1 * (wa * len * (sin(th) > 0.0 ? 1.0 : 0.3) * sin(uTime * 6.0 + ph));
+  else cl += B * w + N1 * (0.5 * w);
   float tk = shape == 10 ? smoothstep(0.0, 0.1, s) : 1.0;   // valve closes to a line at the hinge
   vec3 off = N1 * cos(th) * r * fl * tk + B * sin(th) * r;
   vec3 wp = base + cl + off;
@@ -76,6 +85,8 @@ out vec4 o;
 void main(){
   vec3 n = normalize(vN); if (dot(n, uCam - vP) < 0.0) n = -n;
   vec3 c = vC;
+  if (vShape == 16) c *= 0.78 + 0.22 * smoothstep(0.3, 0.5, abs(fract(sin(vTh) * 7.0) - 0.5)) * (0.6 + 0.4 * vS);   // fin rays from base to edge
+  if (vShape == 17) c *= 0.78 + 0.22 * smoothstep(0.3, 0.5, abs(fract(vS * 16.0) - 0.5));                              // tail rays fan across the span
   if (vShape == 2) c *= 0.82 + 0.18 * smoothstep(0.3, 0.7, fract(vS * 14.0));                 // growth lines
   if (vShape == 4) c *= 0.85 + 0.15 * smoothstep(0.4, 0.6, abs(fract(vS * 3.0) - 0.5) * 2.0); // joints
   if (vShape == 3) c *= 0.8 + 0.25 * smoothstep(0.2, 0.5, abs(fract(atan(vP.y, vP.x) * 30.0) - 0.5));
@@ -88,6 +99,7 @@ void main(){
   vec3 col = shade(vP, n, c, (vShape == 1 || vShape == 12 || vShape == 15) ? 0.25 : vShape == 10 ? 0.4 : 0.55, 1.0);
   if (vShape == 3 || vShape == 0 || vShape == 12) col += c * downwell(vP) * (vShape == 12 ? 0.2 : 0.12);                             // translucent soft tissue
   if (vShape == 6 || vShape == 7) col += c * downwell(vP).b * 0.08;                            // faint fluorescence (host GFP-like proteins)
+  if (vShape == 16 || vShape == 17) col += c * downwell(vP) * 0.18;                                                  // light through the fin membrane
   o = vec4(col, 1.0);
 }`;
 
@@ -101,8 +113,15 @@ export function partTemplate() {
 const hsl = (h, s, l) => { const f = n => { const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l); return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; };
 const norm = v => { const m = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / m, v[1] / m, v[2] / m]; };
 
-/** Body-frame trunk outline the fish shader uses (approximate), for attaching parts to the surface. */
+/** Body-frame trunk outline the fish shader uses, for attaching parts to the surface. s is the shader's body
+ *  coordinate (0 snout .. 0.84 tail end). Organ bodies use their segment profile (P1 S2, organism.trunkProfile). */
+let curProf = null;
+const PROF_N = 16;
 function trunk(ph, L, s) {
+  if (curProf) {
+    const x = Math.min(1, Math.max(0, s / 0.84)) * (PROF_N - 1), i = Math.min(PROF_N - 2, Math.floor(x)), t = x - i;
+    return { x: (0.42 - s) * L, H: L * (curProf[i] * (1 - t) + curProf[i + 1] * t), W: L * (curProf[PROF_N + i] * (1 - t) + curProf[PROF_N + i + 1] * t) };
+  }
   const dp = ph.depthPos ?? 0.3, ped = ph.peduncle ?? 0.3;
   const pr = s < dp ? Math.pow(Math.sin(1.5708 * Math.min(1, s / dp)), 0.6) : 1 + (ped - 1) * Math.min(1, (s - dp) / Math.max(0.05, 0.8 - dp));
   return { x: (0.42 - s) * L, H: 0.5 * ph.depthR * L * pr, W: 0.5 * ph.widthR * L * pr };
@@ -112,8 +131,9 @@ function trunk(ph, L, s) {
  * Fill instance array I (offset n instances) with the parts of animal f, posed at pos/yaw/pitch/roll.
  * Returns new n. Pure CPU geometry; called once per frame per animal that has a grown body (f.body).
  */
-export function packParts(I, n, f, pos, yaw, pitch, roll, time) {
+export function packParts(I, n, f, pos, yaw, pitch, roll, time, amp = 0, turn = 0) {
   const body = f.body; if (!body || !body.parts.length) return n;
+  curProf = body.prof || null;
   const ph = f.ph, L = Math.max(0.006, f.L), W = PART_W * 4;
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const fw = [cy * cp, sp, sy * cp], up0 = [-cy * sp, cp, -sy * sp];
@@ -127,7 +147,10 @@ export function packParts(I, n, f, pos, yaw, pitch, roll, time) {
   const radial = body.radial, coiled = radial || body.nSeg <= 2;
   const baseHue = ph.hue ?? 0.1;
   const walking = f.benthic && f.U > 0.002, gait = (f.phase || 0) + time * (walking ? 9 : 0);
-  const ctx = { ph, L, W, W3, D3, radial, coiled, walking, gait };
+  // body wave of the fish shader (same carangiform envelope and phase), so organs ride the bending trunk
+  const ph0 = f.phase || 0, live = f.dead ? 0 : 1;
+  const lat = u => live * (amp * L * (0.02 + 0.98 * smooth01((u - 0.15) / 0.85) * u) * Math.sin(2 * Math.PI * (u / 0.95) - ph0) + turn * 0.12 * L * u * u);
+  const ctx = { ph, L, W, W3, D3, radial, coiled, walking, gait, lat, nSeg: body.nSeg || 1 };
   for (let i = 0; i < body.parts.length; i++) {
     if (n >= MAX_PARTS_INST) break;
     const p = body.parts[i], q = p.p, k = p.k, side = p.side || 0;
@@ -255,8 +278,10 @@ export function packParts(I, n, f, pos, yaw, pitch, roll, time) {
       n++;
     }
   }
+  curProf = null;
   return n;
 }
+const smooth01 = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
 /**
  * Generic organ (master plan P1): drawn from its compiled recipe (js/evo/morph.js) only. Organs the trunk shader
@@ -265,7 +290,11 @@ export function packParts(I, n, f, pos, yaw, pitch, roll, time) {
  */
 function packOrgan(I, n, f, p, i, tips, cx) {
   const o = p.o, roles = o[O.ROLES], side = p.side || 0, { ph, L, W, W3, D3, radial, coiled } = cx;
-  if (!radial && ((roles & ROLE.BLADE) || (roles & ROLE.MOUTH) || ((roles & ROLE.EYE) && p.parent < 0) || ((roles & ROLE.GILL) && o[O.ELEV] < 0.5))) { tips[i] = null; return n; }
+  const prof = !!curProf, fin = prof && !radial && (roles & ROLE.BLADE) && !(roles & (ROLE.PLATE | ROLE.FILTER));
+  // organ bodies with a segment trunk: root organs sit where their genes put them (segment + position along it);
+  // fins are drawn from their own genes (shape 16) instead of the shader's fixed fins
+  const uOf = () => prof ? 0.84 * Math.min(1, Math.max(0, p.x + (o[O.POS] - 0.5) / cx.nSeg)) : 0.06 + p.x * 0.74;
+  if (!radial && ((!fin && (roles & ROLE.BLADE)) || (roles & ROLE.MOUTH) || ((roles & ROLE.EYE) && p.parent < 0) || ((roles & ROLE.GILL) && o[O.ELEV] < 0.5))) { tips[i] = null; return n; }
   const par = p.parent >= 0 ? tips[p.parent] : null;
   const ringC = Math.cos(p.ring || 0), ringS = Math.sin(p.ring || 0), spread = ((p.copy || 0) % 6) / 6 - 0.4;
   let len = L * o[O.LEN], r0 = L * Math.max(0.004, o[O.R0]), r1 = L * Math.max(0.0015, o[O.RT]), flat = 1 - 0.85 * o[O.FLAT];
@@ -280,14 +309,44 @@ function packOrgan(I, n, f, p, i, tips, cx) {
     if (basal) { baseL = [-0.42 * L, 0, 0]; dirL = [-1, 0, 0]; }
     else { baseL = [tr.x + 0.05 * L, ringC * tr.H, ringS * tr.W]; dirL = [0.2 + elev, ringC, ringS]; bendL = [0, ringC, ringS]; }
   } else {
-    const tr = trunk(ph, L, 0.06 + p.x * 0.74), phi = az * Math.PI, nrm = [0, Math.cos(phi), side * Math.sin(phi)];
-    baseL = [tr.x + spread * 0.1 * L, Math.cos(phi) * tr.H * 0.95, side * Math.sin(phi) * tr.W * 0.95];
+    const u = uOf(), tr = trunk(ph, L, u), phi = az * Math.PI, nrm = [0, Math.cos(phi), side * Math.sin(phi)];
+    baseL = [tr.x + (prof ? 0 : spread * 0.1 * L), Math.cos(phi) * tr.H * 0.95, side * Math.sin(phi) * tr.W * 0.95];
     const k = 1 - Math.abs(fwdC) * 0.8;
-    dirL = [fwdC, nrm[1] * k + 0.5 * elev, nrm[2] * k];
+    dirL = fin ? [fwdC, nrm[1] * (k + 0.5 * elev), nrm[2] * (k + 0.5 * elev)] : [fwdC, nrm[1] * k + 0.5 * elev, nrm[2] * k];
+    if (prof) {                                   // ride the body wave: offset and rotate with the local backbone
+      const z0 = cx.lat(u), dz = (cx.lat(u + 0.01) - cx.lat(u - 0.01)) / (0.02 * L);
+      baseL[2] += z0; dirL = [dirL[0], dirL[1], dirL[2] - dirL[0] * dz];
+    }
     if (side === 0 && az > 0.8 && o[O.SOFT] > 0.3 && !(roles & ROLE.ANCHOR) && o[O.FLAT] < 0.5) foot = true;   // unpaired ventral muscular organ: crawling foot
   }
   // form from geometry and tissue
-  if (foot) { const tr = trunk(ph, L, 0.06 + p.x * 0.74); dirL = [0, -1, 0]; shape = 1; r0 = Math.max(tr.W, L * 0.05); r1 = r0; len = Math.max(tr.H * 0.6, L * 0.05); wave = 0; }
+  if (fin) {
+    // fin membrane (master plan A2): chord half-width a = r(1 + 2 flat), thickness b = r(1 - 0.9 flat); its plane holds
+    // the fin's direction and the body axis (dorsal, anal, pectoral fins), or, for a fin pointing along the body (a
+    // tail fin), the body-surface tangent at its base: a laterally attached tail blade stands vertical (fish), a
+    // dorsally or ventrally attached one lies flat (fluke). Posterior fins of high aspect ratio get a forked trailing
+    // edge (same reading as biomech2: fork = (AR - 0.3) / 3).
+    const F = o[O.FLAT], dl0 = norm(dirL), phi = az * Math.PI;
+    let ch = [1 - dl0[0] * dl0[0], -dl0[0] * dl0[1], -dl0[0] * dl0[2]];
+    if (Math.hypot(ch[0], ch[1], ch[2]) < 0.3) { ch = [0, -Math.sin(phi), side * Math.cos(phi)]; if (Math.hypot(ch[1], ch[2]) < 0.3) ch = [0, 0, 1]; }
+    ch = norm(ch);
+    bendL = [ch[1] * dl0[2] - ch[2] * dl0[1], ch[2] * dl0[0] - ch[0] * dl0[2], ch[0] * dl0[1] - ch[1] * dl0[0]];
+    r0 = L * Math.max(0.002, o[O.R0]) * (1 + 2 * F); r1 = L * Math.max(0.002, o[O.RT]) * (1 + 2 * F);
+    flat = Math.max(0.04, (1 - 0.9 * F) / (1 + 2 * F));
+    shape = 16; wave = 0.12; bend = o[O.CURV];
+    if (fwdC < -0.8 && !par && side === 0) {
+      // tail blade: biomech2 reads a blade's length as its span across the flow (AR = len^2 / Ap; Webb 1984), so a
+      // blade carried straight back at the tail stands ACROSS the flow, centred on the axis: span = len along the
+      // surface tangent, chord = 2a along the body; high aspect ratio -> tall lunate tail with a forked trailing edge
+      // (fork = (AR - 0.3) / 3, as in biomech2), low -> short rounded tail. Shape 17 + 0.4 fork; s runs tip to tip.
+      const AR = o[O.LEN] / Math.max(1e-4, (o[O.R0] + o[O.RT]) * (1 + 2 * F)), fork = Math.min(1, Math.max(0, (AR - 0.3) / 3));
+      const sp = ch, back = norm([dl0[0], dl0[1], dl0[2]]);
+      baseL = [baseL[0] + back[0] * r0 * 0.9 - sp[0] * len / 2, baseL[1] + back[1] * r0 * 0.9 - sp[1] * len / 2, baseL[2] + back[2] * r0 * 0.9 - sp[2] * len / 2];
+      dirL = sp; bendL = [back[1] * sp[2] - back[2] * sp[1], back[2] * sp[0] - back[0] * sp[2], back[0] * sp[1] - back[1] * sp[0]];
+      shape = 17 + 0.4 * fork; bend = 0; wave = 0.05;
+    }
+  }
+  else if (foot) { const tr = trunk(ph, L, 0.06 + p.x * 0.74); dirL = [0, -1, 0]; shape = 1; r0 = Math.max(tr.W, L * 0.05); r1 = r0; len = Math.max(tr.H * 0.6, L * 0.05); wave = 0; }
   else if (roles & ROLE.EYE) { shape = 1; r0 = Math.max(r1, L * 0.012); r1 = r0; len = Math.max(len, r0 * 1.6); wave = 0; }
   else if (roles & ROLE.PLATE) {
     if (radial && o[O.LEN] > 0.3) { len = L * 0.86; r0 = Math.max(trunk(ph, L, 0.3).H, trunk(ph, L, 0.3).W, L * 0.25); r1 = r0; shape = 1; flat = 1; baseL = [0.43 * L, 0, 0]; dirL = [-1, 0, 0]; bendL = [0, 1, 0]; bend = 0; }
@@ -470,6 +529,7 @@ function packSoft(emit, f, kind, c) {
 
 /** Procedural colony: geometry is a deterministic function of the genome (shell/filter parameters), size and id. */
 export function packColony(I, n, f, kind, time) {
+  curProf = null;
   const W = PART_W * 4, L = Math.max(0.01, f.L), ph = f.ph;
   let seed = (f.id * 2654435761) >>> 0; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const bl = f.bleach || 0;

@@ -106,7 +106,7 @@ export function migrateHaplotype(h) {
     return g;
   });
 }
-export const migrateDev = dev => { if (!dev) return dev; const m = { a: migrateHaplotype(dev.a), b: migrateHaplotype(dev.b) }; addFishSenses(m.a); addFishSenses(m.b); addGate(m.a); addGate(m.b); return m; };
+export const migrateDev = dev => { if (!dev) return dev; const m = { a: migrateHaplotype(dev.a), b: migrateHaplotype(dev.b) }; addFishSenses(m.a); addFishSenses(m.b); addGate(m.a); addGate(m.b); placeFins(m.a); placeFins(m.b); return m; };
 
 // ------------------------------------------------------------------ fish sense organs (founder completion, P4)
 // The named-part system had no lateral line and no nostrils, so translated fish carried neither, while every real
@@ -146,4 +146,29 @@ export function addGate(h) {
   }
   const i = h.findIndex(g => g.t === 'axis'); if (i < 0 || h[i].gate !== undefined) return n ? 1 : 0;
   h[i] = { ...h[i], gate: GATE0 }; return 1;
+}
+
+// ------------------------------------------------------------------ fin placement (founder completion, P1 S2)
+// The named FIN kind never encoded where a fin sits: its 'position' parameter was a template index and the fish
+// shader drew caudal, dorsal, anal and pectoral fins at fixed places. Translated fin organs therefore all carried
+// azimuth 0.5 and orientation 0.2. Now that bodies are drawn from their genes, the attachment genes of the founder
+// fin organs (identified by their founder ids) get their anatomical placement: a = [position along the segment
+// (0 front .. 1 back), azimuth (0 dorsal .. 0.5 lateral .. 1 ventral), elevation, orientation (0 back .. 1 forward)].
+// Capability-neutral: biomech2 reads blade attachment only as 'basal' (azimuth > 0.8 AND elevation < 0.2: none
+// here, elevation stays) and 'fwd < 0.7' (all stay below). Copy-on-write; run once per tank (sim.finPlaced).
+export const FIN_PLACE = {
+  23: [0.3, 0.6, null, 0.25],   // pectoral: just below the lateral midline, behind the head, sweeping back
+  24: [0.5, 0.0, null, 0.2],    // dorsal: on the back, raked backward
+  25: [1.0, 0.5, null, 0.0],    // caudal: the rear end of the tail segment, pointing straight back
+  26: [0.0, 1.0, null, 0.2],    // anal: on the belly at the front of the tail segment, raked backward
+  36: [0.5, 0.9, null, 0.3],    // pleopods (swimmerets): under the abdomen
+};
+export function placeFins(h) {
+  let n = 0;
+  for (let k = 0; k < h.length; k++) {
+    const g = h[k], p = FIN_PLACE[g.id]; if (!p || g.t !== 'org') continue;
+    const a = Float32Array.from(g.a); for (let j = 0; j < 4; j++) if (p[j] !== null) a[j] = p[j];
+    h[k] = { ...g, a }; n++;
+  }
+  return n;
 }
