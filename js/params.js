@@ -6,7 +6,7 @@
 const R = [
   // ---------------------------------------------------------------- Time
   ['chrono', 'Time & numerics', 'Biological time ratio', 'bio s / s', 720, 60, 2880, 10, 'Seconds of physiology, ecology and chemistry integrated per second of behaviour. Time-scale separation: locomotion runs in real time, metabolism and population processes on the accelerated clock. 720 means one simulated day per 120 s of behaviour.'],
-  ['maxFish', 'Time & numerics', 'Computational population ceiling', 'ind.', 520, 120, 900, 10, 'Hard cap kept only as a safety valve for the browser. Under default parameters the population is regulated by food, oxygen and predation well below it.'],
+  ['maxFish', 'Time & numerics', 'Computational population ceiling', 'ind.', 3000, 120, 5000, 10, 'Hard cap kept only as a safety valve. At 520 (until 2026-12-06) the full tank discarded every hatchling while full, so births became a lottery won by the most fecund brooders (shrimp, polychaetes) and fish persisted only by restocking. Lifted, food, oxygen and predation regulate the tank near 2,000-2,300 animals (eco-trial, 8 days: 520 -> 2031, growth 58 % -> 9 % per 2 d, bacteria drawn down 13 -> 6-8 µM C, predators 3 -> 7).'],
   ['kTurb', 'Time & numerics', 'Turbulent diffusivity', 'm² s⁻¹', 1.5e-3, 5e-5, 8e-3, 5e-5, 'Effective eddy diffusivity for dissolved and suspended scalars, applied on the biological clock. Sets how fast gradients (night-time hypoxia near the bed, thermal plumes) are erased.'],
 
   // ---------------------------------------------------------------- Hydrodynamics
