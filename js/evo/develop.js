@@ -68,6 +68,10 @@ export function develop(genes) {
 // read any body. Perception range for prey/threat/mate depends on the body's senses (biomech: vision, chemo, mechano).
 export const CORE_IN = ['hunger', 'prey', 'threat', 'crowd', 'mate', 'hypoxia', 'thermal', 'light', 'height', 'size', 'health', 'pain', 'clock', 'bias'];
 export const CORE_OUT = ['forage', 'flee', 'school', 'mate', 'explore', 'rest', 'vigour'];
+// Core motor outputs (master plan C3, P5): body-frame locomotor commands, organ genomes only (slots 32+7..9, appended
+// after the drives): thrust (0..1 of the animal's maximum speed), yaw rate and pitch rate (-1..1 of its turning
+// capacity). Module genomes keep their port list (and their random stream) unchanged.
+export const CORE_MOT = ['thrust', 'yaw', 'pitch'];
 export const MOD_IN = {
   [K.EYE]: ['preyAng', 'preyNear', 'threatAng', 'threatNear', 'mateNear'],
   [K.ANT]: ['scentAng', 'scentStr', 'touch'],
@@ -105,6 +109,7 @@ function tissueMax(g, name) {
 export function portsOf(genes) {
   const inputs = CORE_IN.map((n, i) => ({ ref: portRef(0, i), name: n, owner: 0 }));
   const outputs = CORE_OUT.map((n, i) => ({ ref: portRef(0, 32 + i), name: n, owner: 0 }));
+  if (genes.some(g => g.t === 'org')) CORE_MOT.forEach((n, i) => outputs.push({ ref: portRef(0, 32 + CORE_OUT.length + i), name: n, owner: 0 }));
   for (const g of genes) {
     if (g.t === 'org' && g.on) {
       let i = 0; for (const [tis, names] of ORG_IN) { const live = tissueMax(g, tis) >= 0.02; for (const n of names) { if (live) inputs.push({ ref: portRef(g.id, i), name: `${tis}.${n}`, owner: g.id }); i++; } }

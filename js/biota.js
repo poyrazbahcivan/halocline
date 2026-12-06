@@ -16,11 +16,14 @@ import { express as devExpress } from './evo/genome.js';
 import { organDescriptors } from './evo/biomech2.js';
 const DEV = { develop: devDevelop, express: devExpress, organDescriptors };
 /** Expressed legacy-gate gene of an organ-genome animal (P5), cached on the animal; null if its genome has none. */
+// P5 C3 motor model: commanded rates act over a reaction horizon (s); pitch capacity (rad/s) at full command
+export const MOTOR_H = 0.25, PITCH_RATE = 2;
 function gateOf(f) {
   if (f.gateG === undefined) { const ax = devExpress(f.g.dev).find(q => q.t === 'axis'); Object.defineProperty(f, 'gateG', { value: ax && ax.gate !== undefined ? ax.gate : null, writable: true, enumerable: false, configurable: true }); }
   return f.gateG;
 }
 import { hypot2, hypot3 } from './fmath.js';
+import { observe, features } from './behaviour.js';
 const DRY75 = Math.pow(0.1, 0.75);   // (dry/wet mass)^¾ of soft suspension feeders, for dry-mass clearance laws
 
 const KB = 8.617e-5;
@@ -36,7 +39,7 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
-export const ANIMAL_EXTRA = { anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null };
+export const ANIMAL_EXTRA = { anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null };
 const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
@@ -624,6 +627,8 @@ export class Biota {
         for (let o = 0; o < NO; o++) f.dr[o] = (1 - g) * outL[o];
         const outP = think(f.brain, pin, mod, true, g >= 0.5, tickS);
         for (let o = 0; o < NO; o++) f.dr[o] = 0.5 * (f.dr[o] + g * outP[o] + 1);
+        // P5 C3: the physical pass's motor commands (thrust, yaw rate, pitch rate), held until the next decision
+        if (f.brain.outNames && f.brain.outNames[NO] === 'thrust') { const m = f.mot || (f.mot = new Float32Array(3)); m[0] = outP[NO]; m[1] = outP[NO + 1]; m[2] = outP[NO + 2]; }
       }
     } else {
       const w = f.ph.nn, hid = f.hid;
@@ -645,6 +650,11 @@ export class Biota {
     if (!myReady || !mate) f.dr[3] = 0;
     f.dr[2] *= f.ph.school;
     f.dr[1] *= 1.2 - 0.6 * f.ph.bold;
+    // P5 C6 behaviour observer (display only): clusters of what organ-genome animals do and sense
+    if (P.organGenomes && f.g?.dev && !f.sessile) {
+      const k = observe(this.sim, features(f, slot, I, clamp((f.y - sand) / Math.max(0.05, LY - sand), 0, 1)));
+      if (f.beh === undefined) Object.defineProperty(f, 'beh', { value: k, writable: true, enumerable: false, configurable: true }); else f.beh = k;
+    }
     // dominant behaviour label
     const labels = ['foraging', 'fleeing', 'schooling', 'courting', 'exploring', 'resting'];
     let bi = 0; for (let k = 1; k < 6; k++) if (f.dr[k] > f.dr[bi]) bi = k;
@@ -804,7 +814,19 @@ export class Biota {
         const d = hypot3(f.tgt.x - f.x, f.tgt.y - f.y, f.tgt.z - f.z);
         spd = Math.min(spd, Math.max(0.02, d * 2.5));
       }
-      const ax = dx / dm * spd - f.vx, ay = dy / dm * spd * 0.7 - f.vy, az = dz / dm * spd - f.vz;
+      let vx = dx / dm * spd, vy = dy / dm * spd * 0.7, vz = dz / dm * spd;
+      if (this.recVL) this.recVL(f, vx, vy, vz, Umax);     // P5 C3 distillation hook (tools only)
+      // P5 C3 motor gate (master plan C3-C4): the physical controller commands thrust and body-frame turning rates;
+      // its velocity command is the current heading turned by the commanded rates over a reaction horizon, at the
+      // commanded fraction of maximum speed. Executed = g x physical + (1 - g) x legacy steering.
+      const mot = f.mot, gG = mot ? f.gateG : null;
+      if (gG) {
+        const T = clamp(0.5 * (mot[0] + 1), 0, 1), sp = Umax * T;
+        const yw = f.yaw + clamp(mot[1], -1, 1) * f.agility * 1.2 * MOTOR_H, pt = clamp(f.pitch + clamp(mot[2], -1, 1) * PITCH_RATE * MOTOR_H, -0.7, 0.7);
+        const cp = Math.cos(pt);
+        vx = gG * sp * cp * Math.cos(yw) + (1 - gG) * vx; vy = gG * sp * Math.sin(pt) + (1 - gG) * vy; vz = gG * sp * cp * Math.sin(yw) + (1 - gG) * vz;
+      }
+      const ax = vx - f.vx, ay = vy - f.vy, az = vz - f.vz;
       const k = Math.min(1, f.agility * dt);
       f.vx += ax * k; f.vy += ay * k; f.vz += az * k;
       }

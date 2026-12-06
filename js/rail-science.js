@@ -2,6 +2,7 @@
 // benthos, corals, demography, species), the genome and brain of the animal being filmed, population genetics, and a
 // small rotating heat map of one environmental field. Everything here is read-only and runs at most ~1 Hz (the brain
 // diagram repaints at 2 Hz); nothing touches the simulation.
+import { nameClusters } from './behaviour.js';
 import { updateOrganTypes, LAMBDA } from './organ-types.js';
 import { NX, NY, N, DX, LY, LZ } from './terrain.js';
 import { P } from './params.js';
@@ -519,12 +520,14 @@ class Science {
       this.row('Synapses (+ / −)', M, 0, `${pos} / ${M - pos}`, { col: GENE.conn }) + this.row('Plastic synapses', plastic, 0, `${M ? fmt(plastic / M * 100, 0) : 0} %`, { col: C.PAR }) +
       (f.gateG != null ? this.head('Controller (P5 hybrid gate)') +
         this.row('Gate g (physical share)', f.gateG * 100, 1, '% of drives from organ senses', { col: C.NO3 }) +
-        this.row('Population mean g', this.memo('gateMean', 20, () => { let s = 0, n = 0; for (const q of sim.biota.fish) if (!q.dead && q.gateG != null) { s += q.gateG; n++; } return n ? s / n * 100 : NaN; }), 1, '% · legacy removed at 95 %', { col: C.NO3 }) : '') +
+        this.row('Population mean g', this.memo('gateMean', 20, () => { let s = 0, n = 0; for (const q of sim.biota.fish) if (!q.dead && q.gateG != null) { s += q.gateG; n++; } return n ? s / n * 100 : NaN; }), 1, '% · legacy removed at 95 %', { col: C.NO3 }) +
+        (f.mot ? this.row('Motor: thrust · yaw · pitch', 0, 0, '', { col: C.warm, txt: `${fmt(50 * (f.mot[0] + 1), 0)} % · ${fmt(f.mot[1], 2)} · ${fmt(f.mot[2], 2)}` }) : this.row('Motor outputs', 0, 0, '', { col: C.neu, txt: 'none (brain built before C3)' })) : '') +
       this.head('Learning (w vs inherited w⁰)') +
       this.row('Mean drift |w − w⁰|', M ? drift / M : 0, 3, '', { col: C.PAR }) + this.row('Plastic mean drift', plastic ? dpl / plastic : 0, 3, '', { col: C.PAR }) +
       this.row('Max change', dmax, 3, '', { col: C.warm }) +
       this.row('Reward mean m̄', b.mavg || 0, 3, '', { col: C.neu }) +
-      this.row('Pain · mode', 0, 0, '', { col: C.neu, txt: `${fmt(f.pain, 2)} · ${String(f.mode || '')}` });
+      this.row('Pain · mode', 0, 0, '', { col: C.neu, txt: `${fmt(f.pain, 2)} · ${String(f.mode || '')}` }) +
+      (f.beh !== undefined && sim.behav ? this.row('Observed behaviour', 0, 0, '', { col: C.warm, txt: `${this.memo('behNames', 20, () => nameClusters(sim))[f.beh] || '…'} (cluster ${f.beh + 1}/${sim.behav.c.length})` }) : '');
     this.after = () => this.paintBrain();
     return html;
   }
