@@ -66,12 +66,13 @@ for (const m of ['step', 'movePellets', 'moveCorpses', 'updateEggs', 'updatePlan
 wrap(b, 'dropFood', 'BOUNDARY feeding');
 if (process.env.DETAIL) for (const m of ['interact', 'physiology', 'spawn', 'kill', 'settle', 'settleLarva', 'grazePlant']) wrap(b, m, '  biota.step > ' + m);
 wrap(sim, 'stock', 'BOUNDARY keeper stock');
+if (!sim.benthos) sim.advance(64);                // the living surfaces are created on the first chemistry step
+wrap(sim.benthos, 'step', 'benthos.step');
 const s0 = stocks(true);
 const flux0 = { ...env.flux };
 const day0 = sim.day; let keepDay = sim.day;
 while (sim.day - day0 < +DAYS) {
   sim.advance(64);
-  if (!sim.benthos.__w) { wrap(sim.benthos, 'step', 'benthos.step'); sim.benthos.__w = 1; }
   if (sim.day - keepDay > 0.02) { keepDay = sim.day; const a = stocks(); keeper(sim); const z = stocks(); const q = led.get('BOUNDARY keeper') || [0, 0]; q[0] += z[0] - a[0]; q[1] += z[1] - a[1]; led.set('BOUNDARY keeper', q); }
 }
 const s1 = stocks(true);

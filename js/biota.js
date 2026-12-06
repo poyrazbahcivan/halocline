@@ -1266,10 +1266,10 @@ export class Biota {
       const fN = Math.max(DIN / (ksN + DIN), pwN / (ksN * 3 + pwN));
       const fP = Math.max(PO4 / (ksP + PO4), pwP / (ksP * 3 + pwP));
       {
-        pl.epi += ((clamp((DIN / 12 + PO4 / 0.6) * 0.35 * P.macEpi, 0, 1) * (I > 30 ? 1 : 0.3)) - pl.epi) * Math.min(1, 0.25 * dtd);
         // epiphyte carbon (mmol C) is the cover times the host's surface (0.15 C per unit host C); the change since
         // the last update (cover and host growth both count) is drawn from or sloughed into the water
         const e0C = pl.epiC ?? pl.epi * pl.C * 0.15;
+        pl.epi += ((clamp((DIN / 12 + PO4 / 0.6) * 0.35 * P.macEpi, 0, 1) * (I > 30 ? 1 : 0.3)) - pl.epi) * Math.min(1, 0.25 * dtd);
         pl.epiC = pl.epi * pl.C * 0.15;
         const dE = pl.epiC - e0C;
         if (dE > 0) { env.dep.DIC[cm] -= dE; env.dep.O2[cm] += dE; env.dep.NO3[cm] -= dE * NC; env.dep.PO4[cm] -= dE / 106; }
@@ -1318,12 +1318,17 @@ export class Biota {
         const grow = pl.blades.filter(b => b.len < b.max);
         if (grow.length) {
           const per = netC / grow.length / pl.dens;
-          for (const b of grow) b.len = Math.min(b.max, b.len + per);
+          let over = 0;
+          for (const b of grow) { const nl = Math.min(b.max, b.len + per); over += b.len + per - nl; b.len = nl; }
+          if (over > 0) dep.DOC[cm] += over * pl.dens;   // production a full-length blade cannot hold is exuded
         } else if (pl.blades.length < pl.maxBlades && netC > 0) { const nb = this.newBlade(pl, 0.02); pl.blades.push(nb); ps.wasted += netC - nb.len * pl.dens; dep.DOC[cm] += netC - nb.len * pl.dens; }
         else { ps.wasted += netC; dep.DOC[cm] += netC; }   // a full-grown shoot exudes the surplus (dissolved organics)
       } else {
         let need = -netC / pl.dens;
         for (const b of pl.blades) { const dl = Math.min(b.len * 0.5, need); b.len -= dl; need -= dl; if (need <= 0) break; }
+        // a deficit larger than half of every blade comes out of the remaining tissue (the shoot dies back)
+        if (need > 0) for (const b of pl.blades) { const dl = Math.min(b.len, need); b.len -= dl; need -= dl; if (need <= 0) break; }
+        if (need > 0) dep.DOC[cm] -= need * pl.dens;   // nothing left to burn: the respiration did not happen
       }
       // leaf turnover: oldest blades senesce and are shed as detritus
       for (const b of pl.blades) { b.age += dtd; b.tip = Math.min(1, b.tip + dtd * 0.05); }
