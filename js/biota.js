@@ -18,6 +18,11 @@ const DEV = { develop: devDevelop, express: devExpress, organDescriptors };
 /** Expressed legacy-gate gene of an organ-genome animal (P5), cached on the animal; null if its genome has none. */
 // P5 C3 motor model: commanded rates act over a reaction horizon (s); pitch capacity (rad/s) at full command
 export const MOTOR_H = 0.25, PITCH_RATE = 2;
+/** True if the brain's motor outputs receive synapses (an output neuron with no inputs is not a controller). Cached. */
+function motorWired(b) {
+  if (b._mw === undefined) { const o = b.N - b.nOut + NO; let w = false; for (let k = 0; k < b.dst.length; k++) if (b.dst[k] >= o && b.dst[k] < o + 3) { w = true; break; } Object.defineProperty(b, '_mw', { value: w, enumerable: false }); }
+  return b._mw;
+}
 function gateOf(f) {
   if (f.gateG === undefined) { const ax = devExpress(f.g.dev).find(q => q.t === 'axis'); Object.defineProperty(f, 'gateG', { value: ax && ax.gate !== undefined ? ax.gate : null, writable: true, enumerable: false, configurable: true }); }
   return f.gateG;
@@ -628,7 +633,7 @@ export class Biota {
         const outP = think(f.brain, pin, mod, true, g >= 0.5, tickS);
         for (let o = 0; o < NO; o++) f.dr[o] = 0.5 * (f.dr[o] + g * outP[o] + 1);
         // P5 C3: the physical pass's motor commands (thrust, yaw rate, pitch rate), held until the next decision
-        if (f.brain.outNames && f.brain.outNames[NO] === 'thrust') { const m = f.mot || (f.mot = new Float32Array(3)); m[0] = outP[NO]; m[1] = outP[NO + 1]; m[2] = outP[NO + 2]; }
+        if (f.brain.outNames && f.brain.outNames[NO] === 'thrust' && motorWired(f.brain)) { const m = f.mot || (f.mot = new Float32Array(3)); m[0] = outP[NO]; m[1] = outP[NO + 1]; m[2] = outP[NO + 2]; }
       }
     } else {
       const w = f.ph.nn, hid = f.hid;
