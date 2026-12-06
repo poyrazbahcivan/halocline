@@ -655,6 +655,7 @@ export class Biota {
     if (!myReady || !mate) f.dr[3] = 0;
     f.dr[2] *= f.ph.school;
     f.dr[1] *= 1.2 - 0.6 * f.ph.bold;
+    if (P.organGenomes && f.brain && f.g?.dev) this.brainCost(f);
     // P5 C6 behaviour observer (display only): clusters of what organ-genome animals do and sense
     if (P.organGenomes && f.g?.dev && !f.sessile) {
       const k = observe(this.sim, features(f, slot, I, clamp((f.y - sand) / Math.max(0.05, LY - sand), 0, 1)));
@@ -664,6 +665,32 @@ export class Biota {
     const labels = ['foraging', 'fleeing', 'schooling', 'courting', 'exploring', 'resting'];
     let bi = 0; for (let k = 1; k < 6; k++) if (f.dr[k] > f.dr[bi]) bi = k;
     f.mode = labels[bi];
+  }
+
+  /**
+   * Brain energy cost (master plan C1, P5): per decision E = sum over hidden and output neurons of (0.5 + |a|)
+   * (maintenance + signalling, about half each; Attwell & Laughlin 2001) + 0.05 per synapse, smoothed. A lineage's
+   * reference E_ref is the mean of its first 2000 decisions after this model went live (then frozen), so the founding
+   * brains cost what metabolism already includes (teleost brains ~2.5 % of standard metabolic rate; Nilsson 1996) and
+   * only larger or more active brains cost more: SMR x (1 + P.brainFrac x (E / E_ref - 1)), clamped 0.9-2.
+   */
+  brainCost(f) {
+    const b = f.brain, o = b.nIn; let E = 0.05 * b.src.length;
+    for (let j = o; j < b.N; j++) { const a = b.a[j]; E += 0.5 + (a < 0 ? -a : a); }
+    const e = f.brainE === undefined ? E : 0.9 * f.brainE + 0.1 * E;
+    if (f.brainE === undefined) { Object.defineProperty(f, 'brainE', { value: e, writable: true, enumerable: false, configurable: true }); Object.defineProperty(f, 'brainMult', { value: 1, writable: true, enumerable: false, configurable: true }); }
+    else f.brainE = e;
+    const refs = this.sim.brainRef || (this.sim.brainRef = {}), root = this.rootOf(f.sp);
+    const r = refs[root] || (refs[root] = { n: 0, sum: 0, ref: 0 });
+    if (r.n < 2000) { r.n++; r.sum += E; if (r.n === 2000) r.ref = r.sum / r.n; }
+    const ref = r.ref || r.sum / r.n;
+    f.brainMult = clamp(1 + P.brainFrac * (e / ref - 1), 0.9, 2);
+  }
+  rootOf(sp) {
+    const m = this._roots || Object.defineProperty(this, '_roots', { value: new Map(), enumerable: false }) && this._roots;
+    let r = m.get(sp); if (r !== undefined) return r;
+    let s = this.sim.species.byId.get(sp); while (s && s.parent != null && this.sim.species.byId.get(s.parent)) s = this.sim.species.byId.get(s.parent);
+    r = s ? s.id : sp; m.set(sp, r); return r;
   }
 
   /** Run perception for the due animals (serial here; js/perceive-pool.mjs swaps in a parallel version). */
@@ -1080,7 +1107,7 @@ export class Biota {
     // metabolic theory of ecology: B = b₀ M^¾ e^{−E/kT}
     const Tk = T + 273.15;
     const arr = Math.exp(P.Ea / KB * (1 / 293.15 - 1 / Tk));
-    const smr = P.b0 * m75 * arr * f.costMult * P.oxyCal / 3600;   // W
+    const smr = P.b0 * m75 * arr * f.costMult * (f.brainMult ?? 1) * P.oxyCal / 3600;   // W (brainMult: P5 brain cost)
     // hydromechanical swimming power (×4 for undulatory drag augmentation)
     const S = 1.1 * f.L * f.L * (ph.depthR + ph.widthR);
     const Cd = P.dragCd * (1 + 3 * (ph.depthR - 0.22) ** 2);
