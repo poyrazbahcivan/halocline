@@ -36,6 +36,41 @@ export class Biota {
     this.time = 0;
   }
 
+  /** How well prey's body resists this predator (0..0.95): armour (unless the predator can crush it), stinging
+   *  tentacles, venomous spines. Bodies grown from the developmental genome only; old-model fish have none. */
+  defence(prey, pred) {
+    const c = prey.cap; if (!c) return 0;
+    const crush = pred.cap ? clamp(pred.cap.bite / 1.2, 0, 1) : 0.3;
+    return clamp(0.8 * c.armour * (1 - 0.7 * crush) + 0.92 * c.sting + 0.7 * c.venom + 0.3 * c.deter, 0, 0.97);   // nematocysts deter nearly all fish (Mebs 2009)
+  }
+
+  /** Sessile bodies attach to the first hard or sandy surface below them (larval settlement). */
+  settle(f) {
+    const env = this.env, ter = this.ter;
+    for (let k = 0; k < 400; k++) {
+      const sand = ter.sandAt(f.x, f.z);
+      if (f.y <= sand + 0.006) { f.y = sand + 0.006; break; }
+      const sd = env.sampleIdx(ter.sdf, f.x / DX - 0.5, (f.y - 0.006) / DX - 0.5);
+      if (sd < 0.012) break;                                                     // resting on rock
+      f.y -= 0.004;
+    }
+    f.vx = f.vy = f.vz = 0; f.anchored = true;
+  }
+
+  /** Water cells of the 3×3 neighbourhood of cell c (cached). */
+  catchment(c) {
+    const cache = this._catch || (this._catch = new Map());
+    let r = cache.get(c); if (r) return r;
+    r = [];
+    const i = c % NX, j = (c - i) / NX, sol = this.env.solid;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NY) continue;
+      const q = ii + jj * NX; if (!sol[q]) r.push(q);
+    }
+    if (!r.length) r.push(c);
+    cache.set(c, r); return r;
+  }
+
   innov() { return this.sim.innov || (this.sim.innov = new Innovation(100000)); }
 
   // ------------------------------------------------------------------ creation
@@ -105,8 +140,10 @@ export class Biota {
     let y = ymin + r.f() * (LY - 0.15 - ymin);
     if (fd.t.depthPref < 0.2) y = ymin + r.f() * 0.15;
     const f = this.makeFish(g, spId, x, y, z, M, 0, 0, 0, day);
+    if (f.sessile || f.benthic) f.y = ymin - 0.05 + 0.004;                    // bottom-bound bodies start on the bed
     if (adult) { f.age = fd.t.ageMat * (0.8 + 0.8 * r.f()); f.mature = f.age > f.ph.ageMat && f.M > 0.2 * f.Mmax; f.repro = f.mature && !f.male ? f.ph.eggE * 10 * r.f() : 0; }
     this.placeFree(f);
+    if (f.sessile) this.settle(f);
     this.fish.push(f);
     return f;
   }
@@ -283,7 +320,7 @@ export class Biota {
           consider('egg', e, e.x, e.y, e.z, e.E, f.aeAnimal, (0.25 + 0.75 * f.ph.diet) * hidden * guarded * (e.sp === f.sp ? 0.6 : 1));
         }
       }
-      if (prey) consider('fish', prey, prey.x, prey.y, prey.z, prey.M * P.eDens, f.aeAnimal, 0.9 * (f.ph.diet - 0.3));
+      if (prey) consider('fish', prey, prey.x, prey.y, prey.z, prey.M * P.eDens, f.aeAnimal, 0.9 * (f.ph.diet - 0.3) * (1 - 0.7 * this.defence(prey, f)));
       if (f.ph.diet < 0.65) {
         for (const pl of this.plants) {
           if (Math.abs(pl.x - f.x) > R || (pl.top || 0) < 0.06) continue;   // nothing above the 4 cm stub
@@ -334,7 +371,10 @@ export class Biota {
     // neural network inputs
     const inp = this.inbuf;
     const T = F.T[c], O2 = F.O2[c];
-    inp[0] = clamp(1 - f.E / this.reserveCap(f), 0, 1);
+    // appetite: energy-reserve deficit, or an empty stomach in an animal with growth still ahead (gastric emptying
+    // drives meal timing; juveniles feed almost continuously; Fänge & Grove 1979, Jobling 1981)
+    const growPot = Math.max(0, 1 - Math.cbrt(f.M / f.Mmax));
+    inp[0] = clamp(Math.max(1 - f.E / this.reserveCap(f), (1 - f.gut / this.gutCap(f)) * (0.35 + 0.65 * growPot)), 0, 1);
     inp[1] = best ? clamp(1 - Math.hypot(best.x - f.x, best.y - f.y) / R, 0, 1) : clamp(F.ZOO[c] / 15, 0, 0.6);
     inp[2] = thr ? clamp(1 - thrD / R, 0, 1) : 0;
     inp[3] = clamp(nCon / 8, 0, 1);
@@ -500,7 +540,8 @@ export class Biota {
       f.vx += ax * k; f.vy += ay * k; f.vz += az * k;
       // water current drags the fish (partially compensated)
       const uw = env.sample(env.u, f.x, f.y), vw = env.sample(env.v, f.x, f.y);
-      f.x += (f.vx + 0.45 * uw) * dt; f.y += (f.vy + 0.45 * vw) * dt; f.z += f.vz * dt;
+      if (f.sessile) { if (!f.anchored) this.settle(f); f.vx = f.vy = f.vz = 0; f.U = 0; }
+      else { f.x += (f.vx + 0.45 * uw) * dt; f.y += (f.vy + 0.45 * vw) * dt; f.z += f.vz * dt; }
       // hard constraints
       f.x = clamp(f.x, 0.03, LX - 0.03); f.z = clamp(f.z, 0.04, LZ - 0.04);
       const s2 = ter.sandAt(f.x, f.z);
@@ -547,14 +588,20 @@ export class Biota {
     const gutCap = this.gutCap(f);
     const reach = 0.012 + f.L * 0.55;
     // planktivory (continuous, clearance-rate formulation)
-    if (f.dr[0] > 0.25 && f.gut < gutCap) {
+    if ((f.dr[0] > 0.25 || (f.cap && f.cap.filter > 0.3)) && f.gut < gutCap) {
       const eff = clamp(1 - Math.abs(ph.diet - 0.62) * 1.5, 0.08, 1) * (f.L < 0.12 ? 1 : 0.4);
       const Rr = 0.012 + 0.22 * f.L;
-      const CR = Math.PI * Rr * Rr * Math.max(0.02, f.U) * eff;     // m³ s⁻¹
-      const avail = F.ZOO[c] * VC * 0.5;                            // mmol C
-      const take = Math.min(avail, CR * dts * F.ZOO[c] * Math.min(1, f.dr[0] * 1.5), (gutCap - f.gut) / (JC * f.aeAnimal));
+      let CR = Math.PI * Rr * Rr * Math.max(0.02, f.U) * eff;     // m³ s⁻¹ (raptorial/particulate feeding while swimming)
+      // suspension feeders (filter fans, ciliated gills, tentacle crowns) pump or intercept water: ~3.6 L h⁻¹ per
+      // g^¾ at full capacity (bivalves and ascidians 1-5 L h⁻¹ g⁻¹; Riisgård 2001)
+      if (f.cap && f.cap.filter > 0.05) CR += f.cap.filter * 1e-6 * Math.pow(f.M, 0.75) * (1 + 2 * f.cap.sting);
+      // the feeding current draws from the surrounding 3×3 water cells (the catchment), not only the home cell
+      const nb = this.catchment(c);
+      let zSum = 0; for (const q of nb) zSum += F.ZOO[q];
+      const zMean = zSum / nb.length, avail = zSum * VC * 0.5;          // mmol C
+      const take = Math.min(avail, CR * dts * zMean * (f.cap && f.cap.filter > 0.3 ? 1 : Math.min(1, f.dr[0] * 1.5)), (gutCap - f.gut) / (JC * f.aeAnimal));
       if (take > 0) {
-        F.ZOO[c] -= take / VC;
+        const fr = take / (zSum * VC); for (const q of nb) F.ZOO[q] -= F.ZOO[q] * fr;
         const J = take * JC;
         f.gut += J * f.aeAnimal; f.ate += J;
         env.dep.DET[c] += take * (1 - f.aeAnimal);
@@ -628,7 +675,10 @@ export class Biota {
         const refuge = nearRock ? (prey.mode === 'resting' ? 0.3 : 0.6) : 1;
         // predator interference (Beddington–DeAngelis): conspecific hunters in view spoil each other's strikes
         const interf = 1 / (1 + P.predInterf * f.sch[0]);
-        const p = clamp(P.strikeP * speedR * lightAdv * refuge * interf, 0, 0.9);
+        const def = this.defence(prey, f);
+        const p = clamp(P.strikeP * speedR * lightAdv * refuge * interf * (1 - def), 0, 0.9);
+        // stinging tentacles and venomous spines hurt the attacker whether or not the strike succeeds
+        if (prey.cap && (prey.cap.sting > 0.2 || prey.cap.venom > 0.2)) { f.pain = Math.min(1, f.pain + 0.5 * Math.max(prey.cap.sting, prey.cap.venom)); f.health -= 0.02 * Math.max(prey.cap.sting, prey.cap.venom); }
         if (this.rng.f() < p) {
           const J = prey.M * P.eDens + prey.E + prey.repro;
           const eaten = Math.min(J, 2.5 * gutCap - f.gut + 1);
@@ -682,6 +732,20 @@ export class Biota {
     const sda = P.sda * dig;
     const cost = (smr + swim) * dts + sda;
     let net = dig - cost;
+    // photosymbiont translocation: symbionts fix carbon in the light and pass most of it to the host (Muscatine 1990).
+    // Gross fixation draws DIC and NH4 from the water and releases O2, so the budget stays closed.
+    if (f.cap && f.cap.symb > 0.02 && f.symbOK !== 0) {
+      const I = this.env.light[c] || 0;
+      const J = P.symbRate * f.cap.symb * Math.pow(f.M, 0.75) * I / (I + P.symbIk) * (f.bleach ? 1 - f.bleach : 1) * dtd;   // J
+      if (J > 0) {
+        const mol = J / JC, Ff = this.env.f;                                  // mmol C fixed
+        const dn = mol * 16 / 106, have = Ff.NH4[c] * VC + Ff.NO3[c] * VC;
+        const fix = have > dn * 2 ? 1 : have / (dn * 2 + 1e-12);              // nitrogen-limited symbionts
+        Ff.DIC[c] -= mol * fix / VC; Ff.O2[c] += mol * fix / VC;
+        const nh = Math.min(Ff.NH4[c] * VC, dn * fix); Ff.NH4[c] -= nh / VC; Ff.NO3[c] -= Math.max(0, dn * fix - nh) / VC;
+        net += J * fix; f.photo = (f.photo || 0) * 0.99 + J * fix / dtd * 0.01;
+      }
+    }
     f.met = (smr + swim) * 86400;
     const cap = this.reserveCap(f);
     if (net > 0) {

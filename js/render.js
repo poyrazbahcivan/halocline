@@ -7,6 +7,7 @@
 //    data lens; • post: bloom, exposure, ACES, vignette, grain.
 import { LX, LY, LZ, NX, NY, DX, SAND_W, SAND_D, ROCK_W, ROCK_H, ROCK_Z, EQUIP } from './terrain.js';
 import { P } from './params.js';
+import { VS_PART, FS_PART, partTemplate, packParts, PART_W, MAX_PARTS_INST } from './render-parts.js';
 
 const FISH_TEX_W = 10, MAX_INST = 1024;
 const SNOW = 2600, ZOOP = 1400, BUB = 260, TRACERS = 1800;
@@ -759,7 +760,7 @@ export class Renderer {
     const gl = this.gl, sim = this.sim, ter = sim.ter;
     this.prog('sand', VS_MESH, FS_SAND); this.prog('section', VS_MESH, FS_SECTION); this.prog('rock', VS_MESH, FS_ROCK);
     this.prog('wall', VS_MESH, FS_WALL); this.prog('equip', VS_MESH, FS_EQUIP); this.prog('plant', VS_MESH, FS_PLANT);
-    this.prog('fish', VS_FISH, FS_FISH); this.prog('volume', VS_FULL, FS_VOLUME); this.prog('pts', VS_PTS, FS_PTS);
+    this.prog('fish', VS_FISH, FS_FISH); this.prog('part', VS_PART(COMMON), FS_PART(COMMON)); this.prog('volume', VS_FULL, FS_VOLUME); this.prog('pts', VS_PTS, FS_PTS);
     this.prog('surf', VS_MESH, FS_SURF); this.prog('lens', VS_MESH, FS_LENS); this.prog('shd', VS_SHD, FS_SHD);
     this.prog('bright', VS_FULL, FS_BRIGHT); this.prog('blur', VS_FULL, FS_BLUR); this.prog('final', VS_FULL, FS_FINAL); this.prog('volHalf', VS_FULL, FS_VOLUME_HALF); this.prog('volComp', VS_FULL, FS_VOLCOMP);
 
@@ -877,6 +878,18 @@ export class Renderer {
       this.fishN = idx.length;
       this.inst = new Float32Array(FISH_TEX_W * 4 * MAX_INST);
       this.instTex = this.tex(FISH_TEX_W, MAX_INST, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+    }
+    // ---- evolved appendages (render-parts.js): one generic swept-tube template, instanced
+    {
+      const { T, idx } = partTemplate();
+      this.partVao = gl.createVertexArray(); gl.bindVertexArray(this.partVao);
+      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, T, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+      const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      this.partN = idx.length; this.nParts = 0;
+      this.partInst = new Float32Array(PART_W * 4 * MAX_PARTS_INST);
+      this.partTex = this.tex(PART_W, MAX_PARTS_INST, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
     }
     // ---- plants (dynamic)
     this.plantVao = gl.createVertexArray(); gl.bindVertexArray(this.plantVao);
@@ -1075,19 +1088,30 @@ export class Renderer {
       I[o + 8] = amp; I[o + 9] = turn; I[o + 10] = (dead ? 1 : 0) + (f.male ? 4 : 0); I[o + 11] = dead ? 0.3 : (f.health ?? 1);
       const juv = f.mature === false ? 1 : 0;
       I[o + 12] = p.depthR; I[o + 13] = p.widthR; I[o + 14] = p.head; I[o + 15] = p.depthPos;
-      I[o + 16] = p.peduncle; I[o + 17] = p.fork; I[o + 18] = p.caudal; I[o + 19] = p.dorsalH;
-      I[o + 20] = p.dorsalL; I[o + 21] = p.analS; I[o + 22] = p.pectS; I[o + 23] = p.eye * (1 + 0.5 * juv);
+      const fins = f.finN ?? 1;
+      I[o + 16] = p.peduncle; I[o + 17] = p.fork; I[o + 18] = fins ? p.caudal : 0; I[o + 19] = fins > 1 ? p.dorsalH : 0;
+      I[o + 20] = p.dorsalL; I[o + 21] = fins > 2 ? p.analS : 0; I[o + 22] = p.pectS; I[o + 23] = p.eye * (1 + 0.5 * juv);
       I[o + 24] = p.hue; I[o + 25] = p.sat * (1 - 0.5 * juv); I[o + 26] = juv ? Math.min(0.85, p.lum + 0.15) : p.lum; I[o + 27] = p.hue2;
       I[o + 28] = p.bars; I[o + 29] = p.stripes; I[o + 30] = p.spots; I[o + 31] = p.patFreq;
-      I[o + 32] = p.contrast * (juv ? 0.5 : 1); I[o + 33] = p.counter; I[o + 34] = p.irid; I[o + 35] = p.finHue;
+      const swimmer = !f.body || (f.cap && f.cap.swimBL >= 1);   // fish-like skin only on swimmers
+      I[o + 32] = p.contrast * (juv ? 0.5 : 1) * (swimmer ? 1 : 0.35); I[o + 33] = p.counter; I[o + 34] = swimmer ? p.irid : 0; I[o + 35] = p.finHue;
       I[o + 36] = f.male && f.mature ? p.ornament : 0; I[o + 37] = Math.min(1, f.infected || 0); I[o + 38] = sel ? 1 : 0; I[o + 39] = 0;
       n++;
     };
+    let np = 0;
     for (const f of sim.biota.fish) {
-      const amp = 0.06 + Math.min(0.12, f.U / Math.max(0.01, f.L) * 0.03);
-      const roll = Math.max(-0.5, Math.min(0.5, -f.turn * 0.12));
-      put(f, false, f.phase, [f.x, f.y, f.z], f.yaw, f.pitch, roll, amp, Math.max(-3, Math.min(3, f.turn)), f === sim.selected);
+      let amp = 0.06 + Math.min(0.12, f.U / Math.max(0.01, f.L) * 0.03);
+      let roll = Math.max(-0.5, Math.min(0.5, -f.turn * 0.12)), pitch = f.pitch;
+      if (f.body) {
+        // grown bodies: no undulation without a tail fin; radial/sessile bodies stand upright; walkers stay level
+        if (!f.cap || f.cap.swimBL < 1) amp *= 0.15;
+        if (f.body.radial) { pitch = Math.PI / 2; roll = 0; }
+        else if (f.benthic) { pitch = 0; roll = 0; }
+      }
+      put(f, false, f.phase, [f.x, f.y, f.z], f.yaw, pitch, roll, amp, Math.max(-3, Math.min(3, f.turn)), f === sim.selected);
+      if (f.body) np = packParts(this.partInst, np, f, [f.x, f.y, f.z], f.yaw, pitch, roll, this.time || 0);
     }
+    this.nParts = np;
     for (const co of sim.biota.corpses) {
       const sand = sim.ter.sandAt(co.x, co.z);
       const settled = Math.min(1, Math.max(0, 1 - (co.y - sand) / 0.3));
@@ -1095,6 +1119,7 @@ export class Renderer {
     }
     this.nInst = n;
     const gl = this.gl;
+    if (this.nParts) { gl.bindTexture(gl.TEXTURE_2D, this.partTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PART_W, this.nParts, gl.RGBA, gl.FLOAT, this.partInst, 0); }
     gl.bindTexture(gl.TEXTURE_2D, this.instTex);
     if (n) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, FISH_TEX_W, n, gl.RGBA, gl.FLOAT, I, 0);
   }
@@ -1290,6 +1315,10 @@ export class Renderer {
     if (this.nInst) {
       pr = this.progs.fish; setCommon(pr); bindTex(pr, 'uInst', this.instTex, 2);
       gl.bindVertexArray(this.fishVao); gl.drawElementsInstanced(gl.TRIANGLES, this.fishN, gl.UNSIGNED_SHORT, 0, this.nInst);
+    }
+    if (this.nParts) {
+      pr = this.progs.part; setCommon(pr); bindTex(pr, 'uPart', this.partTex, 2);
+      gl.bindVertexArray(this.partVao); gl.drawElementsInstanced(gl.TRIANGLES, this.partN, gl.UNSIGNED_SHORT, 0, this.nParts);
     }
     this.gpuBegin('rock');
     pr = this.progs.rock; setCommon(pr); drawMesh(this.rockMesh);

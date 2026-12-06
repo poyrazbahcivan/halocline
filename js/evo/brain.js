@@ -5,12 +5,13 @@
 // Update rule (synchronous, one step per behaviour tick): every hidden and output neuron reads the previous
 // tick's activations, so any recurrent topology is well defined without sorting.
 //   a_j(t+1) = f_j( b_j + Σ_i w_ij(t) · a_i(t) )
-//   w_ij(t+1) = w_ij(t) + η_ij · m(t) · a_i(t) · a_j(t+1)  − λ (w_ij(t) − w⁰_ij)
+//   w_ij(t+1) = w_ij(t) + η_ij · (m(t) − m̄) · a_i(t) · a_j(t+1)  − λ (w_ij(t) − w⁰_ij),   |w_ij − w⁰_ij| ≤ 1.5
 // where η_ij is the gene's plasticity, m(t) a modulatory signal supplied by the ecology (reward: food eaten,
-// punishment: pain), and λ a slow decay back to the inherited weight w⁰.
+// punishment: pain), m̄ its running mean (so learning follows the prediction error), and λ a slow decay back to w⁰.
 import { portsOf } from './develop.js';
 import { portRef, nodeRef } from './genome.js';
 
+const PLAST_RANGE = 1.5;
 const ACT = [Math.tanh, x => x <= 0 ? 0 : x >= 4 ? 1 : x / 4, Math.sin];   // tanh, clipped ramp, periodic
 
 /** Build a runnable network from expressed genes. Returns a plain object (serialisable). */
@@ -42,10 +43,16 @@ export function think(b, input, mod = 0) {
   for (let j = nIn; j < N; j++) nx[j] = bias[j];
   for (let k = 0; k < src.length; k++) nx[dst[k]] += w[k] * a[src[k]];
   for (let j = nIn; j < N; j++) a[j] = ACT[act[j]](nx[j]);
-  if (mod !== 0) for (let k = 0; k < src.length; k++) {
+  // three-factor learning on the reward PREDICTION ERROR (Schultz 1998): a steady state of reward or pain teaches
+  // nothing, only surprises do. Plastic weights stay within ±PLAST_RANGE of the inherited weight, so learning
+  // modulates instincts but cannot erase or invert them (a starving animal never unlearns hunger -> forage).
+  b.mavg = (b.mavg || 0) * 0.995 + 0.005 * mod;
+  const m = mod - b.mavg;
+  if (m > 1e-4 || m < -1e-4) for (let k = 0; k < src.length; k++) {
     if (eta[k] === 0) continue;
-    const nw = w[k] + eta[k] * mod * a[src[k]] * a[dst[k]] - 0.001 * (w[k] - w0[k]);
-    w[k] = nw > 6 ? 6 : nw < -6 ? -6 : nw;
+    let nw = w[k] + eta[k] * m * a[src[k]] * a[dst[k]] - 0.001 * (w[k] - w0[k]);
+    const lo = w0[k] - PLAST_RANGE, hi = w0[k] + PLAST_RANGE;
+    w[k] = nw > hi ? hi : nw < lo ? lo : nw;
   }
   return a.subarray(N - b.nOut);
 }

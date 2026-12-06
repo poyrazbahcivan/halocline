@@ -41,8 +41,10 @@ export function grow(f) {
   f.abil = abilities(c);
   f.morph = morphVector(body);
   f.nParts = body.parts.length;
+  f.body = { radial: body.radial, nSeg: body.nSeg, parts: body.parts.map(q => ({ k: q.k, parent: q.parent, side: q.side, copy: q.copy, ring: q.ring, x: q.x, p: Array.from(q.p) })) };
+  f.finN = body.parts.filter(q => q.k === 1).length;    // fins drawn by the trunk shader (caudal, dorsal, anal) only if fin genes exist
   // bottom-bound bodies: heavy and poor swimmers walk on the bed; strongly anchored bodies stay put
-  f.benthic = c.negBuoy > 0.2 && c.swimBL < 1.2;
+  f.benthic = !(c.sessile > 0.5) && (c.swimBL < 1.2 || c.walkBL > 0.4 * c.swimBL || c.burrow > 0.3);
   f.sessile = c.sessile > 0.5;
 }
 

@@ -183,6 +183,7 @@ export class Simulation {
       sp = this.species.create({ genus: fd.genus, epithet: fd.epithet + (this.species.used.has(fd.genus + ' ' + fd.epithet) ? ' (restocked)' : ''), founder: true, day: this.day });
       fd.spId = sp.id;
     }
+    if (!this.pools[k]) this.pools[k] = founderPools(this.rng);        // saves from before a founder existed
     for (let i = 0; i < n; i++) { const f = this.biota.spawnFounder(fd, sp.id, this.pools[k], this.day, true); this.byId.set(f.id, f); }
     if (!quiet) this.log('keeper', `Stocked ${n} × ${sp.name}.`);
   }

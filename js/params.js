@@ -104,7 +104,7 @@ const R = [
   ['phyKsP', 'Phytoplankton', 'Half-saturation PO₄³⁻', 'µM', 0.06, 0.005, 1, 0.005, 'Monod constant for phosphate.'],
   ['phyResp', 'Phytoplankton', 'Basal respiration', 'd⁻¹', 0.06, 0, 0.5, 0.005, 'Maintenance respiration.'],
   ['phyMort', 'Phytoplankton', 'Non-grazing mortality', 'd⁻¹', 0.06, 0, 0.5, 0.005, 'Lysis and senescence to detritus.'],
-  ['phySink', 'Phytoplankton', 'Sinking velocity', 'm d⁻¹', 0.4, 0, 10, 0.1, 'Passive settling of cells.'],
+  ['phySink', 'Phytoplankton', 'Sinking velocity', 'm d⁻¹', 0.2, 0, 10, 0.1, 'Passive settling of cells.'],
   ['chlC', 'Phytoplankton', 'Chl : C ratio', 'g g⁻¹', 0.02, 0.005, 0.06, 0.001, 'Used to convert carbon biomass to chlorophyll for optics.'],
 
   // ---------------------------------------------------------------- Macrophytes
@@ -119,13 +119,17 @@ const R = [
 
   // ---------------------------------------------------------------- Zooplankton
   ['zooG', 'Zooplankton', 'Max grazing', 'd⁻¹', 1.4, 0, 5, 0.05, 'Maximum specific ingestion of copepods at 20 °C.'],
-  ['zooKs', 'Zooplankton', 'Half-saturation prey', 'µM C', 6, 0.5, 40, 0.5, 'Holling type II half-saturation.'],
+  ['zooKs', 'Zooplankton', 'Half-saturation prey', 'µM C', 6, 0.5, 40, 0.5, 'Holling type III half-saturation (sigmoid functional response).'],
   ['zooAE', 'Zooplankton', 'Assimilation efficiency', '–', 0.7, 0.2, 0.95, 0.01, 'Fraction of ingestion assimilated; the rest becomes faecal pellets.'],
   ['zooNGE', 'Zooplankton', 'Net growth efficiency', '–', 0.45, 0.1, 0.8, 0.01, 'Fraction of assimilation converted to biomass.'],
   ['zooMort', 'Zooplankton', 'Quadratic mortality', '(µM C)⁻¹ d⁻¹', 0.02, 0, 0.2, 0.002, 'Density-dependent closure term.'],
   ['zooDVM', 'Zooplankton', 'Diel vertical migration', '–', 0.6, 0, 1, 0.05, 'Strength of light-avoidance migration (down by day, up at night).'],
+  ['zooShear', 'Zooplankton', 'Pump-shear mortality', 'per pass', 0.03, 0, 0.5, 0.005, 'Fraction of copepods in sump water killed by the return pump per pass; adults largely avoid surface overflows, so the effective loss is small.'],
   ['zooPrefBac', 'Zooplankton', 'Preference for bacteria', '–', 0.4, 0, 1, 0.05, 'Relative preference for bacterioplankton versus phytoplankton.'],
 
+  // ---------------------------------------------------------------- Photosymbiosis
+  ['symbRate', 'Photosymbiosis', 'Symbiont translocation at saturation', 'J d⁻¹ g⁻¾ per unit', 60, 0, 300, 1, 'Energy symbionts pass to the host per unit of symbiont capacity (tentacle area × density) per g^¾ of host at saturating light. Symbiotic cnidarians receive most of their daily energy this way (Muscatine 1990).'],
+  ['symbIk', 'Photosymbiosis', 'Symbiont light saturation', 'µmol m⁻² s⁻¹', 200, 20, 800, 5, 'Half-saturation irradiance of symbiont photosynthesis (hyperbolic P–I).'],
   // ---------------------------------------------------------------- Fish physiology
   ['b0', 'Fish physiology', 'SMR normalisation', 'mg O₂ h⁻¹', 0.35, 0.05, 1.5, 0.01, 'Standard metabolic rate of a 1 g fish at 20 °C. Scaled by M^¾ and the Boltzmann–Arrhenius factor (metabolic theory of ecology).'],
   ['Ea', 'Fish physiology', 'Activation energy', 'eV', 0.63, 0.2, 1.2, 0.01, 'E in exp(−E/kT); Gillooly et al. (2001) report ≈ 0.65 eV.'],

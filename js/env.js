@@ -537,10 +537,11 @@ export class Environment {
       PHY -= m; DET += m;
     }
 
-    // --- zooplankton (Holling II on phyto + bacteria)
+    // --- zooplankton (Holling III on phyto + bacteria: copepods reduce clearance at low prey density and switch
+    //     prey, giving phytoplankton a low-density refuge; Gentleman et al. 2003, Fasham et al. 1990)
     if (ZOO > 1e-6) {
-      const food = PHY + P.zooPrefBac * BAC;
-      let G = P.zooG * Math.pow(1.07, th) * ZOO * food / (P.zooKs + food) * dtd * o2lim;
+      const food = PHY + P.zooPrefBac * BAC, f2 = food * food;
+      let G = P.zooG * Math.pow(1.07, th) * ZOO * f2 / (P.zooKs * P.zooKs + f2) * dtd * o2lim;
       G = Math.min(G, 0.7 * food);
       if (G > 0 && food > 0) {
         const fp = PHY / food;
@@ -827,7 +828,7 @@ export class Environment {
         const r = Math.min(0.95, P.skimEff * pass);
         for (const [k, sel] of [['DOC', 1], ['DET', 1], ['PHY', 0.15], ['BAC', 0.15]]) { const m = F[k][N] * r * sel; this.flux.skim += m * Vf; F[k][N] -= m; }
       }
-      F.ZOO[N] *= 1 - 0.15 * mix;                          // pump shear: ~15 % mortality per pass
+      F.ZOO[N] *= 1 - P.zooShear * mix;                    // pump shear mortality per pass (adults largely avoid the overflow)
       if (P.uvOn && P.uvKill > 0) {
         const r = Math.min(0.98, P.uvKill * pass);
         F.PATH[N] *= 1 - r; F.BAC[N] *= 1 - 0.5 * r; F.PHY[N] *= 1 - 0.5 * r;

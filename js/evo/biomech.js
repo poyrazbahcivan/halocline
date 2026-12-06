@@ -86,6 +86,10 @@ export function biomech(body) {
   const graze = Math.min(1, beak * 0.7 + bite * 0.15) * (0.4 + 0.6 * a.gut);
   const sting = (1 - Math.exp(-(sum(K.TENT, q => q[1] * q[0] * q[2]) * 0.5 + by[K.JAW].reduce((m, p) => Math.max(m, p.p[7]), 0) * 0.2))) * overload;
   // filter capacity saturates: fans shade each other and draw on the same boundary layer (Riisgård & Larsen 2010)
+  // photosymbiosis: tentacles (and exposed body surface pigment) host algal symbionts (Symbiodiniaceae). Capacity =
+  // illuminated symbiont-bearing area; saturating with diminishing returns (self-shading of tentacles).
+  const symbRaw = sum(K.TENT, q => q[7] * (0.2 + q[0])) + sum(K.FILT, q => q[7] * 0.3 * (0.2 + q[0])) + (body.radial ? 0.3 * segs.reduce((m, sg) => Math.max(m, sg.p[6]), 0) : 0);
+  const symb = 3 * (1 - Math.exp(-symbRaw / 3));
   const filterRaw = sum(K.FILT, q => (0.2 + q[0]) * (0.3 + q[2])) + sum(K.TENT, q => q[5] * q[0] * 0.4) + sum(K.GILL, q => q[5] * q[0] * 0.3);
   const filterA = 2.5 * (1 - Math.exp(-filterRaw / 2.5)) * overload;
   const mesh = by[K.FILT].length ? by[K.FILT].reduce((s, p) => s + p.p[1], 0) / by[K.FILT].length : 0.5;
@@ -120,7 +124,7 @@ export function biomech(body) {
     M, L, logMmax: Math.log10(M), depthR, widthR, rho, negBuoy,
     swimBL, walkBL: walk, sessile, burrow: Math.min(1, burrow), hold,
     gape, bite, teeth, graze, sting, filter: filterA, mesh, venom, diet, carn, herb,
-    eye, vision, chemo, mechano, o2cap, pcrit, armour, deter, metab, buildCost, gonad,
+    eye, vision, chemo, mechano, o2cap, pcrit, armour, deter, symb, metab, buildCost, gonad,
     mineralFrac, muscleFrac, partMass, overload,
     caudal: Math.min(0.45, 0.12 + 0.3 * Math.min(1, caudalish)), pectS: Math.min(0.32, 0.06 + 0.26 * pect),
     fork: fins.filter(p => p.x > 0.65).reduce((m, p) => Math.max(m, p.p[1]), 0),
