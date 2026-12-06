@@ -146,6 +146,7 @@ void main(){
 
 const FS_ROCK = COMMON + `
 in vec3 vP; in vec3 vN; in vec4 vC; in vec4 vE;
+uniform sampler2D uBen;   // living surface (benthos.js): r turf fill, g coralline cover, b cyanobacterial mat, a turf defence
 out vec4 o;
 float hgt(vec2 q){ return fbm3(q * 34.0) * 0.6 + vnoise(q * 160.0) * 0.25 + (1.0 - smoothstep(0.55, 0.75, vnoise(q * 95.0))) * 0.15; }
 void main(){
@@ -168,9 +169,15 @@ void main(){
   reef = mix(reef, vec3(0.30, 0.60, 0.55), smoothstep(0.66, 0.74, pick));                          // teal
   reef = mix(reef, vec3(0.78, 0.34, 0.36), (1.0 - smoothstep(0.24, 0.30, pick)));                          // red
   corC = mix(corC, clamp(reef * mix(0.78, 0.95, n2), 0.0, 0.9), uVivid);           // crustose coralline algae
+  vec4 ben = texture(uBen, vec2(vP.x / LX, vP.y / LY));
+  coral *= clamp(0.25 + 2.2 * ben.g, 0.0, 1.0);                                      // coralline cover from the simulation
   vec3 c = mix(lime, corC, coral * 0.85);
-  float turf = smoothstep(0.5, 0.75, n1 + 0.2 * (n2 - 0.5)) * (1.0 - coral) * smoothstep(-0.2, 0.6, n.y);
-  c = mix(c, vec3(0.26, 0.30, 0.15), turf * 0.8);                                 // filamentous turf
+  // filamentous turf where the simulation grows it: olive to rusty brown, chemically defended turf darker and redder
+  float turf = smoothstep(0.15, 0.6, ben.r + 0.35 * (n1 - 0.5) + 0.15 * (n2 - 0.5)) * (1.0 - 0.7 * coral) * smoothstep(-0.4, 0.5, n.y);
+  vec3 turfC = mix(mix(vec3(0.28, 0.34, 0.14), vec3(0.42, 0.40, 0.18), n2), vec3(0.36, 0.22, 0.14), ben.a);
+  c = mix(c, turfC, turf * 0.85);
+  float mat = smoothstep(0.1, 0.5, ben.b + 0.3 * (n2 - 0.5)) * smoothstep(-0.3, 0.6, n.y);
+  c = mix(c, mix(vec3(0.42, 0.10, 0.14), vec3(0.20, 0.12, 0.18), n1), mat * 0.8);     // cyanobacterial mat
   float sponge = smoothstep(0.35, 0.6, vC.b + (n2 - 0.5) * 0.4);
   c = mix(c, mix(vec3(0.72, 0.36, 0.10), vec3(0.80, 0.60, 0.16), n2), sponge * 0.85); // encrusting sponge
   float zoa = smoothstep(0.78, 0.86, vnoise(q * 210.0)) * smoothstep(0.45, 0.7, fbm3(q * 9.0 + 11.0)) * uVivid;
@@ -928,6 +935,7 @@ export class Renderer {
     this.texB = this.tex(NX, NY, gl.RGBA16F, gl.RGBA, gl.FLOAT, gl.LINEAR);
     this.sed = new Float32Array(NX * 4);
     this.sedTex = this.tex(NX, 1, gl.RGBA16F, gl.RGBA, gl.FLOAT, gl.LINEAR);
+    this.benTex = this.tex(NX, NY, gl.RGBA16F, gl.RGBA, gl.FLOAT, gl.LINEAR); this.ben = new Float32Array(NX * NY * 4);
     this.lensData = new Float32Array(NX * NY * 2);
     this.lensTex = this.tex(NX, NY, gl.RG16F, gl.RG, gl.FLOAT, gl.LINEAR);
     this.cmapTex = {};
@@ -1066,6 +1074,25 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.texB); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NX, NY, gl.RGBA, gl.FLOAT, this.fB);
     for (let i = 0; i < NX; i++) { this.sed[i * 4] = env.OPD[i]; this.sed[i * 4 + 1] = env.RPD[i]; this.sed[i * 4 + 2] = Math.min(1, env.MAT[i]); this.sed[i * 4 + 3] = env.SOC[i]; }
     gl.bindTexture(gl.TEXTURE_2D, this.sedTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NX, 1, gl.RGBA, gl.FLOAT, this.sed);
+    // living surface: every cell takes the state of the benthic patch nearest to it (rock interiors included, so the
+    // linear filter has the right value at the rock face)
+    const bn = this.sim.benthos, envB = this.sim.env;
+    if (bn && envB.nearWater) {
+      if (!this.patchOf || this.patchOf.length !== NX * NY) {
+        this.patchOf = new Int32Array(NX * NY).fill(-1);
+        const own = new Int32Array(NX * NY).fill(-1); for (let k = 0; k < bn.n; k++) own[bn.cell[k]] = k;
+        for (let c = 0; c < NX * NY; c++) { const w = envB.nearWater[c]; this.patchOf[c] = w >= 0 ? own[w] : -1; }
+        // water cells away from any surface: nearest patch by search along the column below
+        for (let c = 0; c < NX * NY; c++) if (this.patchOf[c] < 0) { for (let d = c; d >= 0; d -= NX) if (own[d] >= 0) { this.patchOf[c] = own[d]; break; } }
+      }
+      const B = this.ben, tm = P.turfMax;
+      for (let c = 0; c < NX * NY; c++) {
+        const k = this.patchOf[c], o = c * 4;
+        if (k < 0) { B[o] = B[o + 1] = B[o + 2] = B[o + 3] = 0; continue; }
+        B[o] = Math.min(1, bn.turf[k] / tm * 2.2); B[o + 1] = bn.cca[k]; B[o + 2] = Math.min(1, bn.mat[k] / tm * 4); B[o + 3] = bn.def[k];
+      }
+      gl.bindTexture(gl.TEXTURE_2D, this.benTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NX, NY, gl.RGBA, gl.FLOAT, B);
+    }
   }
 
   setLens(name, data) {
@@ -1321,7 +1348,7 @@ export class Renderer {
       gl.bindVertexArray(this.partVao); gl.drawElementsInstanced(gl.TRIANGLES, this.partN, gl.UNSIGNED_SHORT, 0, this.nParts);
     }
     this.gpuBegin('rock');
-    pr = this.progs.rock; setCommon(pr); drawMesh(this.rockMesh);
+    pr = this.progs.rock; setCommon(pr); bindTex(pr, 'uBen', this.benTex, 3); drawMesh(this.rockMesh);
     pr = this.progs.equip; setCommon(pr); gl.uniform1f(pr.u.uHeat, env.heaterState ? 1 : 0.0); gl.uniform1f(pr.u.uLampGlow, lvl); drawMesh(this.equipMesh);
     this.gpuBegin('opaque');
     pr = this.progs.sand; setCommon(pr); bindTex(pr, 'uSed', this.sedTex, 0); drawMesh(this.sandMesh);

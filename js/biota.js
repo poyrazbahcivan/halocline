@@ -328,6 +328,16 @@ export class Biota {
           consider('plant', pl, pl.x, Math.max(pl.yb + 0.05, Math.min(top, f.y + 0.1)), pl.z, (pl.epi * 0.15 + 0.05) * pl.C * JC, f.aePlant, (0.65 - f.ph.diet) * 1.0);
         }
       }
+      // algal turf and mats on nearby rock and sand (js/benthos.js): grazers with a scraping jaw do best
+      const bn = this.sim.benthos;
+      if (bn && f.ph.diet < 0.8) {
+        const k = bn.near(f.x, f.y, R * 0.8);
+        if (k >= 0) {
+          const gz = f.cap ? f.cap.graze : 0.25;
+          const c2 = bn.cell[k];
+          consider('turf', k, (c2 % NX + 0.5) * DX, (Math.floor(c2 / NX) + 0.5) * DX, f.z, bn.food(k) * 0.3, f.aePlant, (0.3 + gz) * (0.8 - f.ph.diet) * 1.4);
+        }
+      }
       // deposit feeding on the bed
       if (f.ph.diet < 0.7 && f.ph.depthPref < 0.6 && f.y - sand < 0.35) {
         const col = clamp(Math.floor(f.x / DX), 0, NX - 1);
@@ -641,6 +651,17 @@ export class Biota {
         f.gut += J * f.aePlant; f.ate += J;
         env.dep.DET[c] += biteC * (1 - f.aePlant);
         this.addFlow('plant', f.sp, J);
+        break;
+      }
+      case 'turf': {
+        const bn = this.sim.benthos; if (!bn || f.cool > 0) break;
+        f.cool = 0.4;
+        const gz = f.cap ? f.cap.graze : 0.25;
+        // bite: scales with mouth size and scraping apparatus (radula, Aristotle's lantern, parrotfish beak)
+        const want = Math.min(space / Math.max(0.05, f.aePlant), this.rmax(f) * 0.01 * (0.4 + gz));
+        const J = bn.graze(tg.ref, want, gz > 0.6 ? 0.5 : 0.1);
+        if (J > 0) { f.gut += J * f.aePlant; f.ate += J; env.dep.DET[c] += J * (1 - f.aePlant) / JC; this.addFlow('turf', f.sp, J); }
+        if (bn.food(tg.ref) < 5) f.tgt = null;
         break;
       }
       case 'det': {

@@ -127,6 +127,18 @@ const R = [
   ['zooShear', 'Zooplankton', 'Pump-shear mortality', 'per pass', 0.03, 0, 0.5, 0.005, 'Fraction of copepods in sump water killed by the return pump per pass; adults largely avoid surface overflows, so the effective loss is small.'],
   ['zooPrefBac', 'Zooplankton', 'Preference for bacteria', '–', 0.4, 0, 1, 0.05, 'Relative preference for bacterioplankton versus phytoplankton.'],
 
+  // ---------------------------------------------------------------- Benthos (turf, coralline algae, cyanobacterial mats)
+  ['turfMu', 'Benthos', 'Turf max growth', 'd⁻¹', 1.0, 0, 3, 0.05, 'Maximum specific growth of filamentous algal turf at 20 °C (turfs turn over in days; Carpenter 1986).'],
+  ['turfMax', 'Benthos', 'Turf standing-crop capacity', 'mmol C m⁻²', 600, 50, 3000, 10, 'Biomass at which turf fills its space (logistic ceiling).'],
+  ['turfKsN', 'Benthos', 'Turf half-saturation DIN', 'µM', 1.0, 0.05, 10, 0.05, 'Monod constant for NH₄⁺ + NO₃⁻.'],
+  ['turfKsP', 'Benthos', 'Turf half-saturation PO₄', 'µM', 0.08, 0.005, 1, 0.005, 'Monod constant for phosphate.'],
+  ['turfIk', 'Benthos', 'Turf light half-saturation', 'µmol m⁻² s⁻¹', 150, 10, 800, 5, 'Hyperbolic P–I.'],
+  ['turfResp', 'Benthos', 'Turf respiration', 'd⁻¹', 0.06, 0, 0.5, 0.005, 'Maintenance respiration of turf and mats.'],
+  ['turfSlough', 'Benthos', 'Sloughing', 'd⁻¹', 0.05, 0, 0.5, 0.005, 'Loss of filaments and mat to detritus.'],
+  ['turfVd', 'Benthos', 'Defence trait variance', '–', 0.4, 0, 3, 0.05, 'Heritable variance of turf chemical defence; speed of adaptive change (Norberg et al. 2001).'],
+  ['matMu', 'Benthos', 'Cyanobacterial mat growth', 'd⁻¹', 0.45, 0, 2, 0.05, 'Max growth of N-fixing benthic cyanobacteria (P- and light-limited, not N-limited).'],
+  ['ccaMu', 'Benthos', 'Coralline lateral growth', 'd⁻¹', 0.03, 0, 0.3, 0.005, 'Lateral spread of crustose coralline algae into free space.'],
+  ['ccaCalc', 'Benthos', 'Coralline calcification', 'mmol CaCO₃ m⁻² d⁻¹', 40, 0, 200, 1, 'At full cover and saturating light (≈ 1.5 kg CaCO₃ m⁻² yr⁻¹; Chisholm 2000).'],
   // ---------------------------------------------------------------- Photosymbiosis
   ['symbRate', 'Photosymbiosis', 'Symbiont translocation at saturation', 'J d⁻¹ g⁻¾ per unit', 60, 0, 300, 1, 'Energy symbionts pass to the host per unit of symbiont capacity (tentacle area × density) per g^¾ of host at saturating light. Symbiotic cnidarians receive most of their daily energy this way (Muscatine 1990).'],
   ['symbIk', 'Photosymbiosis', 'Symbiont light saturation', 'µmol m⁻² s⁻¹', 200, 20, 800, 5, 'Half-saturation irradiance of symbiont photosynthesis (hyperbolic P–I).'],

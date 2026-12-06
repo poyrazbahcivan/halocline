@@ -10,10 +10,11 @@ import { biomech } from './evo/biomech.js';
 const q = new URLSearchParams(location.search);
 const sim = new Simulation(+(q.get('seed') || 4127));
 const b = sim.biota, rng = sim.rng;
+if (q.has('days')) { const d = +q.get('days'); while (sim.day < d) sim.advance(64); }
 const proto = b.fish.find(f => f.sp === b.fish[0].sp);
-let geno = Object.keys(BODY_TEMPLATES).map(k => ({ key: k, dev: founderDevGenome(k, rng) }));
+let geno = q.has('live') ? [] : Object.keys(BODY_TEMPLATES).map(k => ({ key: k, dev: founderDevGenome(k, rng) }));
 const only = q.get('only'); if (only) geno = geno.filter(g => only.split(',').includes(g.key));
-b.fish.length = 0; if (!q.has('plants')) b.plants.length = 0;
+if (!q.has('live')) b.fish.length = 0; if (!q.has('plants')) b.plants.length = 0;
 const n = geno.length;
 geno.forEach((g, i) => {
   const gg = { a: proto.g.a, b: proto.g.b, dev: g.dev };
@@ -26,7 +27,7 @@ geno.forEach((g, i) => {
   b.fish.push(f); f.label = g.key + ': ' + f.bodyPlan;
 });
 const r = new Renderer(document.querySelector('#gl'), sim);
-const fx = b.fish.reduce((s, f) => s + f.x, 0) / b.fish.length, fy = b.fish.reduce((s, f) => s + f.y, 0) / b.fish.length;
+const fx = q.has('live') ? LX / 2 : b.fish.reduce((s, f) => s + f.x, 0) / b.fish.length, fy = q.has('live') ? LY * 0.45 : b.fish.reduce((s, f) => s + f.y, 0) / b.fish.length;
 Object.assign(r.cam, { tx: fx, ty: +(q.get('ty') || fy), tz: LZ * 0.42, yaw: +(q.get('cyaw') || 0), pitch: +(q.get('cp') || 0.12), zoom: +(q.get('zoom') || 1.6) });
 sim.env.lightLevel = 1;
 document.querySelector('#l').textContent = b.fish.map(f => f.label).join('\n');

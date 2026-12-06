@@ -3,6 +3,7 @@
 import { P, PRESETS, resetParams } from './params.js';
 import { RNG } from './rng.js';
 import { Innovation } from './evo/genome.js';
+import { Benthos } from './benthos.js';
 import { buildTerrain, LX, LY, LZ } from './terrain.js';
 import { Environment } from './env.js';
 import { Biota } from './biota.js';
@@ -24,6 +25,7 @@ export class Simulation {
     this.byId = new Map();
     this.innov = new Innovation(1000);       // gene innovation numbers for the developmental genome
     this.biota = new Biota(this);
+    this.benthos = new Benthos(this);
     this.analytics = new Analytics(this);
     this.day = startHour / 24;
     this.steps = 0;
@@ -83,6 +85,7 @@ export class Simulation {
       for (let k = 0; k < nc; k++) {
         env.stepChem(this.chemAcc / nc, bio / nc, this.hour, this.roomT());
         b.bioStep(bio / nc, this.day);
+        (this.benthos || (this.benthos = new Benthos(this))).step(bio / nc);
       }
       this.chemAcc = 0; ran = nc;
     }
