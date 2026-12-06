@@ -119,20 +119,22 @@ const nsp = sim.species.alive().filter(s => s.count > 0).length;
 // ---- table. status: PASS/FAIL against the range; INFO = no firm literature range (shown for context)
 const rows = [];
 const add = (q, v, lo, hi, unit, cite, info) => rows.push({ q, v, lo, hi, unit, cite, st: info ? 'INFO' : (Number.isFinite(v) && v >= lo && v <= hi ? 'PASS' : 'FAIL') });
-// Calcification: ROADMAP M11 target 1-3 kg CaCO3 m-2 yr-1. Literature spans ~0.5-10 for whole reef flats; community mean ~1.5-4.
-add('Biogenic calcification (coral+CCA+Halimeda), per planform m2', kgCa(bioCal) * yr / PLAN, 1, 3, 'kg CaCO3 m-2 yr-1', 'ROADMAP M11; Kinsey & Hopley 1991; Vecsei 2004 (reef range 0.5-10, mean ~1.5-4)');
+// Calcification: ROADMAP M11 target 1-3 kg CaCO3 m-2 yr-1, which matches whole-reef means: Kinsey & Hopley 1991 (net ~1 fringing,
+// 1.9 planar, 3 ribbon/lagoonal reefs) and Vecsei 2004 (reef-flat-to-fore-reef transects average 0.9-2.7). Zone standards (Kinsey 1985;
+// Smith 1983 as summarized in later reviews): continuous coral ~10, reef flat/algal pavement ~4 (3-5), sand/rubble ~0.5.
+add('Biogenic calcification (coral+CCA+Halimeda), per planform m2', kgCa(bioCal) * yr / PLAN, 1, 3, 'kg CaCO3 m-2 yr-1', 'ROADMAP M11; Kinsey & Hopley 1991, Significance of coral reefs as global carbon sinks (1-3 by reef type); Vecsei 2004, New estimate of global reefal carbonate production (0.9-2.7)');
 add('Total incl. abiotic rock precipitation', kgCa(totCal) * yr / PLAN, 1, 3, 'kg CaCO3 m-2 yr-1', 'as above (abiotic term P.calcif is a model device)', true);
-add('  of which animals (corals)', kgCa(animCal) * yr / PLAN, 0, 1e9, 'kg CaCO3 m-2 yr-1', 'Perry et al. 2008 coral-dominated reef 1-10 where cover is high', true);
-add('  of which CCA', kgCa(ccaCal) * yr / PLAN, 0, 1e9, 'kg CaCO3 m-2 yr-1', 'Chisholm 2000: CCA ~ 0.5-1.5', true);
-add('Gross primary production (planform)', gC(gpp) / PLAN / days, 1, 10, 'g C m-2 d-1', 'Kinsey 1985; Hatcher 1988, 1990 (reef flat/slope 1-10)');
-add('Net community production (GPP - R)', gC(gpp - resp) / PLAN / days, -1, 1, 'g C m-2 d-1', 'Kinsey 1985; Gattuso et al. 1998 (reefs near balance)');
-add('GPP : R ratio', gpp / resp, 0.7, 1.3, '-', 'Gattuso et al. 1998; Hatcher 1990 (P/R ~ 1)');
-add('Fish P:B (tissue C)', pb('fish'), 0.3, 3, 'yr-1', 'Opitz 1996 (Caribbean reef Ecopath); Morais & Bellwood 2018');
-add('Mobile invertebrate P:B', pb('mobile inverts'), 0.5, 10, 'yr-1', 'Opitz 1996; Brey 2001 (small benthic inverts, wide)', true);
-add('Sessile invertebrate P:B', pb('sessile inverts'), 0.1, 5, 'yr-1', 'Opitz 1996 (low confidence)', true);
-add('Coral tissue P:B', pb('coral'), 0.1, 1, 'yr-1', 'Opitz 1996 (low confidence)', true);
-add('All animals P:B', allProd / ((allB0 + allB1) / 2) * yr, 0.3, 5, 'yr-1', 'Opitz 1996 (consumer groups)', true);
-add('Turf+mat net P:B', turfPB, 0.03, 0.3, 'd-1', 'Hatcher 1988; Klumpp & McKinnon 1992 (turf turnover days to weeks)', true);
+add('  of which animals (corals)', kgCa(animCal) * yr / PLAN, 0, 1e9, 'kg CaCO3 m-2 yr-1', 'Kinsey 1985 / Smith 1983 zone standard: continuous coral ~10; Perry et al. 2008, Carbonate budgets and reef production states (range not verified)', true);
+add('  of which CCA', kgCa(ccaCal) * yr / PLAN, 0, 1e9, 'kg CaCO3 m-2 yr-1', 'Chisholm 2000, Calcification by crustose coralline algae on the northern GBR: 4.1-28.1 g m-2 d-1 = ~1.5-10 kg m-2 yr-1 at 100% CCA cover', true);
+add('Gross primary production (planform)', gC(gpp) / PLAN / days, 1, 20, 'g C m-2 d-1', 'Kinsey 1985 standard reef flat 6-8; Lewis 1977 / Sournia 1977 reviews 3.4-20; sand/rubble ~1-2.5 (0.1-0.2 mol C); Hatcher 1988, Primary productivity of coral reefs: a beggar\'s banquet');
+add('Net community production (GPP - R)', gC(gpp - resp) / PLAN / days, -1, 1, 'g C m-2 d-1', 'Gattuso et al. 1998, Carbon and carbonate metabolism in coastal aquatic ecosystems; Gattuso et al. 1999 PNAS, community metabolism and the reef CO2 debate (reef flats Pn ~ 0)');
+add('GPP : R ratio', gpp / resp, 0.7, 1.3, '-', 'Kinsey 1985 (P/R ~ 1); Gattuso et al. 1999 PNAS (reef flats Pg/R ~ 1); Atkinson & Falter 2003, Coral reefs (sand back-reef GPP/R < 1)');
+add('Fish P:B (tissue C)', pb('fish'), 0.3, 3, 'yr-1', 'Opitz 1996, Trophic interactions in Caribbean coral reefs (Ecopath; values not verified); Morais et al. 2020, Severe coral loss shifts energetic dynamics on a coral reef (turnover metric)');
+add('Mobile invertebrate P:B', pb('mobile inverts'), 0.5, 10, 'yr-1', 'Opitz 1996; Brey 2001, Population dynamics in benthic invertebrates (wide; range not verified)', true);
+add('Sessile invertebrate P:B', pb('sessile inverts'), 0.1, 5, 'yr-1', 'Opitz 1996 (low confidence; not verified)', true);
+add('Coral tissue P:B', pb('coral'), 0.1, 1, 'yr-1', 'Opitz 1996 (low confidence; not verified)', true);
+add('All animals P:B', allProd / ((allB0 + allB1) / 2) * yr, 0.3, 5, 'yr-1', 'Opitz 1996 (consumer groups; not verified)', true);
+add('Turf+mat net P:B', turfPB, 0.03, 0.3, 'd-1', 'Klumpp & McKinnon 1992, Community structure, biomass and productivity of epilithic algal communities on the GBR; Tebbett & Bellwood 2021, Algal turf productivity on coral reefs: a meta-analysis (turnover range not verified)', true);
 add('Living species (count>0)', nsp, 150, 1e9, 'species', 'ROADMAP M11 target after 2 sim-years (snapshot-dependent)');
 
 const f2 = x => !Number.isFinite(x) ? 'n/a' : Math.abs(x) >= 1000 || (Math.abs(x) < 0.01 && x !== 0) ? x.toExponential(2) : x.toFixed(2);
@@ -141,5 +143,5 @@ console.log('quantity | model | literature range | unit | status | citation');
 for (const r of rows) console.log(`${r.q} | ${f2(r.v)} | ${r.hi >= 1e9 ? '>= ' + r.lo : r.lo + ' - ' + r.hi} | ${r.unit} | ${r.st} | ${r.cite}`);
 console.log(`components (mmol C over window): GPP plankton ${planktonG.toFixed(0)} plants ${plantG.toFixed(0)} benthos ${acc.bnGpp.toFixed(0)} symbionts ${symGpp.toFixed(0)} | R plankton+bac ${planktonR.toFixed(0)} plants ${plantR.toFixed(0)} benthos ${acc.bnResp.toFixed(0)} animals ${acc.animResp.toFixed(0)}`);
 console.log(`calcification mmol: animals ${animCal.toFixed(0)} plants ${plantCal.toFixed(0)} CCA ${ccaCal.toFixed(0)} abiotic ${acc.abio.toFixed(0)}; animal tissue C mmol start->end ${GROUPS.map(g => g + ' ' + B0[g].toFixed(0) + '->' + B1[g].toFixed(0)).join(', ')}`);
-console.log('Short windows are noisy (P:B especially). Citation ranges are from memory of the cited works: verify before quoting in Methods.');
+console.log('Short windows are noisy (P:B especially). Calcification, CCA, GPP and P/R ranges checked against public sources (2026-12); P:B ranges marked "not verified" still need the primary papers before quoting in Methods.');
 process.exit(0);
