@@ -15,6 +15,11 @@ if (q.has('days')) { const d = +q.get('days'); while (sim.day < d) sim.advance(6
 const proto = b.fish.find(f => f.sp === b.fish[0].sp);
 const per = +(q.get('n') || 1);
 let geno = q.has('live') ? [] : Object.keys(BODY_TEMPLATES).flatMap(k => Array.from({ length: per }, () => ({ key: k, dev: founderDevGenome(k, rng) })));
+// ?file=data/gallery/x.json: evolved bodies dumped by tools/evo-sandbox.mjs (DUMP=...), for renderer regression images
+if (q.has('file')) {
+  const list = JSON.parse(await (await fetch(q.get('file'))).text(), (k, v) => v && v.f32 ? Float32Array.from(v.f32) : v);
+  const pick = q.get('pick'); geno = list.filter(e => !pick || e.label.includes(pick)).slice(0, +(q.get('max') || 12)).map(e => ({ key: e.label, dev: e.dev }));
+}
 const only = q.get('only'); if (only) geno = geno.filter(g => only.split(',').includes(g.key));
 if (!q.has('live')) b.fish.length = 0; if (!q.has('plants')) b.plants.length = 0;
 const n = geno.length;

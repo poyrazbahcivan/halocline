@@ -30,6 +30,7 @@ const events = new Map();
 const gamete = p => { const h = meiosis(p.g, rng); for (const e of mutate(h, rng, innov, portsOf)) events.set(e, (events.get(e) || 0) + 1); return h; };
 const tourney = () => { let b = pop[rng.int(pop.length)]; for (let k = 0; k < 2; k++) { const o = pop[rng.int(pop.length)]; if (o.fit > b.fit) b = o; } return b; };
 const t0 = Date.now();
+const DUMP = process.env.DUMP, dump = [];
 const kinds0 = new Set(); for (const p of pop) for (const k of p.body.modKinds) kinds0.add(KIND[k]);
 const novel = new Map();                              // part kinds absent from the founders, held by > 5 % of the population
 for (let gen = 0; gen <= +G; gen++) {
@@ -46,6 +47,8 @@ for (let gen = 0; gen <= +G; gen++) {
     console.log(`gen ${String(gen).padStart(4)}  fit mean ${mean.toFixed(2)} best ${best.fit.toFixed(2)}  distance from founder ${dist.toFixed(2)}  disparity ${disp.toFixed(3)}  genes ${best.g.a.length}`);
     console.log(`          best: ${describe(best.body)} -> ${abilities(best.c)}`);
     console.log(`          part kinds present (individuals): ${[...kinds].map(([k, n]) => k + ':' + n).join(' ')}`);
+    // gallery dump (P0): the best body and 3 random ones at each checkpoint, for renderer regression images
+    if (DUMP) { dump.push({ label: `${regime} g${gen} best`, dev: best.g }); for (let k = 0; k < 3; k++) dump.push({ label: `${regime} g${gen} r${k}`, dev: pop[rng.int(pop.length)].g }); }
   }
   const next = [];
   while (next.length < pop.length) { const m = tourney(), f = tourney(); next.push(make({ a: gamete(m), b: gamete(f) })); }
@@ -54,3 +57,8 @@ for (let gen = 0; gen <= +G; gen++) {
 console.log(`\nstructural mutation events (all gametes): ${[...events].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([e, n]) => `${e} ×${n}`).join('; ')}`);
 console.log(`new part kinds (> 5 % of population): ${[...novel].map(([k, t]) => `${k} first gen ${t.first}, still present at gen ${t.last} (${t.seen} samples)`).join('; ') || 'none'}`);
 console.log(`time ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+if (DUMP) {   // typed arrays as {f32: [...]}: js/gallery.js revives them
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(DUMP, JSON.stringify(dump, (k, v) => ArrayBuffer.isView(v) ? { f32: Array.from(v) } : v));
+  console.log(`gallery dump: ${dump.length} bodies -> ${DUMP}`);
+}
