@@ -498,9 +498,9 @@ export class Environment {
       const d = this.dep[k], a = F[k];
       for (let c = 0; c <= N; c++) {
         if (d[c] === 0) continue;
-        const vol = c === N ? P.filterVol : VC;
-        a[c] = Math.max(0, a[c] + d[c] / vol);
-        d[c] = 0;
+        const vol = c === N ? P.filterVol : VC, v = a[c] + d[c] / vol;
+        // an uptake larger than the cell holds is not conjured up: the shortfall stays owed until the next step
+        if (v >= 0) { a[c] = v; d[c] = 0; } else { a[c] = 0; d[c] = v * vol; }
       }
     }
   }
@@ -549,6 +549,8 @@ export class Environment {
         PHY -= G * fp; BAC -= G * (1 - fp) / Math.max(1e-6, P.zooPrefBac) * P.zooPrefBac;
         const ass = P.zooAE * G, growth = P.zooNGE * ass, r = ass - growth;
         ZOO += growth; DET += G - ass;
+        const gb = G * (1 - fp);                         // bacterial C eaten (C:N 5, C:P 80) becomes Redfield matter
+        NH4 += gb * (1 / 5 - NC); PO4 += gb * (1 / 80 - PC); TA += gb * (1 / 5 - NC) - gb * (1 / 80 - PC);
         DIC += r; O2 -= r; NH4 += r * NC; PO4 += r * PC; TA += r * NC - r * PC; resp += r;
       }
       const m = Math.min(ZOO * 0.5, P.zooMort * ZOO * ZOO * dtd);
@@ -566,14 +568,15 @@ export class Environment {
       let U = P.bacMu * Math.pow(1.07, th) * BAC * DOC / (P.bacKs + DOC) * (O2 / (O2 + 8)) * dtd;
       U = Math.min(U, 0.8 * DOC, 0.8 * O2 / Math.max(0.05, 1 - P.bacBGE) + 1e-9);
       if (U > 0) {
-        const grow = P.bacBGE * U, r = U - grow;
+        // growth efficiency falls when N or P for new biomass runs short (excess carbon is respired; Goldman et al. 1987)
+        const grow = Math.max(0, Math.min(P.bacBGE * U, 5 * (U * NC + 0.8 * NH4), 80 * (U * PC + 0.8 * PO4))), r = U - grow;
         DOC -= U; BAC += grow; DIC += r; O2 -= r; resp += r;
         const nMin = U * NC - grow / 5, pMin = U * PC - grow / 80;
-        if (nMin >= 0) { NH4 += nMin; TA += nMin; } else { const im = Math.min(-nMin, 0.8 * NH4); NH4 -= im; TA -= im; }
-        if (pMin >= 0) { PO4 += pMin; TA -= pMin; } else { PO4 -= Math.min(-pMin, 0.8 * PO4); }
+        NH4 += nMin; TA += nMin; PO4 += pMin; TA -= pMin;
       }
       const m = P.bacMort * BAC * dtd;
       BAC -= m; DOC += 0.5 * m; DET += 0.5 * m;
+      NH4 += m * (1 / 5 - NC); TA += m * (1 / 5 - NC); PO4 += m * (1 / 80 - PC); TA -= m * (1 / 80 - PC);
     }
 
     // --- nitrification in biofilm (double Monod; attached biomass with surface carrying capacity)
@@ -583,15 +586,18 @@ export class Environment {
       let rN = (P.aobMu / P.aobYield) * AOB * NH4 / (P.aobKsN + NH4) * O2 / (P.aobKsO + O2) * thn * dtd;
       rN = Math.min(rN, 0.9 * NH4, 0.9 * O2 / 1.5, 0.45 * TA);
       NH4 -= rN; NO2 += rN; O2 -= 1.5 * rN; TA -= 2 * rN;
-      const fix = P.aobYield * rN * Math.max(0, 1 - AOB / Math.max(1e-6, cap));
-      AOB += fix - P.nitrDecay * AOB * dtd; DIC -= fix;
+      const seed = 1e-4 * cap;                         // seed population persists in the biofilm (decay stops there)
+      const fix = Math.min(P.aobYield * rN * Math.max(0, 1 - AOB / Math.max(1e-6, cap)), 4 * NH4, 60 * PO4);
+      const dA = P.nitrDecay * Math.max(0, AOB - seed) * dtd;
+      AOB += fix - dA; DIC -= fix; NH4 -= fix / 5; PO4 -= fix / 80; TA -= fix / 5 - fix / 80;
       let rO = (P.nobMu / P.nobYield) * NOB * NO2 / (P.nobKsN + NO2) * O2 / (P.nobKsO + O2) * thn * dtd;
       rO = Math.min(rO, 0.9 * NO2, 0.9 * O2 / 0.5);
       NO2 -= rO; NO3 += rO; O2 -= 0.5 * rO;
-      const fix2 = P.nobYield * rO * Math.max(0, 1 - NOB / Math.max(1e-6, cap));
-      NOB += fix2 - P.nitrDecay * NOB * dtd; DIC -= fix2;
-      if (AOB < 1e-4 * cap) AOB = 1e-4 * cap;   // seed population persists in the biofilm
-      if (NOB < 1e-4 * cap) NOB = 1e-4 * cap;
+      const fix2 = Math.min(P.nobYield * rO * Math.max(0, 1 - NOB / Math.max(1e-6, cap)), 4 * NH4, 60 * PO4);
+      const dB = P.nitrDecay * Math.max(0, NOB - seed) * dtd;
+      NOB += fix2 - dB; DIC -= fix2; NH4 -= fix2 / 5; PO4 -= fix2 / 80; TA -= fix2 / 5 - fix2 / 80;
+      // dead nitrifier biomass becomes organic matter (N and P above Redfield mineralised)
+      const dd = dA + dB; DOC += dd; NH4 += dd * (1 / 5 - NC); PO4 += dd * (1 / 80 - PC); TA += dd * (1 / 5 - NC) - dd * (1 / 80 - PC);
     }
 
     // --- pathogen decay
@@ -765,7 +771,15 @@ export class Environment {
       this.carb(N, res);
       F.DIC[N] = Math.max(0, F.DIC[N] + fr * (res.K0 * P.pCO2atm - res.CO2));
     }
-    // refugium macroalgae: nutrient export by harvest, photosynthetic O2, carbon uptake
+    this.refugium(dtBio);
+    this.copepods(dtBio);
+    this.pump(dtBio);
+  }
+
+  // refugium macroalgae: nutrient export by harvest, photosynthetic O2, carbon uptake (a system boundary: the keeper
+  // harvests the algae)
+  refugium(dtBio) {
+    const F = this.f;
     {
       const lvl = 1 - this.lightLevel, DIN = F.NH4[N] + F.NO3[N];
       if (P.refugN > 0 && lvl > 0 && DIN > 0) {
@@ -778,6 +792,10 @@ export class Environment {
         this.flux.refug = (this.flux.refug || 0) + up;
       }
     }
+  }
+
+  copepods(dtBio) {
+    const F = this.f;
     // benthic harpacticoid copepods grazing the epiphytic microalgae of the refugium.
     // Epiphyte production is light- and nutrient-driven (DIC, DIN, PO4 -> O2); copepod
     // growth is logistic; nauplii drift into the water and reach the display tank.
@@ -795,10 +813,15 @@ export class Environment {
       F.NH4[N] = Math.max(0, F.NH4[N] - nUp * fNH / Vf0 + resp * 16 / 106 / Vf0);
       F.NO3[N] = Math.max(0, F.NO3[N] - nUp * (1 - fNH) / Vf0);
       F.PO4[N] = Math.max(0, F.PO4[N] - (ing - resp) / 106 / Vf0);
-      const exp = 0.35 * Zr * dtd;
-      this.refZ = Math.max(1, Zr + g - exp - 0.02 * Zr * dtd);
-      F.ZOO[N] += exp / Vf0;
+      const exp = 0.35 * Zr * dtd, mort = 0.02 * Zr * dtd;
+      this.refZ = Zr + g - exp - mort;
+      F.ZOO[N] += exp / Vf0; F.DET[N] += mort / Vf0;
     }
+  }
+
+  // sump circulation: intake -> sump -> return jet, with the skimmer (export: a system boundary) and UV
+  pump(dtBio) {
+    const Q = P.filterTurnover * this.volume / 3600, F = this.f;
     if (Q <= 0 || !P.pumpOn) return;
     const Vf = P.filterVol;
     if (!this.returnCells) {
@@ -819,7 +842,8 @@ export class Environment {
         const cf = a[N];
         const cfNew = cf + (cin - cf) * mix;
         a[N] = cfNew;
-        const cOut = 0.5 * (cf + cfNew);
+        // mean outflow concentration over the pass, chosen so the sump gains exactly what the tank loses
+        const cOut = cin - (cfNew - cf) * Vf / q;
         // return jet mixes the nozzle region toward sump water
         let cret = 0;
         for (const c of rc) { const m = Math.min(0.9, q * rw[c] / VC); cret += a[c] * rw[c]; a[c] += (cOut - a[c]) * m; }
@@ -831,12 +855,21 @@ export class Environment {
       const pass = q / Vf;
       if (P.skimOn && P.skimEff > 0) {
         const r = Math.min(0.95, P.skimEff * pass);
-        for (const [k, sel] of [['DOC', 1], ['DET', 1], ['PHY', 0.15], ['BAC', 0.15]]) { const m = F[k][N] * r * sel; this.flux.skim += m * Vf; F[k][N] -= m; }
+        for (const [k, sel] of [['DOC', 1], ['DET', 1], ['PHY', 0.15], ['BAC', 0.15]]) {
+          const m = F[k][N] * r * sel; this.flux.skim += m * Vf; F[k][N] -= m;
+          this.flux.skimN = (this.flux.skimN || 0) + m * Vf * (k === 'BAC' ? 1 / 5 : 16 / 106);
+          this.flux.skimP = (this.flux.skimP || 0) + m * Vf * (k === 'BAC' ? 1 / 80 : 1 / 106);
+        }
       }
-      F.ZOO[N] *= 1 - P.zooShear * mix;                    // pump shear mortality per pass (adults largely avoid the overflow)
+      const zs = F.ZOO[N] * P.zooShear * mix;              // pump shear mortality per pass (adults largely avoid the overflow)
+      F.ZOO[N] -= zs; F.DET[N] += zs;
       if (P.uvOn && P.uvKill > 0) {
         const r = Math.min(0.98, P.uvKill * pass);
-        F.PATH[N] *= 1 - r; F.BAC[N] *= 1 - 0.5 * r; F.PHY[N] *= 1 - 0.5 * r;
+        F.PATH[N] *= 1 - r;
+        // UV-killed cells become organic matter (bacterial N and P above Redfield mineralised)
+        const kb = F.BAC[N] * 0.5 * r, kp = F.PHY[N] * 0.5 * r;
+        F.BAC[N] -= kb; F.PHY[N] -= kp; F.DOC[N] += kb; F.DET[N] += kp;
+        F.NH4[N] += kb * (1 / 5 - 16 / 106); F.PO4[N] += kb * (1 / 80 - 1 / 106);
       }
     }
   }

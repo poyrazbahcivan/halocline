@@ -13,6 +13,9 @@ import { hypot2, hypot3 } from './fmath.js';
 
 const KB = 8.617e-5;
 const JC = 467;                 // J per mmol organic C
+const NCR = 16 / 106, PCR = 1 / 106;   // Redfield N:C and P:C of tissue and detritus
+// pellet N and P per joule (18 kJ per g dry feed): protein is 16 % N
+export const pelletN = () => P.feedProtein * 0.16 / 14 * 1000 / 18000, pelletP = () => P.feedP / 31 * 1000 / 18000;
 const RHO_FISH = 1.05e6;        // g m⁻³
 const ATTN = 48, HC = 0.2, HX = Math.ceil(LX / HC) + 1, HY = Math.ceil(LY / HC) + 1;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -217,6 +220,13 @@ export class Biota {
     return pl;
   }
   /** Apply a shoot's genome to its form (new blades follow it; existing blades keep their size). */
+  /** Shorten a plant's blades by C mmol of tissue in total (a recruit its parent could not fully supply). */
+  shrinkPlant(pl, C) {
+    let need = C / pl.dens;
+    for (const b of pl.blades) { const dl = Math.min(b.len, need); b.len -= dl; need -= dl; if (need <= 0) break; }
+    pl.blades = pl.blades.filter(b => b.len > 0);
+    pl.C = pl.blades.reduce((s, b) => s + b.len, 0) * pl.dens;
+  }
   plantForm(pl) {
     if (!pl.g) pl.g = founderPlantG(pl.type, this.rng);
     const ph = plantPhen(pl.type, pl.g);
@@ -850,6 +860,7 @@ export class Biota {
         if (bite <= 0) break;
         p.E -= bite; f.gut += bite * 0.78; f.ate += bite;
         env.dep.DET[c] += bite * 0.22 / JC;
+        this.pelletExcess(c, bite);
         this.addFlow('pellet', f.sp, bite);
         if (p.E <= 0.5) f.tgt = null;
         break;
@@ -858,6 +869,7 @@ export class Biota {
         const e = tg.ref; if (e.dead) break;
         e.dead = true; e.cause = 'predation';
         f.gut += e.E * f.aeAnimal; f.ate += e.E;
+        env.dep.DET[c] += e.E * (1 - f.aeAnimal) / JC;
         this.addFlow('egg:' + e.sp, f.sp, e.E);
         f.tgt = null;
         break;
@@ -903,6 +915,7 @@ export class Biota {
       case 'corpse': {
         const co = tg.ref; const bite = Math.min(co.E, space / (f.aeAnimal * 0.8) + 1);
         co.E -= bite; f.gut += bite * f.aeAnimal * 0.8; f.ate += bite;
+        env.dep.DET[c] += bite * (1 - f.aeAnimal * 0.8) / JC;
         this.addFlow('corpse', f.sp, bite);
         if (co.E <= 0) f.tgt = null;
         break;
@@ -923,7 +936,7 @@ export class Biota {
         // stinging tentacles and venomous spines hurt the attacker whether or not the strike succeeds
         if (prey.cap && (prey.cap.sting > 0.2 || prey.cap.venom > 0.2)) { f.pain = Math.min(1, f.pain + 0.5 * Math.max(prey.cap.sting, prey.cap.venom)); f.health -= 0.02 * Math.max(prey.cap.sting, prey.cap.venom); }
         if (this.rng.f() < p) {
-          const J = prey.M * P.eDens + prey.E + prey.repro;
+          const J = prey.M * P.eDens + prey.E + prey.repro + prey.gut;
           const eaten = Math.min(J, 2.5 * gutCap - f.gut + 1);
           f.gut += eaten * f.aeAnimal; f.ate += eaten; f.kills++;
           env.dep.DET[c] += (J - eaten * f.aeAnimal) / JC;
@@ -940,10 +953,11 @@ export class Biota {
 
   // Grazers crop the epiphytic film first (a mesograzer–epiphyte–seagrass mutualism: cleaning
   // removes shading) and bite into leaf tissue only for the remainder, tallest blades first.
-  grazePlant(pl, C) {
-    const epiC = pl.epi * pl.C * 0.15;
-    const fromEpi = Math.min(C, epiC * 0.5);
-    if (epiC > 0) pl.epi *= 1 - fromEpi / epiC;
+  /** Remove C mmol of tissue (epiphytes first unless tissueOnly) from a plant; returns what was removed. */
+  grazePlant(pl, C, tissueOnly = false) {
+    const epiC = pl.epiC ?? pl.epi * pl.C * 0.15;
+    const fromEpi = tissueOnly ? 0 : Math.min(C, epiC * 0.5);
+    if (epiC > 0) { pl.epi *= 1 - fromEpi / epiC; pl.epiC = epiC - fromEpi; }
     let need = (C - fromEpi);
     const bl = pl.blades.slice().sort((a, b) => b.len - a.len);
     for (const b of bl) {
@@ -953,8 +967,8 @@ export class Biota {
       if (need <= 1e-9) break;
     }
     const tissue = C - fromEpi - need;
-    pl.C = Math.max(0, pl.C - tissue); pl.grazed += C;
-    if (this.pstat) this.pstat.graze += tissue;
+    pl.C = Math.max(0, pl.C - tissue); if (!tissueOnly) pl.grazed += C;
+    if (this.pstat && !tissueOnly) this.pstat.graze += tissue;
     return fromEpi + tissue;
   }
 
@@ -1004,11 +1018,13 @@ export class Biota {
     }
     f.met = (smr + swim) * 86400;
     const cap = this.reserveCap(f);
+    let burn = 0;                                      // assimilate respired beyond maintenance (growth overhead, surplus)
     if (net > 0) {
       let toRepro = 0;
       if (f.mature) toRepro = net * (1 - ph.kappa) * (f.male ? 0.25 : 1);
       net -= toRepro;
       if (!f.male) f.repro += toRepro;
+      else env.dep.DOC[c] += toRepro / JC;          // milt and seminal products leave the body as dissolved organics
       // reserve first, growth second (growth costs 30 % overhead)
       const fill = Math.min(net, Math.max(0, cap - f.E));
       f.E += fill; net -= fill;
@@ -1028,25 +1044,27 @@ export class Biota {
           Ff.TA[c] -= 2 * used / VC; Ff.DIC[c] -= used / VC;
           this.calcified = (this.calcified || 0) + used;
         }
-        f.M += dM; net -= dM * P.eDens * 1.3;
+        f.M += dM; net -= dM * P.eDens * 1.3; burn += dM * P.eDens * 0.3;
         if (f.M > f.Mpeak) f.Mpeak = f.M;
       }
-      if (net > 0) f.E = Math.min(cap * 1.15, f.E + net);
+      if (net > 0) { const keep = Math.min(net, Math.max(0, cap * 1.15 - f.E)); f.E += keep; burn += net - keep; }
     } else {
       f.E += net;
       if (f.E < 0) {
         f.M += f.E / P.eDens; f.E = 0;
         f.health -= 0.4 * dtd;
-        if (f.M < 0.55 * f.Mpeak || f.M <= 1e-4) { this.kill(f, 'starvation', day, true); return; }
+        if (f.M < 0.55 * f.Mpeak || f.M <= 1e-4) { this.respire(c, smr * dts + swim * dts + sda + burn); this.kill(f, 'starvation', day, true); return; }
       }
     }
     f.L = this.lengthOf(f);
     // respiration products to the grid
-    const J = smr * dts + swim * dts + sda;
-    const mmolO2 = J / P.oxyCal / 32;
+    // (+ growth overhead and surplus assimilate burned off this step; products in proportion to the carbon burned,
+    // since tissue is Redfield organic matter: effective RQ 0.93 and ammonia quotient 0.14, both in the measured range)
+    const J = smr * dts + swim * dts + sda + burn;
+    const mmolO2 = J / P.oxyCal / 32, Cb = J / JC;
     const dep = env.dep;
-    dep.O2[c] -= mmolO2; dep.DIC[c] += P.rq * mmolO2;
-    dep.NH4[c] += P.aq * mmolO2; dep.TA[c] += P.aq * mmolO2; dep.PO4[c] += P.aq / 16 * mmolO2;
+    dep.O2[c] -= mmolO2; dep.DIC[c] += Cb;
+    dep.NH4[c] += Cb * NCR; dep.TA[c] += Cb * NCR; dep.PO4[c] += Cb * PCR;
     // ---- toxicology and environmental stress
     let dmg = 0, cause = null, big = 0;
     const pH = env.pH[c];
@@ -1117,7 +1135,7 @@ export class Biota {
     if (n < 1) return;
     fem.repro -= n * fem.ph.eggE;
     fem.lastSpawn = day; fem.eggsLaid += n; male.eggsLaid += n;
-    male.E = Math.max(0, male.E - male.M * P.eDens * 0.01);
+    { const milt = Math.min(male.E, male.M * P.eDens * 0.01); male.E -= milt; this.env.dep.DOC[this.env.cellAt(male.x, male.y)] += milt / JC; }
     const dist = geneticDistance(fem.g, male.g) + P.devDistW * devDistance(fem.g, male.g);
     const viab = 1 / (1 + Math.pow(dist / P.hybridD50, 4));
     // spawning site: bed or vegetation
@@ -1169,9 +1187,21 @@ export class Biota {
     this.deathsRecent[cause] = (this.deathsRecent[cause] || 0) + 1;
     clearVecCache(f.id);
     if (corpse) {
-      this.corpses.push({ x: f.x, y: f.y, z: f.z, E: f.M * P.eDens + f.E + f.repro, M: f.M, ph: f.ph, L: f.L, yaw: f.yaw, sp: f.sp, age: 0, infected: f.infected, id: f.id, male: f.male });
+      this.corpses.push({ x: f.x, y: f.y, z: f.z, E: f.M * P.eDens + f.E + f.repro + f.gut, M: f.M, ph: f.ph, L: f.L, yaw: f.yaw, sp: f.sp, age: 0, infected: f.infected, id: f.id, male: f.male });
     }
     this.sim.onDeath(f);
+  }
+
+  /** Aerobic respiration of J joules of Redfield organic matter in cell c (deposited with the next chemistry step). */
+  respire(c, J) {
+    if (!(J > 0)) return;
+    const dep = this.env.dep, Cb = J / JC;
+    dep.O2[c] -= J / P.oxyCal / 32; dep.DIC[c] += Cb; dep.NH4[c] += Cb * NCR; dep.TA[c] += Cb * NCR; dep.PO4[c] += Cb * PCR;
+  }
+  /** Pellet matter of energy dE turned into Redfield organic matter: its N and P above Redfield leave as NH4 and PO4. */
+  pelletExcess(c, dE) {
+    const C = dE / JC, dep = this.env.dep;
+    dep.NH4[c] += dE * pelletN() - C * NCR; dep.PO4[c] += dE * pelletP() - C * PCR;
   }
 
   // ------------------------------------------------------------------ biological-clock updates
@@ -1200,7 +1230,8 @@ export class Biota {
         if (this.fish.length < P.maxFish) {
           const M0 = e.E * 0.72 / P.eDens;
           const f = this.makeFish(e.g, e.sp, e.x, e.y + 0.01, e.z, M0, e.gen, e.mom, e.dad, day);
-          f.E = this.reserveCap(f) * 0.9;
+          f.E = Math.min(this.reserveCap(f) * 0.9, e.E * 0.28);                 // yolk left as the larva's reserve
+          this.respire(c, e.E * 0.28 - f.E);                                     // the rest burned in development
           if (e.symTol !== undefined) f.symTol = e.symTol;
           if (f.sessile) this.settleLarva(f, e);
           this.fish.push(f);
@@ -1235,9 +1266,12 @@ export class Biota {
       const fN = Math.max(DIN / (ksN + DIN), pwN / (ksN * 3 + pwN));
       const fP = Math.max(PO4 / (ksP + PO4), pwP / (ksP * 3 + pwP));
       {
-        const e0 = pl.epi;
         pl.epi += ((clamp((DIN / 12 + PO4 / 0.6) * 0.35 * P.macEpi, 0, 1) * (I > 30 ? 1 : 0.3)) - pl.epi) * Math.min(1, 0.25 * dtd);
-        const dE = (pl.epi - e0) * pl.C * 0.15;             // epiphyte carbon (mmol C): uptake or sloughing
+        // epiphyte carbon (mmol C) is the cover times the host's surface (0.15 C per unit host C); the change since
+        // the last update (cover and host growth both count) is drawn from or sloughed into the water
+        const e0C = pl.epiC ?? pl.epi * pl.C * 0.15;
+        pl.epiC = pl.epi * pl.C * 0.15;
+        const dE = pl.epiC - e0C;
         if (dE > 0) { env.dep.DIC[cm] -= dE; env.dep.O2[cm] += dE; env.dep.NO3[cm] -= dE * NC; env.dep.PO4[cm] -= dE / 106; }
         else env.dep.DET[cm] -= dE;
       }
@@ -1285,8 +1319,8 @@ export class Biota {
         if (grow.length) {
           const per = netC / grow.length / pl.dens;
           for (const b of grow) b.len = Math.min(b.max, b.len + per);
-        } else if (pl.blades.length < pl.maxBlades && netC > 0) pl.blades.push(this.newBlade(pl, 0.02));
-        else ps.wasted += netC;
+        } else if (pl.blades.length < pl.maxBlades && netC > 0) { const nb = this.newBlade(pl, 0.02); pl.blades.push(nb); ps.wasted += netC - nb.len * pl.dens; dep.DOC[cm] += netC - nb.len * pl.dens; }
+        else { ps.wasted += netC; dep.DOC[cm] += netC; }   // a full-grown shoot exudes the surplus (dissolved organics)
       } else {
         let need = -netC / pl.dens;
         for (const b of pl.blades) { const dl = Math.min(b.len * 0.5, need); b.len -= dl; need -= dl; if (need <= 0) break; }
@@ -1297,7 +1331,7 @@ export class Biota {
       if (pl.blades.length > 2 && r.f() < dtd * 0.05) {
         let oi = 0; for (let k = 1; k < pl.blades.length; k++) if (pl.blades[k].age > pl.blades[oi].age) oi = k;
         const ob = pl.blades[oi];
-        env.dep.DET[env.cellAt(pl.x, pl.yb + ob.len * 0.5)] += ob.len * pl.dens * 0.5;
+        env.dep.DET[env.cellAt(pl.x, pl.yb + ob.len * 0.5)] += ob.len * pl.dens;
         ps.shed += ob.len * pl.dens;
         pl.blades.splice(oi, 1);
       }
@@ -1313,7 +1347,7 @@ export class Biota {
           env.canopy[cc] += area / n;
         }
       }
-      if (pl.C < 0.25 || !pl.blades.length) { env.dep.DET[cm] += pl.C; ps.died += pl.C; continue; }
+      if (pl.C < 0.25 || !pl.blades.length) { env.dep.DET[cm] += pl.C + (pl.epiC || 0); ps.died += pl.C; continue; }
       // clonal recruitment
       if (this.plants.length + born.length < 150 && r.f() < P.macSpread * pl.health * dtd * (pl.C / (pl.maxBlades * pl.maxLen * pl.dens))) {
         let g;
@@ -1322,14 +1356,18 @@ export class Biota {
           g = mates.length ? crossPlantG(pl.g, mates[r.int(mates.length)].g, r) : clonePlantG(pl.g, r);
         } else g = clonePlantG(pl.g, r);               // rhizome / runner / fragment
         const disp = r.f() < P.plantSex ? 0.8 : 0.3;
-        born.push([pl.type, pl.x + (r.f() - 0.5) * disp, pl.z + (r.f() - 0.5) * disp * 0.8, g]);
+        born.push([pl.type, pl.x + (r.f() - 0.5) * disp, pl.z + (r.f() - 0.5) * disp * 0.8, g, pl]);
       }
       this.plants[w++] = pl;
     }
     this.plants.length = w;
-    for (const [type, x, z, g] of born) {
+    for (const [type, x, z, g, par] of born) {
       if (x < 0.05 || x > LX - 0.05 || z < 0.05 || z > LZ - 0.05) continue;
-      this.addPlant(type, x, z, 0.15, g);
+      const np = this.addPlant(type, x, z, 0.15, g);
+      if (!np) continue;
+      // the recruit is built from the parent's tissue (runner, fragment or seed reserves)
+      const got = this.grazePlant(par, np.C, true);
+      if (got < np.C) this.shrinkPlant(np, np.C - got);
     }
   }
 
@@ -1372,14 +1410,11 @@ export class Biota {
       if (dE > 0) {
         const C = dE / JC;
         env.dep.DOC[c] += 0.4 * C; env.dep.DET[c] += 0.6 * C;
-        // protein N above Redfield is released directly as ammonium
-        const nPerJ = P.feedProtein * 0.16 / 14 * 1000 / 18000, pPerJ = P.feedP / 31 * 1000 / 18000;
-        env.dep.NH4[c] += Math.max(0, dE * nPerJ - C * 16 / 106);
-        env.dep.PO4[c] += Math.max(0, dE * pPerJ - C / 106);
+        this.pelletExcess(c, dE);                     // protein N and P above Redfield leach as NH4 and PO4
         p.E -= dE;
       }
       if (p.E > 0.5) this.pellets[w++] = p;
-      else env.dep.DET[c] += Math.max(0, p.E) / JC;
+      else if (p.E > 0) { env.dep.DET[c] += p.E / JC; this.pelletExcess(c, p.E); }
     }
     this.pellets.length = w;
   }

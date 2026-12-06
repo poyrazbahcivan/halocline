@@ -80,14 +80,18 @@ export class Benthos {
       F.PO4[c] = Math.max(0, F.PO4[c] - (fixT + fixM) * PC / V);
       F.TA[c] += (nUp * (1 - fNH) - nUp * fNH) / V;
       this.turf[k] += gT; this.mat[k] += gM; gpp += fixT + fixM;
+      env.flux.nfix = (env.flux.nfix || 0) + fixM * NC;          // mat N comes from dissolved N2 (system boundary)
       // CCA: lateral growth into free space, and calcification (CaCO3 uses 2 TA and 1 DIC; Smith & Key 1975)
       this.cca[k] = Math.min(1, this.cca[k] + gC);
       const calc = P.ccaCalc * this.cca[k] * fI * dtd * A;     // mmol CaCO3
       if (calc > 0 && F.TA[c] * V > 4 * calc) { F.TA[c] -= 2 * calc / V; F.DIC[c] -= calc / V; this.calc = (this.calc || 0) + calc; }
       // respiration + sloughing (to detritus)
-      const rT = P.turfResp * Math.pow(1.07, th) * this.turf[k] * dtd, rM = P.turfResp * Math.pow(1.07, th) * this.mat[k] * dtd;
-      const sT = P.turfSlough * this.turf[k] * dtd, sM = P.turfSlough * this.mat[k] * dtd;
-      this.turf[k] = Math.max(0.5, this.turf[k] - rT - sT); this.mat[k] = Math.max(0.2, this.mat[k] - rM - sM);
+      // (losses stop at a residual cover of holdfasts and filaments, from which a patch regrows)
+      let rT = P.turfResp * Math.pow(1.07, th) * this.turf[k] * dtd, rM = P.turfResp * Math.pow(1.07, th) * this.mat[k] * dtd;
+      let sT = P.turfSlough * this.turf[k] * dtd, sM = P.turfSlough * this.mat[k] * dtd;
+      const qT = Math.min(1, Math.max(0, this.turf[k] - 0.5) / (rT + sT + 1e-12)), qM = Math.min(1, Math.max(0, this.mat[k] - 0.2) / (rM + sM + 1e-12));
+      rT *= qT; sT *= qT; rM *= qM; sM *= qM;
+      this.turf[k] -= rT + sT; this.mat[k] -= rM + sM;
       const resp = (rT + rM) * A;
       F.DIC[c] += resp / V; F.O2[c] = Math.max(0, F.O2[c] - resp / V); F.NH4[c] += rT * A * NC / V; F.PO4[c] += (rT + rM) * A * PC / V;
       F.DET[c] += (sT + sM) * A / V; slough += (sT + sM) * A;

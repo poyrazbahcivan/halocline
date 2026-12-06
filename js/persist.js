@@ -154,5 +154,5 @@ export function importSnapshot(text) {
 function changedParams() { const o = {}; for (const p of PARAMS) if (P[p.key] !== p.def) o[p.key] = P[p.key]; return o; }
 function applyParams(snap) {
   for (const p of PARAMS) P[p.key] = p.def;
-  if ((snap.pv || 1) >= 2) Object.assign(P, snap.params || {});
+  if ((snap.pv || 1) >= 2) for (const [k, v] of Object.entries(snap.params || {})) if (k in P) P[k] = v;   // retired keys ignored
 }
