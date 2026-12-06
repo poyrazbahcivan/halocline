@@ -13,7 +13,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 // scale constants fitted by tools/organ-calib.mjs --fit (2026-12-06, 85 founder draws + 80 evolved bodies)
 export const KC = {
-  thrust: 128.2, support: 186.9, anchor: 1156, spineArea: 37.5, shellK: 129, venom: 224.7,
+  thrust: 128.2, support: 186.9, anchor: 1156, spineArea: 37.5, pump: 40, shellK: 129, venom: 224.7,
   sting: 93, filter: 74.9, symb: 191, chemo: 420, mechano: 420, gill: 0.558,
   rough: 0.1946, partMass: 0.4, neural: 428, muscle: 0.03691,
 };
@@ -43,8 +43,8 @@ export function biomech2(body, org = organDescriptors(body)) {
   let finThrust = 0, caudalish = 0, caudalSz = 0, pectSz = 0, fork = 0;
   let legN = 0, legLenSum = 0, legSupport = 0, anchor = 0, burrow = 0;
   let jawSize = -1, jawBite = 0, clawBite = 0, teeth = 0, beak = 0, venomRaw = 0, stingRaw = 0;
-  let jawVenom = 0, stingJaw = 0, filterRaw = 0, meshSum = 0, meshW = 0, symbRaw = 0, eyeSz = 0, nEye = 0, chemo = 0, mechano = 0, gill = 0;
-  let shellRaw = 0, spineRaw = 0, rough = 0, partMass = 0, neural = 0, musV = 0, limbMin = 0;
+  let filterExt = 0, jawVenom = 0, stingJaw = 0, filterRaw = 0, meshSum = 0, meshW = 0, symbRaw = 0, eyeSz = 0, nEye = 0, chemo = 0, mechano = 0, gill = 0;
+  let gasV = 0, pumpRaw = 0, shellRaw = 0, spineRaw = 0, rough = 0, partMass = 0, neural = 0, musV = 0, limbMin = 0;
   for (const d of org) {
     const r = d.r, fb = d.fb, ft = d.ft, fm = d.fm, tox = d.gp[GP.TOX], muc = d.gp[GP.MUC], az = d.a[1], elev = d.a[2], fwd = d.a[3];
     const blade = smooth(0.4, 0.8, r.flat), taper = r.rT / r.r0, pointed = Math.max(0, 1 - taper);
@@ -85,13 +85,22 @@ export function biomech2(body, org = organDescriptors(body)) {
     }
     if (fm[T.MIN] < 0.3) stingRaw += d.St[T.GLA] * tox * (1 - fm[T.MIN]) * KC.sting;
     // ciliated surface clears particles; exposure rises with elevation (Riisgard & Larsen 2010)
-    if (d.St[T.CIL] > 0) { const c = d.St[T.CIL] * (0.5 + elev) * KC.filter; filterRaw += c; if (r.branch > 0) { meshSum += c * d.r.bAng / (Math.PI / 2); meshW += c; } }
+    if (d.St[T.CIL] > 0) { const c = d.St[T.CIL] * (0.5 + elev) * KC.filter; filterRaw += c; if (!(r.open && r.hollow > 0.3)) filterExt += c; if (r.branch > 0) { meshSum += c * d.r.bAng / (Math.PI / 2); meshW += c; } }
     symbRaw += d.St[T.SYM] * (0.3 + elev) * KC.symb;
+    // cavities: a CLOSED cavity with gas-tight lining holds gas (swim bladder, pneumatophore); an OPEN cavity whose
+    // lining beats cilia pumps water through itself (sponge, ascidian branchial sac; Riisgard & Larsen 2010)
+    if (r.hollow > 0 && d.Vc > 0) {
+      if (!r.open) gasV += d.Vc * Math.min(1, fm[T.LIN] / 0.3);
+      else pumpRaw += Math.pow(d.Vc, 2 / 3) * Math.min(1, fm[T.CIL] / 0.3) * KC.pump;
+    }
     // vision: photoreceptor tip; aperture sets light gathering, cup depth sets acuity, elevation the field (Land & Nilsson 2012)
-    if (ft[T.PHO] > 0.3) {
-      nEye++;
+    // graded: a few photoreceptor cells already sense light (a patch), more receptor tissue in a deeper cup resolves
+    // direction and images (Nilsson & Pelger 1994: patch -> cup -> camera is a continuous path)
+    const phoW = Math.min(1, ft[T.PHO] / 0.3);
+    if (phoW > 0.01) {
+      nEye += phoW;
       const acuity = Math.min(1, Math.max(0, (r.hollow - 0.3) / 0.6));
-      eyeSz = Math.max(eyeSz, (r.rT / 0.035) * (0.5 + 0.5 * acuity) * (1 + 0.4 * elev));
+      eyeSz = Math.max(eyeSz, phoW * (r.rT / 0.035) * (0.5 + 0.5 * acuity) * (1 + 0.4 * elev));
     }
     chemo += d.St[T.CHE] * KC.chemo; mechano += d.St[T.MEC] * KC.mechano;
     // gas exchange: thin respiratory surface, ventilated by muscle
@@ -112,7 +121,11 @@ export function biomech2(body, org = organDescriptors(body)) {
   const overload = Math.exp(-Math.max(0, partMass - 0.4) * 4);
   const rho = DENS.mineral * mineralFrac + DENS.muscle * muscleFrac + DENS.soft * (1 - mineralFrac - muscleFrac);
   const L = Math.cbrt(M / (rho * 0.5236 * depthR * widthR)) / 100;
-  const negBuoy = Math.max(0, (rho - RHO_W) / rho);
+  // gas in closed cavities (body-length^3 units -> cm^3) lowers bulk density; gas is secreted against hydrostatic
+  // pressure and diffuses out, so holding it costs energy (Alexander 1966; Pelster 2001)
+  const gasCm3 = gasV * (L * 100) ** 3, gasFrac = Math.min(0.5, gasCm3 / (M / rho + gasCm3));
+  const rhoEff = M / (M / rho + gasCm3);
+  const negBuoy = Math.max(0, (rhoEff - RHO_W) / rhoEff), posBuoy = Math.max(0, (RHO_W - rhoEff) / RHO_W);
   // ---- swimming
   const undulation = (a.elong > 0.45 ? 1 : 0.4) * segMuscle * 0.6 * (1 - mineralFrac);
   const thrust = (finThrust * KC.thrust * 0.35 + undulation) * (0.3 + muscleFrac);
@@ -139,15 +152,17 @@ export function biomech2(body, org = organDescriptors(body)) {
   const sting = (1 - Math.exp(-(stingRaw * 0.5 + stingJaw / 0.3 * 0.2))) * overload;
   if (body.radial) symbRaw += 0.3 * segs.reduce((m, sg) => Math.max(m, sg.p[6]), 0);
   const symb = 3 * (1 - Math.exp(-symbRaw / 3));
-  const filterA = 2.5 * (1 - Math.exp(-filterRaw / 2.5)) * overload;
+  const filterA = 2.5 * (1 - Math.exp(-(filterRaw + pumpRaw) / 2.5)) * overload;
   const mesh = meshW > 0 ? meshSum / meshW : 0.5;
   const venom = 1 - Math.exp(-(venomRaw + 0.5 * jawVenom));
   const carn = Math.min(1, (gape * 0.8 + teeth * 0.4 + Math.min(1, bite) * 0.3 + sting * 0.6) * (1.2 - a.gut));
   const herb = Math.min(1, graze + 0.3 * a.gut);
   const diet = carn / Math.max(1e-3, carn + herb);
   // ---- senses
-  const eye = nEye ? 0.035 + 0.1 * eyeSz : 0.01;
-  const vision = nEye ? 0.15 + 2.5 * eyeSz * (1 + 0.35 * (1 - Math.exp(-(nEye - 1) / 2))) : 0.04;
+  const eye = 0.01 + Math.min(1, nEye) * (0.025 + 0.1 * eyeSz);
+  // light attenuates in water: bigger eyes see farther with sharply diminishing returns (Aksnes & Utne 1997)
+  eyeSz = 1.6 * (1 - Math.exp(-eyeSz / 1.6));
+  const vision = 0.04 + Math.min(1, nEye) * (0.11 + 2.5 * eyeSz * (1 + 0.35 * (1 - Math.exp(-Math.max(0, nEye - 1) / 2))));
   mechano += 0.2;
   // ---- gas exchange
   const skin = 0.6 / Math.max(0.2, Math.cbrt(M)) + 0.3 * flat;
@@ -156,10 +171,10 @@ export function biomech2(body, org = organDescriptors(body)) {
   // ---- defence and costs
   const armour = Math.min(1, shell * 0.6 + segArmour * 0.4 + limbMin * 0.05);
   const deter = Math.min(1, spine * 0.8 + venom * 0.6 + armour * 0.4);
-  const metab = Math.min(4, Math.max(0.45, 0.6 + 0.9 * muscleFrac + 3 * neural + 0.8 * partMass + 0.25 * venom - 0.35 * mineralFrac - 0.4 * sessile));
+  const metab = Math.min(4, Math.max(0.45, 0.6 + 0.9 * muscleFrac + 3 * neural + 0.8 * partMass + 0.25 * venom + 0.6 * gasFrac - 0.35 * mineralFrac - 0.4 * sessile));
   const buildCost = 1 + 0.8 * mineralFrac + 0.3 * venom;
   return {
-    M, L, logMmax: Math.log10(M), depthR, widthR, rho, negBuoy,
+    M, L, logMmax: Math.log10(M), depthR, widthR, rho, rhoEff, negBuoy, posBuoy, gasFrac, pump: pumpRaw, filterExt,
     swimBL, walkBL: walk, sessile, burrow: Math.min(1, burrow), hold,
     gape, bite, teeth, graze, sting, filter: filterA, mesh, venom, diet, carn, herb,
     eye, vision, chemo, mechano, o2cap, pcrit, armour, deter, symb, metab, buildCost, gonad,
