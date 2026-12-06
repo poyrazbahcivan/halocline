@@ -527,6 +527,7 @@ class Science {
       this.row('Max change', dmax, 3, '', { col: C.warm }) +
       this.row('Reward mean m̄', b.mavg || 0, 3, '', { col: C.neu }) +
       this.row('Pain · mode', 0, 0, '', { col: C.neu, txt: `${fmt(f.pain, 2)} · ${String(f.mode || '')}` }) +
+      (f.cnsF != null && f.brain ? this.row('Nervous system', 0, 0, '', { col: C.neu, txt: `${fmt(f.cnsF * 100, 2)} % of mass · ${Math.min(f.brain.N - f.brain.nIn - f.brain.nOut, f.brain.hCap ?? 1e9)}/${f.brain.hCap ?? '–'} hidden neurons · upkeep ×${fmt(f.brainMult, 3)}` }) : '') +
       (f.beh !== undefined && sim.behav ? this.row('Observed behaviour', 0, 0, '', { col: C.warm, txt: `${this.memo('behNames', 20, () => nameClusters(sim))[f.beh] || '…'} (cluster ${f.beh + 1}/${sim.behav.c.length})` }) : '');
     this.after = () => this.paintBrain();
     return html;

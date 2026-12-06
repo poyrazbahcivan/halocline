@@ -11,7 +11,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { Simulation } = await import(join(ROOT, 'js/sim.js'));
 const { exportSnapshot, importSnapshot } = await import(join(ROOT, 'js/persist.js'));
 const { keeper } = await import(join(ROOT, 'js/keeper.js'));
-const { migrateTank, repairFounderIds, completeFishSenses, addGates, internGenes, placeFinsTank } = await import(join(ROOT, 'js/evo/organism.js'));
+const { migrateTank, repairFounderIds, completeFishSenses, addGates, internGenes, placeFinsTank, addCNSTank } = await import(join(ROOT, 'js/evo/organism.js'));
+const { FOUNDERS } = await import(join(ROOT, 'js/genome.js'));
 const { updateOrganTypes } = await import(join(ROOT, 'js/organ-types.js'));
 const { P } = await import(join(ROOT, 'js/params.js'));
 
@@ -29,6 +30,7 @@ else if (existsSync(TANK)) {
 if (sim) { const r = repairFounderIds(sim); if (r.genomes) log(`founder-id repair: ${JSON.stringify(r)}`); }
 if (sim && P.organGenomes) { const r = completeFishSenses(sim); if (r.genomes) log(`fish senses added: ${JSON.stringify(r)}`); const g = addGates(sim); if (g) log(`gate/tau genes completed in ${g} genomes`); }
 if (sim && P.organGenomes) { const r = placeFinsTank(sim); if (r.genomes) log(`fin placement (P1 S2): ${JSON.stringify(r)}`); }
+if (sim && P.organGenomes) { const n = addCNSTank(sim, FOUNDERS); if (n) log(`CNS size gene (P5): ${n} genomes`); }
 if (sim && P.organGenomes) { const t = Date.now(), r = internGenes(sim); log(`genes interned: ${r.genes} copies -> ${r.distinct} alleles (${Date.now() - t} ms)`); }
 // Master plan P2 stage C: one-time switch of the whole tank to organ genomes, requested by data/ORGAN_SWITCH (created
 // by hand after the trial, tools/organ-switch-trial.mjs). The pre-switch tank is kept in data/archive/.

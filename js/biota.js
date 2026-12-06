@@ -29,6 +29,7 @@ function gateOf(f) {
 }
 import { hypot2, hypot3 } from './fmath.js';
 import { observe, features } from './behaviour.js';
+import { cnsFrac, hiddenCap } from './evo/translate.js';
 const DRY75 = Math.pow(0.1, 0.75);   // (dry/wet mass)^¾ of soft suspension feeders, for dry-mass clearance laws
 
 const KB = 8.617e-5;
@@ -678,13 +679,21 @@ export class Biota {
     const b = f.brain, o = b.nIn; let E = 0.05 * b.src.length;
     for (let j = o; j < b.N; j++) { const a = b.a[j]; E += 0.5 + (a < 0 ? -a : a); }
     const e = f.brainE === undefined ? E : 0.9 * f.brainE + 0.1 * E;
-    if (f.brainE === undefined) { Object.defineProperty(f, 'brainE', { value: e, writable: true, enumerable: false, configurable: true }); Object.defineProperty(f, 'brainMult', { value: 1, writable: true, enumerable: false, configurable: true }); }
-    else f.brainE = e;
     const refs = this.sim.brainRef || (this.sim.brainRef = {}), root = this.rootOf(f.sp);
     const r = refs[root] || (refs[root] = { n: 0, sum: 0, ref: 0 });
+    if (f.brainE === undefined) {
+      const def = v => ({ value: v, writable: true, enumerable: false, configurable: true });
+      Object.defineProperty(f, 'brainE', def(e)); Object.defineProperty(f, 'brainMult', def(1));
+      // CNS size gene: neuron capacity from the adult nerve mass, and nerve tissue upkeep relative to the founder
+      const ax = devExpress(f.g.dev).find(q => q.t === 'axis'), cf = ax && ax.cns !== undefined ? cnsFrac(ax.cns) : null;
+      Object.defineProperty(f, 'cnsF', def(cf));
+      if (cf !== null) { Object.defineProperty(b, 'hCap', def(hiddenCap(cf, f.Mmax))); if (r.cns === undefined) r.cns = cf; }
+    } else f.brainE = e;
     if (r.n < 2000) { r.n++; r.sum += E; if (r.n === 2000) r.ref = r.sum / r.n; }
     const ref = r.ref || r.sum / r.n;
-    f.brainMult = clamp(1 + P.brainFrac * (e / ref - 1), 0.9, 2);
+    // nerve tissue runs ~10x the body-average metabolic rate (Mink et al. 1981): upkeep x (1 + 9 cns) / (1 + 9 cns_founder)
+    const cnsM = f.cnsF !== null && r.cns !== undefined ? (1 + 9 * f.cnsF) / (1 + 9 * r.cns) : 1;
+    f.brainMult = clamp((1 + P.brainFrac * (e / ref - 1)) * cnsM, 0.5, 2);
   }
   rootOf(sp) {
     const m = this._roots || Object.defineProperty(this, '_roots', { value: new Map(), enumerable: false }) && this._roots;

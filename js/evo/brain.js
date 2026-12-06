@@ -57,7 +57,10 @@ export function think(b, input, mod = 0, alt = false, learn = true, dt = 1 / 15)
   for (let i = 0; i < nIn; i++) a[i] = input[i] || 0;
   for (let j = nIn; j < N; j++) nx[j] = bias[j];
   for (let k = 0; k < src.length; k++) nx[dst[k]] += w[k] * a[src[k]];
+  // P5 CNS bound: hidden neurons beyond the nerve tissue's capacity (b.hCap, organ genomes) stay silent
+  const hEnd = b.hCap === undefined ? N : nIn + b.hCap, oS = N - b.nOut;
   for (let j = nIn; j < N; j++) {                    // ACT inlined (same formulas; a call through the table cannot be)
+    if (j >= hEnd && j < oS) { a[j] = 0; continue; }
     let x = nx[j];
     if (u) {                                         // CTRNN: exact exponential relaxation of the membrane potential
       const t = tauS[j];

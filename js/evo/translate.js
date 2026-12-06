@@ -148,6 +148,28 @@ export function addGate(h) {
   h[i] = { ...h[i], gate: GATE0 }; return 1;
 }
 
+// ------------------------------------------------------------------ central nervous system (P5, master plan C)
+// Heritable CNS size: axis field `cns` in [0,1], log scale: fraction of body mass = 1e-4 x 10^(3 cns) (0.01 % .. 10 %),
+// below 0.02 none (sponges have no neurons). Founder values [A] (brain + cord or ganglia, fraction of wet mass):
+// small teleosts ~1 % (brain 0.5-1 %, allometric decline with size; Bauchot 1978, Tsuboi 2018), large predatory
+// teleost 0.6 %; decapods ~0.4 % (Sandeman et al. 2014), errant polychaetes and gastropods ~0.3 %, echinoderm nerve
+// ring ~0.2 %, sedentary fanworm 0.2 %, bivalves 0.15 %, cnidarian nerve nets ~0.1 %, adult ascidian ganglion 0.05 %.
+// Neuron capacity scales sublinearly with nervous-system mass (N ~ M_cns^0.6 across rodents and within other groups;
+// Herculano-Houzel 2011; small invertebrates pack neurons densely): hidden neurons beyond
+// hiddenCap = round(NEURON_A x (cns fraction x adult mass, mg)^0.6) stay silent. Nerve tissue costs ~10x the body
+// average (Mink et al. 1981), charged relative to the lineage's founder through brainMult.
+export const CNS_FRAC = { prima: 0.010, fulvus: 0.010, ferox: 0.006, crab: 0.004, shrimp: 0.004, worm: 0.003, snail: 0.003, urchin: 0.002,
+  fanworm: 0.002, bivalve: 0.0015, anemone: 0.001, acropora: 0.001, platygyra: 0.001, softcoral: 0.001, zoanthid: 0.001, tunicate: 0.0005, sponge: 0 };
+export const NEURON_A = 6.25, NEURON_EXP = 0.6;   // calibrated: 7 g goby founder, 1 % CNS (70 mg) -> ~80 hidden neurons (plan: 60-120)
+export const hiddenCap = (cf, Mg) => Math.round(NEURON_A * Math.pow(Math.max(0, cf * Mg * 1000), NEURON_EXP));
+export const cnsGene = f => f <= 0 ? 0 : Math.max(0.02, Math.min(1, Math.log10(f / 1e-4) / 3));
+export const cnsFrac = c => !(c >= 0.02) ? 0 : 1e-4 * Math.pow(10, 3 * c);
+export function addCNS(h, key) {
+  const i = h.findIndex(g => g.t === 'axis'), v = CNS_FRAC[key];
+  if (i < 0 || h[i].cns !== undefined || v === undefined) return 0;
+  h[i] = { ...h[i], cns: cnsGene(v) }; return 1;
+}
+
 // ------------------------------------------------------------------ fin placement (founder completion, P1 S2)
 // The named FIN kind never encoded where a fin sits: its 'position' parameter was a template index and the fish
 // shader drew caudal, dorsal, anal and pectoral fins at fixed places. Translated fin organs therefore all carried
