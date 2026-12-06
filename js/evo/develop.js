@@ -84,8 +84,16 @@ export const MOD_OUT = {
 // Organ genes expose ports by TISSUE, not by name (master plan C2-C3): fixed slots per tissue so a synapse keeps its
 // meaning while the organ drifts. A port exists while its tissue makes up >= 2 % of the organ (base or tip);
 // below that it is absent, and synapses to it are kept in the genome but inactive (brain.js skips them).
-export const ORG_IN = [['PHO', ['preyAng', 'preyNear', 'threatAng', 'threatNear', 'mateNear']], ['CHE', ['scentAng', 'scentStr']],
-  ['MEC', ['touch']], ['LIN', ['o2']], ['CIL', ['particles']]];
+// Organ input slots carry PHYSICAL readings only (master plan C2, P5 stage 1, 2026-12-06): no 'prey' or 'threat'
+// labels; telling a meal from a predator is the network's job. Slot order is part of the genome (synapse refs are
+// owner*64 + slot), so slots are only ever appended. Until P5 they read 0 in the brain (shadow values: f.portIn).
+//   PHO lum (log irradiance), loom (closing speed of the largest visible object / its distance), near (1 - d/R),
+//       bear (horizontal bearing, -1 left .. +1 right), size (angular size, log)
+//   CHE level (tuned receptor saturation), diff (right - left of a mirrored pair)
+//   MEC flow (lateral-line dipole SNR, log)          LIN o2 (local O2 / 250 µM)       CIL particles (plankton, log)
+//   MEC touch (contact with another body; slot 10)
+export const ORG_IN = [['PHO', ['lum', 'loom', 'near', 'bear', 'size']], ['CHE', ['level', 'diff']],
+  ['MEC', ['flow']], ['LIN', ['o2']], ['CIL', ['particles']], ['MEC', ['touch']]];
 export const ORG_OUT = [['MUS', ['act']], ['GLA', ['secrete']], ['CHR', ['display']]];
 const ORG_TIS = ['MUS', 'MIN', 'EPI', 'CHR', 'PHO', 'CHE', 'MEC', 'CIL', 'GLA', 'SYM', 'LIN', 'NRV'];
 function tissueMax(g, name) {

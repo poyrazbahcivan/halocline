@@ -75,13 +75,13 @@ export function organsOf(body) {
   const out = [];
   for (const p of body.parts) {
     const o = p.org ? { g: p.org.g, a: p.org.a, tb: softmax(p.org.tb), tt: softmax(p.org.tt), gp: p.org.gp } : partToOrgan(p.k, p.p);
-    if (o) out.push({ gp: gp(0, 0), ...o, x: p.x, depth: p.depth, side: p.side, parent: p.parent });
+    if (o) out.push({ gp: gp(0, 0), ...o, x: p.x, depth: p.depth, side: p.side, parent: p.parent, gene: p.gene });
   }
   return out;
 }
 
 // ------------------------------------------------------------------ genome migration (P2 switch-over)
-// Old module ports -> tissue port slots (develop.ORG_IN/ORG_OUT): input slots PHO 0-4, CHE 5-6, MEC 7, LIN 8, CIL 9;
+// Old module ports -> tissue port slots (develop.ORG_IN/ORG_OUT): input slots PHO 0-4, CHE 5-6, MEC 7, LIN 8, CIL 9, MEC 10;
 // outputs MUS 32, GLA 33, CHR 34. Only the core ports drive behaviour today, so this mapping only keeps evolved
 // wiring meaningful where a sensible equivalent exists.
 const IN_MAP = { [K.EYE]: [0, 1, 2, 3, 4], [K.ANT]: [5, 6, 7], [K.GILL]: [8], [K.TENT]: [7], [K.FILT]: [9], [K.LIMB]: [7] };

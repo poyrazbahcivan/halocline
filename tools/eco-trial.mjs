@@ -1,0 +1,20 @@
+// Ecosystem trial on a COPY of a snapshot: runs D sim days and reports tank-mean plankton and nutrients, animals,
+// species and suspension feeders every 2 days. Never writes the snapshot. usage: node tools/eco-trial.mjs <snap> <days>
+import { readFileSync } from 'node:fs';
+const [snapPath, DAYS = '20'] = process.argv.slice(2);
+const { importSnapshot } = await import('../js/persist.js');
+const { keeper } = await import('../js/keeper.js');
+const sim = importSnapshot(readFileSync(snapPath, 'utf8')).sim, F = sim.env.f, W = sim.env.water;
+const m = k => { let s = 0; for (const c of W) s += F[k][c]; return s / W.length; };
+const d0 = sim.day, t0 = Date.now(); let keepDay = d0, next = d0;
+const report = () => {
+  const live = sim.biota.fish.filter(f => !f.dead), ff = live.filter(f => f.cap && f.cap.filter > 0.3);
+  console.log(`day ${(sim.day - d0).toFixed(1)} PHY ${m('PHY').toFixed(4)} ZOO ${m('ZOO').toFixed(3)} BAC ${m('BAC').toFixed(2)} NO3 ${m('NO3').toFixed(1)} PO4 ${m('PO4').toFixed(2)} | animals ${live.length} species ${new Set(live.map(f => f.sp)).size} suspension feeders ${ff.length} | ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+};
+report();
+while (sim.day - d0 < +DAYS) {
+  sim.advance(64);
+  if (sim.day - keepDay > 0.02) { keepDay = sim.day; keeper(sim); }
+  if (sim.day >= next) { next += 2; report(); }
+}
+report(); process.exit(0);

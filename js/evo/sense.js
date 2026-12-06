@@ -28,7 +28,7 @@ export function eyesOf(org, L) {
     const pho = d.ft[T.PHO]; if (pho < 0.02) continue;
     const r = d.r, D = 2 * r.rT * L, depth = Math.max(0, r.hollow) * r.len * L;
     const blur = depth > 1e-5 ? Math.min(Math.PI, D / depth) : Math.PI;     // pinhole blur (rad); flat patch: no direction
-    eyes.push({ D, depth, pho: Math.min(1, pho / 0.3), blur, az: d.a[1], elev: d.a[2], fwd: d.a[3], paired: !!d.side });
+    eyes.push({ D, depth, pho: Math.min(1, pho / 0.3), blur, az: d.a[1], elev: d.a[2], fwd: d.a[3], paired: !!d.side, side: d.side || 0, gene: d.gene });
   }
   return eyes;
 }
@@ -90,7 +90,7 @@ export function nosesOf(org, L, W = 0.2) {
   const out = [];
   for (const d of org) {
     const S = d.St[T.CHE] * L * L; if (!(S > 1e-8)) continue;          // CHE surface (m²); < 0.01 mm² is no organ
-    out.push({ S, a: Math.sqrt(S / Math.PI), mu: d.gp[2] ?? 0.5, x: d.x ?? 0.5, side: d.side || 0,
+    out.push({ S, a: Math.sqrt(S / Math.PI), mu: d.gp[2] ?? 0.5, x: d.x ?? 0.5, side: d.side || 0, gene: d.gene,
       fwd: (0.5 - (d.x ?? 0.5)) * L + d.r.len * L * (d.a[3] - 0.5), lat: (d.side || 0) * (0.5 * W + 0.5 * d.r.len) * L });
   }
   return out;
@@ -153,7 +153,7 @@ export function linesOf(org, L, W = 0.2) {
     const S = (d.St[T.MEC]) * L * L; if (!(S > 1e-8)) continue;
     const canal = d.r.hollow > 0.05;                        // neuromasts inside a cavity (pored or closed) = canal
     const uth = (canal ? UTH_CANAL : UTH_SUP) * Math.min(30, Math.max(0.3, Math.sqrt(1e-6 / S)));
-    out.push({ S, canal, uth, x: d.x ?? 0.5, side: d.side || 0, fwd: (0.5 - (d.x ?? 0.5)) * L, lat: (d.side || 0) * 0.5 * W * L });
+    out.push({ S, canal, uth, x: d.x ?? 0.5, side: d.side || 0, gene: d.gene, fwd: (0.5 - (d.x ?? 0.5)) * L, lat: (d.side || 0) * 0.5 * W * L });
   }
   return out;
 }
@@ -171,4 +171,57 @@ export function lateralInputs(lines, f, src, flow = 0) {
     const snr = u / Math.hypot(n.uth, mask);
     return { level: Math.log10(1 + snr) / 3, snr };
   });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// P5 stage 1 (shadow): physical readings for every organ input port of an animal's brain (develop.ORG_IN slots),
+// computed at each behaviour decision from the perception slot (neighbour scan summaries) and the fields.
+// Written to f.portIn (non-enumerable, not saved); the brain does not read it yet (stage 2: distillation + gate).
+const R_BODY = 0.1;                                       // body radius / length used for neighbours' dipoles [A]
+function sensorsOf(f, develop, express, organDescriptors) {
+  if (f._sens && f._sens.brain === f.brain) return f._sens;
+  const org = organDescriptors(develop(express(f.g.dev))), W = f.ph.widthR || 0.2;
+  const s = { brain: f.brain, eyes: eyesOf(org, f.L), noses: nosesOf(org, f.L, W), lines: linesOf(org, f.L, W) };
+  Object.defineProperty(f, '_sens', { value: s, writable: true, enumerable: false, configurable: true });
+  return s;
+}
+/**
+ * Fill f.portIn for brain b. sl: perception slot (vS, vD, vBear, vLoom, mecL, mecR, touch, R); inp: core inputs;
+ * dev: { develop, express, organDescriptors } (passed in to keep this module free of the development code).
+ */
+export function fillPorts(f, sl, env, inp, dev) {
+  const b = f.brain; if (!b || !b.inOwner) return null;
+  let out = f.portIn;
+  if (!out || out.length !== b.nIn) { out = new Float32Array(b.nIn); Object.defineProperty(f, 'portIn', { value: out, writable: true, enumerable: false, configurable: true }); }
+  const S = sensorsOf(f, dev.develop, dev.express, dev.organDescriptors), c = env.cellAt(f.x, f.y), F = env.f;
+  let chemo = null;
+  const L = sl.vD > 0 ? sl.vS * sl.vD : 0;
+  for (let i = 0; i < b.nIn; i++) {
+    const g = b.inOwner[i], k = b.inSlot[i];
+    if (!g) { out[i] = inp[i] || 0; continue; }
+    let v = 0;
+    if (k <= 4) {                                         // photoreceptor organ
+      const eyes = S.eyes.filter(e => e.gene === g);
+      if (!eyes.length) { out[i] = 0; continue; }
+      if (k === 0) v = Math.log10(1 + env.light[c] * eyes[0].pho) / 3;
+      else if (sl.vD > 0) {
+        const see = eyes.some(e => !e.side || sl.vBear * e.side > -0.3);      // a lateral eye sees its own side + a bit
+        const range = see ? visualRange(eyes, env, c, L * L * 0.25, [0.05, 0.05, 0.05, 0.05], K_VIS) : 0;
+        if (range > sl.vD) v = k === 1 ? Math.tanh(sl.vLoom) : k === 2 ? 1 - sl.vD / range : k === 3 ? sl.vBear : Math.tanh(5 * sl.vS);
+      }
+    } else if (k <= 6) {                                  // chemoreceptor organ
+      if (!chemo) { chemo = new Map(); const gs = new Map(); for (const n of S.noses) { if (!gs.has(n.gene)) gs.set(n.gene, []); gs.get(n.gene).push(n); } for (const [gg, ns] of gs) chemo.set(gg, chemoInputs(ns, env, f, null)[0]); }
+      const e = chemo.get(g); v = e ? (k === 5 ? e.level : e.diff) : 0;
+    } else if (k === 7) {                                 // neuromasts: near-field flow on the organ's side
+      const ls = S.lines.filter(n => n.gene === g); let s = 0;
+      const mask = flow => Math.hypot(0.1 * flow, 0.02 * (f.U || 0));
+      const flow = Math.hypot(env.u[c], env.v[c]);
+      for (const n of ls) { const u = n.side > 0 ? sl.mecR : n.side < 0 ? sl.mecL : sl.mecL + sl.mecR; s += Math.log10(1 + u / Math.hypot(n.uth, (n.canal ? 0.01 : 1) * mask(flow))) / 3; }
+      v = ls.length ? s / ls.length : 0;
+    } else if (k === 8) v = F.O2[c] / 250;
+    else if (k === 9) v = Math.log10(1 + F.PHY[c] + F.ZOO[c]) / 2;
+    else if (k === 10) v = sl.touch || 0;
+    out[i] = v;
+  }
+  return out;
 }

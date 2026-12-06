@@ -28,6 +28,7 @@ export function buildBrain(genes) {
   const brain = {
     nIn, nHid, nOut, N,
     inNames: inputs.map(p => p.name), outNames: outputs.map(p => p.name),
+    inOwner: Int32Array.from(inputs, p => p.owner), inSlot: Int8Array.from(inputs, p => p.ref % 64),   // organ gene id, port slot
     src: new Int32Array(C), dst: new Int32Array(C), w: new Float32Array(C), w0: new Float32Array(C), eta: new Float32Array(C),
     bias: new Float32Array(N), act: new Uint8Array(N), a: new Float32Array(N), nx: new Float32Array(N),
   };

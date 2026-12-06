@@ -10,7 +10,13 @@ import { nh3Fraction } from './chem.js';
 import { clearVecCache } from './species.js';
 import { grow, childDev, attachFounderDev, devDistance, speedShapeOf, Innovation } from './evo/organism.js';
 import { think } from './evo/brain.js';
+import { fillPorts } from './evo/sense.js';
+import { develop as devDevelop } from './evo/develop.js';
+import { express as devExpress } from './evo/genome.js';
+import { organDescriptors } from './evo/biomech2.js';
+const DEV = { develop: devDevelop, express: devExpress, organDescriptors };
 import { hypot2, hypot3 } from './fmath.js';
+const DRY75 = Math.pow(0.1, 0.75);   // (dry/wet mass)^¾ of soft suspension feeders, for dry-mass clearance laws
 
 const KB = 8.617e-5;
 const JC = 467;                 // J per mmol organic C
@@ -394,6 +400,12 @@ export class Biota {
     // (fish attend to a handful of neighbours: Ballerini et al. 2008); keeps sensing O(N) in crowded tanks
     const ci = clamp(Math.floor(f.x / HC), 0, HX - 1), cj = clamp(Math.floor(f.y / HC), 0, HY - 1);
     let seen = 0;
+    // P5 stage 1 (shadow): physical sensing summaries from the same neighbour scan. Vision: the object with the
+    // largest angular size (L/d) in range, its distance, bearing (-1 left .. +1 right of the heading in the x-z
+    // plane) and looming rate (closing speed / distance, 1/s). Near-field flow: dipole velocity U a³/d³ summed over
+    // neighbours (a = 0.1 L), split left/right. Touch: any body within contact distance.
+    const cyw = Math.cos(f.yaw || 0), syw = Math.sin(f.yaw || 0), fvx = f.vx || 0, fvy = f.vy || 0, fvz = f.vz || 0;
+    let vS = 0, vD = -1, vBear = 0, vLoom = 0, mecL = 0, mecR = 0, touch = 0;
     for (let pass = 0; pass < 2 && seen < ATTN; pass++) for (let j = j0; j <= j1 && seen < ATTN; j++) for (let i = i0; i <= i1; i++) {
       const inner = Math.abs(i - ci) <= 1 && Math.abs(j - cj) <= 1;
       if (inner !== (pass === 0)) continue;
@@ -404,6 +416,15 @@ export class Biota {
         if (d2 > r2 || g.dead[k] || g.ord[k] === f) continue;
         if (++seen > ATTN) break;
         const d = Math.sqrt(d2) + 1e-6;
+        {
+          const Lk = g.L[k], ang = Lk / d;
+          const sideR = (-dx * syw + dz * cyw), dh = Math.sqrt(dx * dx + dz * dz) + 1e-9;
+          if (ang > vS) { vS = ang; vD = d; vBear = sideR / dh; vLoom = -(dx * (g.vx[k] - fvx) + dy * (g.vy[k] - fvy) + dz * (g.vz[k] - fvz)) / (d * d); }
+          const Uk = Math.sqrt(g.vx[k] * g.vx[k] + g.vy[k] * g.vy[k] + g.vz[k] * g.vz[k]), ak = 0.1 * Lk, dd = Math.max(d, ak);
+          const u = Uk * ak * ak * ak / (dd * dd * dd);
+          if (sideR >= 0) mecR += u; else mecL += u;
+          if (d < 0.3 * (fL + Lk)) touch = 1;
+        }
         if (d < sepR && !(f.tgt && f.tgt.ref === g.ord[k])) { sx -= dx / d * (sepR - d); sy -= dy / d * (sepR - d); sz -= dz / d * (sepR - d); }
         const same = g.sp[k] === fsp;
         if (same) {
@@ -544,6 +565,7 @@ export class Biota {
     f.sch[4] = ax; f.sch[5] = ay; f.sch[6] = az;
     f.sepx = sx; f.sepy = sy; f.sepz = sz;
     slot.best = best; slot.thrD = thrD; slot.mateS = mateS; slot.myReady = myReady; slot.R = R; slot.thr = thr; slot.mate = mate;
+    slot.vS = vS; slot.vD = vD; slot.vBear = vBear; slot.vLoom = vLoom; slot.mecL = mecL; slot.mecR = mecR; slot.touch = touch;
   }
 
   /** Decision from perception: build the 14 sensory channels and run the nervous system. */
@@ -574,6 +596,7 @@ export class Biota {
     inp[12] = Math.sin(2 * Math.PI * hour / 24);
     inp[13] = 1;
     f.lastIn.set(inp);
+    if (P.organGenomes && f.brain && f.brain.inOwner) fillPorts(f, slot, env, inp, DEV);   // P5 stage 1: shadow, not fed
     if (f.brain) {
       // evolving network (js/evo/brain.js): core inputs = the 14 classic channels; reward = recent food, punishment = pain
       const bin = this.brainIn || (this.brainIn = new Float32Array(256));
@@ -831,8 +854,11 @@ export class Biota {
       const Rr = 0.012 + 0.22 * f.L;
       let CR = Math.PI * Rr * Rr * Math.max(0.02, f.U) * eff;     // m³ s⁻¹ (raptorial/particulate feeding while swimming)
       // suspension feeders (filter fans, ciliated gills, tentacle crowns) pump or intercept water: ~3.6 L h⁻¹ per
-      // g^¾ at full capacity (bivalves and ascidians 1-5 L h⁻¹ g⁻¹; Riisgård 2001)
-      if (f.cap && f.cap.filter > 0.05) CR += f.cap.filter * 1e-6 * m75 * (1 + 2 * f.cap.sting);
+      // g^¾ of DRY mass at full capacity (bivalves and ascidians 1-5 L h⁻¹ g⁻¹ dry; Riisgård 2001, Petersen &
+      // Riisgård 1992). f.M is wet mass; soft suspension feeders are ~10 % dry matter [A] (ascidians ~5 %, bivalve
+      // tissue 15-20 %), so W_dw^¾ = 0.1^¾ m75. (Before 2026-12-06 wet grams were used: ~5.6x too much clearance,
+      // which held phytoplankton at its floor for hundreds of days while nitrate accumulated.)
+      if (f.cap && f.cap.filter > 0.05) CR += f.cap.filter * 1e-6 * m75 * DRY75 * (1 + 2 * f.cap.sting);
       // the feeding current draws from the surrounding 3×3 water cells (the catchment), not only the home cell
       const nb = this.catchment(c);
       let zSum = 0; for (const q of nb) zSum += F.ZOO[q];
@@ -846,19 +872,30 @@ export class Biota {
         this.addFlow('zoo', f.sp, J);
       }
       // suspension feeders with filtering organs (sponge choanocyte chambers, fan-worm radioles, ascidian baskets)
-      // also strain phytoplankton (retention of 2-10 µm cells 75-95 %; Riisgård & Larsen 2010, Pile et al. 1996);
-      // stinging tentacles (corals, anemones) capture zooplankton but barely retain phytoplankton
+      // strain particles from the water they pump. Retention by particle class (Riisgård & Larsen 2010; Pile et al.
+      // 1996; Ribes et al. 1999): phytoplankton 2-10 µm 75-95 % (0.85); bacterioplankton 0.2-1 µm needs a fine filter:
+      // sponges and ascidian mucus nets retain 70-99 %, bivalve gills 20-40 % -> 0.9 x (1 - mesh) bounded 0.1-0.9
+      // (mesh: 0 fine .. 1 coarse filter spacing, from the organs); detritus 0.6 [A]. Assimilation: phytoplankton
+      // 0.8 x AE, bacteria 0.8 x AE, detritus 0.35 x AE (low-quality food; Lopez & Levinton 1987) [A].
+      // Stinging tentacles (corals, anemones) capture zooplankton but barely retain small particles.
       if (f.cap && f.cap.filter > 0.3 && f.gut < gutCap) {
-        const CRf = f.cap.filter * 1e-6 * m75 * 0.85 * (1 - Math.min(0.9, f.cap.sting));
-        let pSum = 0; for (const q of nb) pSum += F.PHY[q];
-        const pMean = pSum / nb.length;
-        const takeP = Math.min(pSum * VC * 0.5, CRf * dts * pMean, (gutCap - f.gut) / (JC * f.aeAnimal));
-        if (takeP > 0) {
-          const fr = takeP / (pSum * VC); for (const q of nb) F.PHY[q] -= F.PHY[q] * fr;
+        const CRf = f.cap.filter * 1e-6 * m75 * DRY75 * (1 - Math.min(0.9, f.cap.sting));
+        const retB = Math.min(0.9, Math.max(0.1, 0.9 * (1 - (f.cap.mesh ?? 0.5))));
+        // Bacteria and detritus straining are written but held back (2026-12-06 trial): with them, bacterioplankton fell
+        // to 0.04 µM C (~2,500 cells/mL, real reef water 1e5-1e6) because modelled bacterial net growth is only
+        // ~0.25 d⁻¹ (bacKs 40 µM DOC); they return with the microbial-loop recalibration (DEVELOPING.md section 7).
+        const CLASSES = [['PHY', 0.85, 0.8, 'phyto']];   // + ['BAC', retB, 0.8, 'bact'], ['DET', 0.6, 0.35, 'detr']
+        for (const [key, ret, ae, flowKey] of CLASSES) {
+          if (!(f.gut < gutCap)) break;
+          const A = F[key]; let pSum = 0; for (const q of nb) pSum += A[q];
+          const takeP = Math.min(pSum * VC * 0.5, CRf * ret * dts * pSum / nb.length, (gutCap - f.gut) / (JC * f.aeAnimal * ae));
+          if (!(takeP > 0)) continue;
+          const fr = takeP / (pSum * VC); for (const q of nb) A[q] -= A[q] * fr;
           const J = takeP * JC;
-          f.gut += J * f.aeAnimal * 0.8; f.ate += J;                   // phytoplankton assimilated a bit less well
-          env.dep.DET[c] += takeP * (1 - f.aeAnimal * 0.8);
-          this.addFlow('phyto', f.sp, J);
+          f.gut += J * f.aeAnimal * ae; f.ate += J;
+          env.dep.DET[c] += takeP * (1 - f.aeAnimal * ae);
+          if (key === 'BAC') { env.dep.NH4[c] += takeP * (1 / 5 - 16 / 106); env.dep.PO4[c] += takeP * (1 / 80 - 1 / 106); }   // C:N 5, C:P 80 -> Redfield
+          this.addFlow(flowKey, f.sp, J);
         }
       }
     }
