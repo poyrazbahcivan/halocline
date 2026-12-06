@@ -9,6 +9,7 @@ import { LX, LY, LZ, ROCK_Z, rockFront, rockBack } from './terrain.js';
 import { Rail } from './showcase-rail.js';
 import { saveTank, loadTank, clearTank, importSnapshot } from './persist.js';
 import { keeper } from './keeper.js';
+import { observatory } from './novelty.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,6 +20,7 @@ const clock = day => { const h = ((day % 1) + 1) % 1 * 24; return `${String(Math
 const MODE = { foraging: 'foraging', fleeing: 'fleeing', schooling: 'schooling', guarding: 'guarding its nest', resting: 'resting', exploring: 'exploring', courting: 'courting' };
 
 // ------------------------------------------------------------------ camera director
+const NOVELTY_W = 2.5;   // max interest bonus for the most novel living body plans (typical interest is 0.3-2 before bonuses)
 class Director {
   constructor(sim, cam) {
     this.sim = sim; this.cam = cam; this.rng = Math.random;
@@ -36,6 +38,7 @@ class Director {
     if (f.infected) s += 1;
     const sp = this.sim.species.get(f.sp);
     if (sp && sp.count < 8) s += 2;              // rare lineages get screen time
+    s += NOVELTY_W * observatory.novelty(f);     // morphologically novel creatures (js/novelty.js): a weighted term, 0..NOVELTY_W
     if (f.x < 0.35 || f.x > LX - 0.35) s *= 0.3;  // avoid the glass corners
     return s * (0.6 + 0.8 * this.rng());
   }
@@ -63,9 +66,17 @@ class Director {
     return best && best.occ < 3 ? best : null;
   }
   pickFish() {
+    observatory.update(this.sim);
     let best = null, bs = 0;
     for (const f of this.sim.biota.fish) { const s = this.interest(f); if (s > bs && f.id !== this.lastId) { bs = s; best = f; } }
     return best;
+  }
+  /** random pick from a list, favouring novel bodies (weight 1 + 2 x novelty) */
+  weighted(list) {
+    observatory.update(this.sim);
+    const w = list.map(f => 1 + 2 * observatory.novelty(f)); let t = this.rng() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) if ((t -= w[i]) <= 0) return list[i];
+    return list[list.length - 1];
   }
   cut(kind, instant = false) {
     const sim = this.sim, r = this.rng;
@@ -86,7 +97,7 @@ class Director {
       const kinds = [...byKind.keys()].filter(k => k !== this.lastKind);
       if (!kinds.length) kind = 'wide';
       else {
-        const k = kinds[Math.floor(r() * kinds.length)], list = byKind.get(k), f = list[Math.floor(r() * list.length)];
+        const k = kinds[Math.floor(r() * kinds.length)], list = byKind.get(k), f = this.weighted(list);
         this.lastKind = k;
         const v = this.view(f);
         shot = { kind, f, group: k, dist: v.dist, dur: 14 + r() * 8, zoom: 1, yaw0: v.yaw - 0.15, yaw1: v.yaw + 0.15, pitch: v.pitch };

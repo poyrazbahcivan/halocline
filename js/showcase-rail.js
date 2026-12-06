@@ -1,6 +1,7 @@
 // Transparent telemetry rail for the showcase: one panel at a time, slowly rotating.
 import { rgbCss } from './species.js';
 import { K } from './evo/genome.js';
+import { observatory } from './novelty.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,7 +39,7 @@ export class Rail {
     this.panels = [
       ['Reef life', () => this.reef()], ['Water', () => this.water()], ['Population', () => this.population()], ['Evolution', () => this.evolution()],
       ['Lineages', () => this.lineages()], ['Causes of death', () => this.mortality()], ['Food web', () => this.foodweb()],
-      ['Genetics', () => this.genetics()], ['Recently', () => this.events()],
+      ['Genetics', () => this.genetics()], ['Disparity', () => this.disparity()], ['Novelty', () => this.novelty()], ['Phylogeny', () => this.phylogeny()], ['Recently', () => this.events()],
     ];
     $('#p-dots').innerHTML = this.panels.map(() => '<i></i>').join('');
   }
@@ -74,6 +75,8 @@ export class Rail {
     if (name === 'Genetics') return sim.species.alive().some(s => s.count > 3);
     if (name === 'Food web') return sim.biota.flows.size > 0;
     if (name === 'Lineages') return sim.day > 1;
+    if (name === 'Disparity' || name === 'Novelty') { observatory.update(sim); return observatory.n > 3 && (name === 'Novelty' || observatory.hist.length > 2); }
+    if (name === 'Phylogeny') return sim.species.list.length > 2;
     if (name === 'Reef life') return sim.biota.fish.length > 0;
     if (name === 'Recently') return sim.events.length > 1;
     return an.t.length > 3;
@@ -203,6 +206,53 @@ export class Rail {
     }
     const spec = L.filter(s => s.parent).length, ext = L.filter(s => s.extinct !== null).length;
     $('#ln').textContent = `${L.length} species so far: ${spec} arose in the tank, ${ext} extinct. A lineage splits when its genomes form two stable clusters.`;
+  }
+  disparity() {
+    const sim = this.sim, o = observatory; o.update(sim);
+    const hist = o.hist.slice(), rows = [...o.bySp].map(([id, v]) => [sim.species.get(id), v]).filter(([s, v]) => s && v.n > 1).sort((a, b) => b[1].d - a[1].d).slice(0, 6);
+    const dmax = Math.max(1e-6, ...rows.map(r => r[1].d));
+    this.html(`<div class="row"><span class="l">Morphological disparity</span><span class="big" id="dv"></span></div>
+      <div class="row"><span class="l">Over this session</span><span class="v"><small>mean distance to the centroid</small></span><canvas id="ds" style="height:9vh"></canvas></div>
+      <div class="note">Spread of body plans inside each species</div><div class="bars" id="db"></div>`);
+    $('#dv').textContent = fmt(o.disparity, 2);
+    spark($('#ds'), hist.map(h => h.d), '#a3b8ef');
+    $('#db').innerHTML = rows.map(([s, v]) => `<div class="bar"><span class="sp">${esc(s.name)}</span><span class="v">${v.d.toFixed(2)}</span><span class="t"><i style="width:${(v.d / dmax * 100).toFixed(0)}%;background:${rgbCss(s.color, 0.9)}"></i></span></div>`).join('');
+  }
+  novelty() {
+    const sim = this.sim, o = observatory; o.update(sim);
+    const top = o.top.filter(t => !t.f.dead).slice(0, 6), mx = Math.max(1e-6, ...top.map(t => t.score));
+    this.html(`<div class="note">Living animals whose bodies are farthest from everything else, now or in the past</div>
+      <div class="bars">${top.map(t => { const s = sim.species.get(t.f.sp); return `<div class="bar"><span class="sp"><span class="sw" style="background:${s ? rgbCss(s.color) : '#ccc'}"></span>${esc(s ? s.name : 'Unknown')}</span><span class="v">${this.group(t.f).replace(/s$/, '').toLowerCase()} · ${t.score.toFixed(2)}</span><span class="t"><i style="width:${(t.score / mx * 100).toFixed(0)}%;background:${s ? rgbCss(s.color, 0.9) : '#aaa'}"></i></span></div>`; }).join('')}</div>
+      <div class="note">Score is the mean distance in body-plan space to the 8 nearest bodies among the living and an archive of ${o.archive.length} past forms.</div>`);
+  }
+  phylogeny() {
+    const sim = this.sim, L = sim.species.list, kids = new Map(); for (const s of L) if (s.parent) { if (!kids.has(s.parent)) kids.set(s.parent, []); kids.get(s.parent).push(s); }
+    const size = s => 1 + (kids.get(s.id) || []).reduce((a, c) => a + size(c), 0);
+    // largest trees first; cap the leaves so the figure stays legible
+    const roots = L.filter(s => !s.parent).sort((a, b) => size(b) - size(a) || a.id - b.id);
+    const leaves = []; let nodes = 0;
+    const tips = s => { const c = kids.get(s.id); return c && c.length ? c.reduce((a, k) => a + tips(k), 0) : 1; };
+    const shown = []; let used = 0; for (const r of roots) { const t = tips(r); if (used + t > 18) continue; used += t; shown.push(r); }
+    const depthMax = Math.max(1, ...shown.map(function d(s) { const c = kids.get(s.id); return c && c.length ? 1 + Math.max(...c.map(d)) : 0; }));
+    const lay = new Map();                                           // species -> {depth, y}
+    const walk = (s, d) => { const c = kids.get(s.id); if (!c || !c.length) { lay.set(s.id, { d, y: leaves.length, s }); leaves.push(s); return lay.get(s.id).y; } const ys = c.map(k => walk(k, d + 1)); const y = (Math.min(...ys) + Math.max(...ys)) / 2; lay.set(s.id, { d, y, s }); return y; };
+    const rootYs = shown.map(r => walk(r, 0));
+    const living = L.filter(s => s.extinct === null).length, ext = L.length - living;
+    this.html(`<canvas class="fig" id="ph" style="height:${Math.min(58, 10 + leaves.length * 3.4)}vh"></canvas><div class="note" id="pn"></div>`);
+    const { ctx, w, h } = canvas2d($('#ph')), rh = h / Math.max(1, leaves.length), x0 = 6, x1 = w * 0.5;
+    const X = d => x0 + (depthMax ? d / depthMax : 0) * (x1 - x0 - 8), Y = y => (y + 0.5) * rh;
+    ctx.font = font(this.fs * 0.9, 'serif'); ctx.textBaseline = 'middle'; ctx.lineWidth = 1;
+    const node = (s, d, y) => {
+      const dead = s.extinct !== null; ctx.strokeStyle = FAINT;
+      for (const k of kids.get(s.id) || []) { const m = lay.get(k.id); ctx.beginPath(); ctx.moveTo(X(d), Y(y)); ctx.lineTo(X(d), Y(m.y)); ctx.lineTo(X(m.d), Y(m.y)); ctx.stroke(); node(k, m.d, m.y); }
+      ctx.beginPath(); ctx.arc(X(d), Y(y), 3, 0, 7);
+      if (dead) { ctx.strokeStyle = rgbCss(s.color, 0.55); ctx.stroke(); } else { ctx.fillStyle = rgbCss(s.color, 0.95); ctx.fill(); }
+    };
+    if (shown.length > 1) { ctx.strokeStyle = FAINT; ctx.beginPath(); ctx.moveTo(x0 - 3, Y(Math.min(...rootYs))); ctx.lineTo(x0 - 3, Y(Math.max(...rootYs))); ctx.stroke(); for (let i = 0; i < shown.length; i++) { ctx.beginPath(); ctx.moveTo(x0 - 3, Y(rootYs[i])); ctx.lineTo(X(0), Y(rootYs[i])); ctx.stroke(); } }
+    shown.forEach((r, i) => node(r, 0, rootYs[i]));
+    for (const s of leaves) { const m = lay.get(s.id), dead = s.extinct !== null; ctx.fillStyle = dead ? FAINT : INK; let nm = s.name + (dead ? ' †' : ''); const full = nm; while (nm.length > 4 && ctx.measureText(nm).width > w - x1 - 4) nm = nm.slice(0, -2); if (nm !== full) nm += '…'; ctx.fillText(nm, x1, Y(m.y)); }
+    const split = L.filter(s => s.parent).length;
+    $('#pn').textContent = `${living} living, ${ext} extinct (hollow). ${split} species arose in the tank; the rest are founders.${roots.length > shown.length ? ' Smaller trees are left out.' : ''}`;
   }
   mortality() {
     const sim = this.sim, recent = sim.analytics.deathsRec.filter(d => sim.day - d.day < 3);
