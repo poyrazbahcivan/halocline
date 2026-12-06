@@ -7,7 +7,7 @@ import { biomech, abilities } from './biomech.js';
 import { biomech2, organDescriptors } from './biomech2.js';
 import { organVector } from './organ.js';
 import { compileOrgan, ROLE, O, morphVectorOrgans } from './morph.js';
-import { migrateDev } from './translate.js';
+import { migrateDev, addFishSenses } from './translate.js';
 import { P } from '../params.js';
 import { seedOrganTypes } from '../organ-types.js';
 import { buildBrain } from './brain.js';
@@ -85,6 +85,7 @@ function repairHaplotype(h) {
     if (g.id == null && (g.t === 'mod' || g.t === 'org')) { g.id = FILT_ID; n++; }
     if (g.ch && g.ch.some(c => c == null)) { g.ch = g.ch.map(c => c == null ? FILT_ID : c); n++; }
   }
+  for (let i = 1; i < h.length; i++) if (!(h[i - 1].id < h[i].id)) { h.sort((a, b) => a.id - b.id); n++; break; }   // meiosis needs id order
   return n;
 }
 export function repairFounderIds(sim) {
@@ -97,6 +98,18 @@ export function repairFounderIds(sim) {
   }
   for (const e of b.eggs) if (e.g?.dev && repairHaplotype(e.g.dev.a) + repairHaplotype(e.g.dev.b)) genomes++;
   return { genomes, regrown };
+}
+
+/**
+ * Founder completion (P4, 2026-12-06): organ-genome fish lineages get the lateral-line canal and nares the named-part
+ * system never had (translate.addFishSenses; idempotent). Only genomes change: living fish keep their developed body
+ * and their learned brain (grow() would rebuild the brain and erase learning); every body developed from now on
+ * carries the organs. The senses are read by the brain only from P5, so nothing behavioural is lost. Returns counts.
+ */
+export function completeFishSenses(sim) {
+  const b = sim.biota; let genomes = 0;
+  for (const f of [...b.fish, ...b.eggs]) if (f.g?.dev && addFishSenses(f.g.dev.a) + addFishSenses(f.g.dev.b)) genomes++;
+  return { genomes };
 }
 
 /**

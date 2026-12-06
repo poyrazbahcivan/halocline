@@ -9,6 +9,10 @@ import { density } from './chem.js';
 import { rgbCss } from './species.js';
 import { KIND, express as devExpress, distance as devDist } from './evo/genome.js';
 import { LOCI } from './genome.js';
+import { develop as devDevelop } from './evo/develop.js';
+import { organDescriptors, biomech2 } from './evo/biomech2.js';
+import { eyesOf, visualRange, reflectance, capacity, nosesOf, chemoInputs, bergPurcell, K_D, linesOf, lateralInputs, K_VIS } from './evo/sense.js';
+import { soundLevels } from './env-signal.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -112,6 +116,7 @@ class Science {
     if (name === 'Pop. genetics' || name === 'Genetic distance') return sim.species.alive().filter(s => s.count > 0).length > 1;
     if (name === 'Budgets') return this.samples.length > 8 && this.rate('gpp') !== null;
     if (name === 'Organ types') return !!updateOrganTypes(sim);
+    if (name === 'Senses') { const f = this.subject(); return !!(P.organGenomes && f && f.g && f.g.dev); }
     if (name === 'Corals') return sim.biota.fish.some(f => f.cap && f.cap.symb > 0.3);
     return undefined;
   }
@@ -160,7 +165,7 @@ class Science {
     ];
   }
   genPanels() {
-    return [this.mk('Genome', this.pGenome), this.mk('Brain', this.pBrain), this.mk('Pop. genetics', this.pPopgen), this.mk('Genetic distance', this.pDist), this.mk('Mutation', this.pMut), this.mk('Organ types', this.pOrgans)];
+    return [this.mk('Genome', this.pGenome), this.mk('Brain', this.pBrain), this.mk('Pop. genetics', this.pPopgen), this.mk('Genetic distance', this.pDist), this.mk('Mutation', this.pMut), this.mk('Organ types', this.pOrgans), this.mk('Senses', this.pSenses)];
   }
   rowProfile(f) {   // horizontal mean of a field per row (bottom -> top)
     const env = this.sim.env, out = new Float32Array(NY), n = new Float32Array(NY);
@@ -705,4 +710,47 @@ class MiniMap {
     const sh = v => M.anom ? (v - mu >= 0 ? '+' : '') + fmt(v - mu, M.dp) : fmt(v, M.dp);
     $('#mm-lo').textContent = sh(a); $('#mm-mid').textContent = M.anom ? '' : fmt(mu, M.dp) + ' mean'; $('#mm-hi').textContent = sh(b);
   }
+  // P4: the sensor arrays of the animal on camera, from its organs (shadow: physics computed, brain wiring is P5)
+  pSenses() {
+    const f = this.subject(), sim = this.sim, env = sim.env; if (!f || !f.g || !f.g.dev) return null;
+    const an = this.memo('sense' + f.id, 30, () => {
+      const body = devDevelop(devExpress(f.g.dev)), org = organDescriptors(body), W = biomech2(body, org).widthR || 0.2;
+      return { eyes: eyesOf(org, f.L), noses: nosesOf(org, f.L, W), lines: linesOf(org, f.L, W) };
+    });
+    const sp = sim.species.get(f.sp), c = env.cellAt(f.x, f.y), cm = v => fmt(v * 100, 1);
+    let html = `<div class="who"><span class="sp"><span class="sw" style="background:${sp ? rgbCss(sp.color) : '#999'}"></span>${esc(sp ? sp.name : 'unknown')}</span><span class="v">#${f.id} · ${cm(f.L)} cm</span></div>`;
+    // vision
+    html += this.head('Eyes (photoreceptor organs)');
+    if (an.eyes.length) {
+      const e = an.eyes.reduce((a, b) => capacity(b) > capacity(a) ? b : a);
+      const rho = reflectance(f.ph), A = 0.03 * 0.03 * 0.25, r = env.spec ? visualRange(an.eyes, env, c, A, rho, K_VIS) : NaN;
+      html += this.row('Eye organs', an.eyes.length, 0, an.eyes.some(x => x.paired) ? '· paired' : '', { col: C.PAR }) +
+        this.row('Aperture', e.D * 1000, 2, 'mm', { col: C.PAR }) + this.row('Cup depth', e.depth * 1000, 2, 'mm', { col: C.PAR }) +
+        this.row('Angular blur', e.blur * 180 / Math.PI, 0, '° (pinhole D / depth)', { col: C.PAR }) +
+        this.row('Sees a 3 cm animal at', r * 100, 1, 'cm here, now', { col: C.bio });
+    } else html += this.note('No photoreceptor organs: blind.');
+    // smell
+    html += this.head('Chemoreceptors (CHE organs)');
+    if (an.noses.length) {
+      const rd = chemoInputs(an.noses, env, f, null);
+      html += this.row('Receptor organs', an.noses.length, 0, `· ${rd.length} receptor genes`, { col: C.NO3 }) +
+        this.row('Receptor size a', Math.max(...an.noses.map(n => n.a)) * 1000, 2, 'mm', { col: C.NO3 }) +
+        rd.slice(0, 4).map(e => { const conc = K_D * e.level / Math.max(1e-9, 1 - e.level);
+          return this.row(`Tuned s = ${fmt(e.mu, 2)}`, e.level * 100, 0, `% sat · ${conc > 0 ? conc.toExponential(0) : '0'} M${e.diff ? ` · R−L ${e.diff > 0 ? '+' : ''}${fmt(e.diff * 100, 1)}` : ''}`, { col: C.NO3 }); }).join('') +
+        this.note(`Counting-noise floor (Berg & Purcell): ±${fmt(Math.min(999, 100 * bergPurcell(an.noses[0].a, 1e-10)), 1)} % at 0.1 nM. s is the odour axis: 0 decay cue, 0.57–1 lineage metabolites.`);
+    } else html += this.note('No chemoreceptor organs.');
+    // lateral line
+    html += this.head('Lateral line (MEC organs)');
+    if (an.lines.length) {
+      const near = [];
+      for (const q of sim.biota.fish) { if (q === f || q.dead) continue; const d = Math.hypot(q.x - f.x, q.y - f.y, (q.z || 0) - (f.z || 0)); if (d < 3 * f.L) near.push({ x: q.x, y: q.y, z: q.z || 0, U: q.U || 0, a: 0.1 * q.L }); }
+      const rd = lateralInputs(an.lines, f, near, Math.hypot(env.u[c], env.v[c])), best = Math.max(0, ...rd.map(r => r.snr));
+      html += this.row('Neuromast organs', an.lines.length, 0, `· ${an.lines.filter(n => n.canal).length} canal`, { col: C.O2 }) +
+        this.row('Swimmers within 3 BL', near.length, 0, '', { col: C.O2 }) + this.row('Strongest SNR', best, 1, best >= 1 ? '· detecting' : '', { col: C.O2 });
+    } else html += this.note('No mechanoreceptor organs.');
+    const snd = this.memo('sound', 5, () => soundLevels(sim));
+    html += this.head('Sound field') + this.row('Low band (< 300 Hz)', snd.low, 0, 'dB re 1 µPa', { col: C.PO4 }) + this.row('High band', snd.high, 0, 'dB re 1 µPa', { col: C.PO4 });
+    return html + this.note('Computed from this animal\'s organs: eyes by aperture and cup (Land & Nilsson), smell by receptor area and tuning, lateral line by the dipole near field (Coombs). Not yet wired into its brain (phase P5).');
+  }
+
 }

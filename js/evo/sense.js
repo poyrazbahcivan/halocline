@@ -12,10 +12,11 @@
 // Body reflectance per band comes from the pigment genes (hue/sat/lum); inherent contrast against the water-leaving
 // background C0 = rho / R_BG - 1 (R_BG 0.03, a typical water-leaving reflectance [A]).
 import { T } from './organ.js';
-import { BANDS, NB, C_OVER_KD, NOD } from '../env-signal.js';
+import { BANDS, NB, C_OVER_KD, NOD, dipoleFlow } from '../env-signal.js';
 import { N, DX, VC } from '../terrain.js';
 
 export const KE = 25, R_BG = 0.03;
+export const K_VIS = 92.66;   // fitted once by tools/p4-vision-check.mjs (median range = current scripted radius, 2026-12-06)
 // achromatic receiver: one rhodopsin-like opsin, lambda max 500 nm (Govardovskii A1 template approximated by a
 // Gaussian of sd 55 nm over the four bands) [RO: colour opponency comes with multiple opsins, a later stage]
 export const OPSIN = BANDS.map(l => Math.exp(-0.5 * ((l - 500) / 55) ** 2));
@@ -129,4 +130,45 @@ export function chemoInputs(noses, env, f, gauss) {
     by.set(key, e);
   }
   return [...by.values()].map(e => ({ mu: e.mu, level: e.level / e.k, diff: e.L != null && e.R != null ? e.R - e.L : 0 }));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Stage 3: mechanoreception, lateral line (master plan B3). SHADOW: tools/p4-lateral-check.mjs.
+// Any organ with mechanoreceptor tissue (MEC) is a set of neuromasts at its body position. Two physical kinds follow
+// from geometry x tissue, not from a label:
+//   superficial (MEC on an open surface): threshold ~1e-4 m/s, driven by bulk flow (velocity-sensitive), so ambient
+//     current and the animal's own swimming mask it;
+//   canal (MEC inside a cavity, hollow > 0.05, pored or closed): threshold ~1e-5 m/s and high-pass filtering
+//     (acceleration-sensitive): low-frequency flow noise is rejected ~40 dB, so dipole responses survive running
+//     water (Engelmann et al. 2000; Kröther et al. 2002), while superficial neuromasts are masked.
+// More receptor surface averages more hair cells: threshold falls as 1/sqrt(S / 1 mm²) (bounded 0.3x..30x).
+// Stimulus: dipole near field of each neighbour, u = U a³/d³ (env-signal.dipoleFlow). Masking noise: turbulence
+// intensity ~10 % of the local current plus 2 % of own speed (residual after efference copy, Montgomery & Bodznick
+// 1994) for superficial neuromasts; canal neuromasts see 1/100 of both. Reading per organ: log10(1 + SNR) / 3.
+export const UTH_SUP = 1e-4, UTH_CANAL = 1e-5;
+/** Lateral-line organs of an organ body: neuromast patches with position, side and kind. */
+export function linesOf(org, L, W = 0.2) {
+  const out = [];
+  for (const d of org) {
+    const S = (d.St[T.MEC]) * L * L; if (!(S > 1e-8)) continue;
+    const canal = d.r.hollow > 0.05;                        // neuromasts inside a cavity (pored or closed) = canal
+    const uth = (canal ? UTH_CANAL : UTH_SUP) * Math.min(30, Math.max(0.3, Math.sqrt(1e-6 / S)));
+    out.push({ S, canal, uth, x: d.x ?? 0.5, side: d.side || 0, fwd: (0.5 - (d.x ?? 0.5)) * L, lat: (d.side || 0) * 0.5 * W * L });
+  }
+  return out;
+}
+/**
+ * Readings of animal f's neuromast organs. src: neighbours [{x, y, z, U, a}] (position m, speed m/s, body radius m);
+ * flow: local current speed (m/s). Returns per organ { level, snr } in organ order.
+ */
+export function lateralInputs(lines, f, src, flow = 0) {
+  const cy = Math.cos(f.yaw || 0), sy = Math.sin(f.yaw || 0), own = f.U || 0;
+  return lines.map(n => {
+    const px = f.x + cy * n.fwd - sy * n.lat, pz = (f.z || 0) + sy * n.fwd + cy * n.lat;
+    let u = 0;
+    for (const s of src) u += dipoleFlow(s.U, s.a, Math.hypot(s.x - px, s.y - f.y, (s.z || 0) - pz));
+    const mask = (n.canal ? 0.01 : 1) * Math.hypot(0.1 * flow, 0.02 * own);
+    const snr = u / Math.hypot(n.uth, mask);
+    return { level: Math.log10(1 + snr) / 3, snr };
+  });
 }

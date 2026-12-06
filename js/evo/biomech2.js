@@ -109,7 +109,9 @@ export function biomech2(body, org = organDescriptors(body)) {
     if (isPlate) shellRaw += r.len * r.r0 * fm[T.MIN] * KC.shellK;
     else if (taper < 0.2 && fb[T.MIN] > 0.4) spineRaw += r.len * r.r0 * KC.spineArea;
     // interference drag of protruding appendages grows with their length (Vogel 1994)
-    if (!isPlate && blade < 0.5 && ft[T.PHO] < 0.3) rough += Math.min(0.08, r.len * KC.rough);
+    // organs lying flush in the body wall (elevation ~0, thin) do not protrude into the flow: no interference drag
+    const flush = elev < 0.05 && r.r0 < 0.005;
+    if (!isPlate && !flush && blade < 0.5 && ft[T.PHO] < 0.3) rough += Math.min(0.08, r.len * KC.rough);
     let rho = 0; for (let t = 0; t < 12; t++) rho += d.fm[t] * T_DENS[t];
     partMass += d.Ap * rho * KC.partMass;          // built tissue ∝ projected area x density (thin-walled organs)
     neural += (d.Vt[T.NRV] + 0.02 * (d.St[T.PHO] + d.St[T.CHE] + d.St[T.MEC])) * KC.neural;

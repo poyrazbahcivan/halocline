@@ -106,4 +106,30 @@ export function migrateHaplotype(h) {
     return g;
   });
 }
-export const migrateDev = dev => dev && { a: migrateHaplotype(dev.a), b: migrateHaplotype(dev.b) };
+export const migrateDev = dev => { if (!dev) return dev; const m = { a: migrateHaplotype(dev.a), b: migrateHaplotype(dev.b) }; addFishSenses(m.a); addFishSenses(m.b); return m; };
+
+// ------------------------------------------------------------------ fish sense organs (founder completion, P4)
+// The named-part system had no lateral line and no nostrils, so translated fish carried neither, while every real
+// teleost has both. Founder fish lineages (haplotypes with the founder HEAD segment and pectoral FIN, ids 10 and 23)
+// receive two paired organ genes on the head segment, ids 40 and 41:
+//  - lateral-line canal: a long thin canal running back along the flank (len 0.7 BL) in the skin (EPI) with
+//    neuromasts (MEC) inside; open through pores (not a gas cavity, not a respiratory lining: real canals are
+//    fluid-filled, pored and cost little);
+//  - naris: a small flush pit in the snout (elevation 0, no drag), open, lined with chemoreceptor epithelium (olfactory rosette), tuned to the
+//    animal-metabolite band (gp[2] 0.8, the stable signature band that lineages leak).
+export const LL_ID = 40, NARIS_ID = 41, FISH_HEAD = 10, FISH_PECT = 23;
+export function fishSenseGenes() {
+  const canal = orgGene(LL_ID, { g: encode({ len: 0.7, r0: 0.003, rT: 0.0025, flat: 0.6, hollow: 0.5, open: true }), a: att(0.5, 0.5, 0.0, 0.0),
+    tb: toLogits(tissues({ EPI: 0.9, MEC: 0.05, NRV: 0.01 })), tt: toLogits(tissues({ EPI: 0.9, MEC: 0.05, NRV: 0.01 })), gp: [0, 0, 0, 0, 0] }, { sym: true });
+  const naris = orgGene(NARIS_ID, { g: encode({ len: 0.02, r0: 0.004, rT: 0.004, hollow: 0.6, open: true }), a: att(0.6, 0.3, 0.0, 1.0),
+    tb: toLogits(tissues({ EPI: 0.9, NRV: 0.03 })), tt: toLogits(tissues({ CHE: 0.5, CIL: 0.05, NRV: 0.03, EPI: 0.42 })), gp: [0, 0, 0.8, 0, 0] }, { sym: true });
+  return [canal, naris];
+}
+/** Add the fish sense organs to one haplotype if it is a founder-fish haplotype without them. Returns the count added. */
+export function addFishSenses(h) {
+  const head = h.find(g => g.id === FISH_HEAD && g.t === 'mod' && g.k === K.SEG), pect = h.some(g => g.id === FISH_PECT && (g.t === 'org' || g.k === K.FIN));
+  if (!head || !pect || h.some(g => g.id === LL_ID || g.id === NARIS_ID)) return 0;
+  h[h.indexOf(head)] = { ...head, ch: [...head.ch, LL_ID, NARIS_ID] };   // copy: never mutate a shared gene object
+  h.push(...fishSenseGenes()); h.sort((a, b) => a.id - b.id);         // meiosis merges haplotypes in id order
+  return 2;
+}
