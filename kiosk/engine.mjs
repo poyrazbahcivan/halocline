@@ -11,6 +11,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { Simulation } = await import(join(ROOT, 'js/sim.js'));
 const { exportSnapshot, importSnapshot } = await import(join(ROOT, 'js/persist.js'));
 const { keeper } = await import(join(ROOT, 'js/keeper.js'));
+const { migrateTank } = await import(join(ROOT, 'js/evo/organism.js'));
+const { updateOrganTypes } = await import(join(ROOT, 'js/organ-types.js'));
 
 const DATA = join(ROOT, 'data'), ARCH = join(DATA, 'archive'), TANK = join(DATA, 'tank.json');
 mkdirSync(ARCH, { recursive: true });
@@ -22,6 +24,13 @@ if (existsSync(join(DATA, 'FRESH'))) { unlinkSync(join(DATA, 'FRESH')); log('fre
 else if (existsSync(TANK)) {
   try { sim = importSnapshot(readFileSync(TANK, 'utf8'))?.sim || null; if (sim) log(`resumed day ${sim.day.toFixed(2)}`); }
   catch (e) { log('could not read tank.json: ' + e.message); }
+}
+// Master plan P2 stage C: one-time switch of the whole tank to organ genomes, requested by data/ORGAN_SWITCH (created
+// by hand after the trial, tools/organ-switch-trial.mjs). The pre-switch tank is kept in data/archive/.
+if (sim && existsSync(join(DATA, 'ORGAN_SWITCH'))) {
+  writeFileSync(join(ARCH, `pre-organ-switch-day-${Math.floor(sim.day)}.json`), readFileSync(TANK));
+  const r = migrateTank(sim); unlinkSync(join(DATA, 'ORGAN_SWITCH'));
+  sim.log('system', `Organ switch-over: ${r.fish} animals and ${r.eggs} eggs now grow organs from tissues.`); log(`organ switch-over: ${JSON.stringify(r)}`);
 }
 if (!sim) { sim = new Simulation((Date.now() % 100000) | 0, 0); while (sim.day < 9.5 / 24) sim.advance(64); sim.log('system', 'Engine founded a new tank.'); log(`new tank, seed ${sim.seed}`); }
 
@@ -48,8 +57,10 @@ function save() {
   const a = Math.floor(sim.day / 10);
   if (a > lastArch) {
     lastArch = a; writeFileSync(join(ARCH, `day-${String(a * 10).padStart(5, '0')}.json`), readFileSync(TANK));
-    const old = readdirSync(ARCH).filter(f => f.endsWith('.json')).sort(); while (old.length > 30) unlinkSync(join(ARCH, old.shift()));
+    const old = readdirSync(ARCH).filter(f => f.startsWith('day-') && f.endsWith('.json')).sort(); while (old.length > 30) unlinkSync(join(ARCH, old.shift()));
   }
+  const OT = updateOrganTypes(sim, true);
+  if (OT) { st.organTypes = OT.types.length; st.newOrganTypes = OT.types.filter(t => !t.founder && t.carriers > 0).length; st.establishedOrganTypes = OT.types.filter(t => t.est !== null).length; atomic(join(DATA, 'status.json'), JSON.stringify(st)); }
   log(`day ${sim.day.toFixed(2)} gen ${st.gen} fish ${st.fish} species ${st.species} · ${rate.toFixed(0)} d/h · save ${Date.now() - t0} ms`);
 }
 let stopping = false;

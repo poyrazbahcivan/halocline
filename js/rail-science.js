@@ -2,6 +2,7 @@
 // benthos, corals, demography, species), the genome and brain of the animal being filmed, population genetics, and a
 // small rotating heat map of one environmental field. Everything here is read-only and runs at most ~1 Hz (the brain
 // diagram repaints at 2 Hz); nothing touches the simulation.
+import { updateOrganTypes, LAMBDA } from './organ-types.js';
 import { NX, NY, N, DX, LY, LZ } from './terrain.js';
 import { P } from './params.js';
 import { density } from './chem.js';
@@ -110,6 +111,7 @@ class Science {
     if (name === 'Genome' || name === 'Brain') { const f = this.subject(); return !!(f && f.g && f.g.dev && (name === 'Genome' || f.brain)); }
     if (name === 'Pop. genetics' || name === 'Genetic distance') return sim.species.alive().filter(s => s.count > 0).length > 1;
     if (name === 'Budgets') return this.samples.length > 8 && this.rate('gpp') !== null;
+    if (name === 'Organ types') return !!updateOrganTypes(sim);
     if (name === 'Corals') return sim.biota.fish.some(f => f.cap && f.cap.symb > 0.3);
     return undefined;
   }
@@ -158,7 +160,7 @@ class Science {
     ];
   }
   genPanels() {
-    return [this.mk('Genome', this.pGenome), this.mk('Brain', this.pBrain), this.mk('Pop. genetics', this.pPopgen), this.mk('Genetic distance', this.pDist), this.mk('Mutation', this.pMut)];
+    return [this.mk('Genome', this.pGenome), this.mk('Brain', this.pBrain), this.mk('Pop. genetics', this.pPopgen), this.mk('Genetic distance', this.pDist), this.mk('Mutation', this.pMut), this.mk('Organ types', this.pOrgans)];
   }
   rowProfile(f) {   // horizontal mean of a field per row (bottom -> top)
     const env = this.sim.env, out = new Float32Array(NY), n = new Float32Array(NY);
@@ -601,6 +603,20 @@ class Science {
       pair(near, 'Closest pair') + pair(far, 'Most distant pair') + this.row('Hybrid viability', far ? viab(far[0]) : NaN, 0, '% at max · D50 ' + fmt(P.hybridD50, 2), { col: C.PO4 }) +
       this.row('Hybrid spawns', sim.hybridSpawns || 0, 0, `of ${sim.spawns || 0}`, { col: C.PO4 }) +
       this.note('D = structural (genes present in one genome only) + parametric differences between expressed body-plan genomes, one representative animal per species. Brighter is further apart.');
+  }
+  pOrgans() {
+    const sim = this.sim, T = updateOrganTypes(sim); if (!T) return null;
+    const fo = T.types.filter(t => t.founder), nv = T.types.filter(t => !t.founder);
+    const live = nv.filter(t => t.carriers > 0).sort((a, b) => b.carriers - a.carriers), est = nv.filter(t => t.est !== null);
+    const pc = t => T.n ? t.carriers / T.n * 100 : 0;
+    const line = t => `<div class="row"><span class="l">${esc(t.label)}</span><span class="v">${fmt(pc(t), 1)}<small>% · day ${Math.floor(t.first)}${t.est !== null ? ' · est.' : ''}</small></span></div>`;
+    return this.head('Organs of the living') +
+      this.row('Animals with organ bodies', T.n, 0, '', { col: C.bio }) + this.row('Organs per animal', T.n ? T.nOrg / T.n : NaN, 1, '', { col: C.neu }) +
+      this.row('Founder organ types', fo.length, 0, `· ${fo.filter(t => t.carriers > 0).length} still carried`, { col: C.neu }) +
+      this.row('New organ types seen', nv.length, 0, `· ${live.length} carried now`, { col: C.NO3 }) +
+      this.row('Established inventions', est.length, 0, '≥ 5 % for 30 d', { col: C.PO4 }) +
+      this.head('Most carried new types') + (live.slice(0, 6).map(line).join('') || this.note('None yet: every organ is still within reach of a founder type.')) +
+      this.note(`Organ space: length, aspect, flattening, cavity, joints, branching, taper, placement and the mix of 12 tissues at base and tip. A new type is an organ farther than λ = ${LAMBDA} from every known type (online DP-means); founder types were frozen at the organ switch-over, day ${Math.floor(T.day0)}.`);
   }
   pMut() {
     const sim = this.sim, b = sim.biota, ev = b.devEvents || [];

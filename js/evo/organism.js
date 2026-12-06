@@ -5,9 +5,11 @@ import { express as devExpress, meiosis as devMeiosis, mutate as devMutate, dist
 import { develop, portsOf, describe, morphVector } from './develop.js';
 import { biomech, abilities } from './biomech.js';
 import { biomech2, organDescriptors } from './biomech2.js';
+import { organVector } from './organ.js';
 import { compileOrgan, ROLE, O, morphVectorOrgans } from './morph.js';
 import { migrateDev } from './translate.js';
 import { P } from '../params.js';
+import { seedOrganTypes } from '../organ-types.js';
 import { buildBrain } from './brain.js';
 import { founderDevGenome, BODY_TEMPLATES } from './founders.js';
 
@@ -49,6 +51,7 @@ export function grow(f) {
   f.bodyPlan = describe(body);
   f.abil = abilities(c);
   f.morph = organMode ? morphVectorOrgans(body, org) : morphVector(body);
+  if (organMode) { const vs = org.map(organVector), nv = vs[0] ? vs[0].length : 0; f.orgV = new Float32Array(vs.length * nv); vs.forEach((v, i) => f.orgV.set(v, i * nv)); } else f.orgV = undefined;
   f.nParts = body.parts.length;
   f.body = { radial: body.radial, nSeg: body.nSeg, parts: body.parts.map((q, i) => q.org
     ? { k: -1, parent: q.parent, side: q.side, copy: q.copy, ring: q.ring, x: q.x, o: compileOrgan(org[i], ph) }
@@ -85,5 +88,6 @@ export function migrateTank(sim) {
   }
   for (const e of b.eggs) if (e.g && e.g.dev && hasModules(e.g.dev)) { e.g.dev = migrateDev(e.g.dev); eggs++; }
   P.organGenomes = 1;
+  seedOrganTypes(sim);                              // organ types present at switch-over are the founder types
   return { fish, eggs };
 }
