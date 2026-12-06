@@ -6,7 +6,8 @@
 //   blind-light  an eyeless founder in a world where seeing pays: photoreceptor tissue must be recruited and cupped
 // Organ types are discovered by DP-means clustering of organ descriptor vectors (organ.organVector); founder
 // clusters are fixed at generation 0. PASS (per seed): a non-founder cluster held by > 20 % of the population,
-// persisting >= PERSIST generations, whose ablation from the best individual drops its fitness by >= 15 %.
+// persisting >= PERSIST generations, whose ablation from the best individual drops its fitness by >= 15 % AND removes
+// a capability held beyond 1.5x the founder maximum (functional novelty, not drift of a founder organ).
 // CONTROL=1 disables shape and tissue drift (duplication, loss, rewiring remain): must do worse.
 // usage: node tools/organ-sandbox.mjs <root> <regime> <generations> [pop] [seed]
 const [root = process.cwd(), regime = 'drifter', G = '600', POP = '200', SEED = '1'] = process.argv.slice(2);
@@ -52,6 +53,11 @@ const label = v => {
 };
 for (const p of pop) for (const d of p.org) { const v = organVector(d); if (assign(v) < 0) cents.push({ v, founder: true, label: label(v) }); }
 const nFounder = cents.length;
+// founder capability ceiling: functional novelty = an organ type whose removal takes away a capability the organism
+// holds beyond 1.5x the best founder (+ a small absolute margin). Shape drift of a founder organ (legs that became
+// thicker) can pass the cluster test but not this one.
+const CAPK = Object.keys(pop[0].c).filter(k => typeof pop[0].c[k] === 'number' && !['metab', 'negBuoy', 'pcrit', 'partMass', 'mineralFrac', 'muscleFrac'].includes(k));
+const fmax = Object.fromEntries(CAPK.map(k => [k, Math.max(...pop.map(p => p.c[k]))]));
 function census(gen) {
   const held = new Map();                                     // cluster -> individuals holding it
   for (const p of pop) {
@@ -99,12 +105,15 @@ const root_ = k => grp.get(k) === k ? k : root_(grp.get(k));
 for (const a of novelK) for (const b of novelK) if (a < b && dist2(cents[a].v, cents[b].v) < 4 * LAMBDA * LAMBDA) grp.set(root_(b), root_(a));
 const groups = new Map(); for (const k of novelK) { const r = root_(k); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(k); }
 const ablateSet = (p, ks) => { const org = p.org.filter(d => !ks.includes(d.cluster)); return fitOf(biomech2(p.body, org), org); };
+const novelCaps = (p, ks) => { const org = p.org.filter(d => !ks.includes(d.cluster)), c2 = biomech2(p.body, org);
+  return CAPK.filter(k => p.c[k] > 1.5 * fmax[k] + 0.02 && (p.c[k] - c2[k]) > 0.3 * (p.c[k] - fmax[k])); };
 for (const [k, ks] of groups) {
   const c = cents[k];
   const span = Math.max(...ks.map(j => cents[j].seen.length ? cents[j].seen[cents[j].seen.length - 1] - cents[j].seen[0] : 0));
   const drop = (best.fit - ablateSet(best, ks)) / Math.max(1e-6, Math.abs(best.fit));
-  const ok = span >= Math.min(PERSIST, +G * 0.5) && drop >= 0.15;
-  console.log(`organ type #${k}${ks.length > 1 ? ` (+${ks.length - 1} variants)` : ''} "${c.label}": >20 % for ${span} generations, ablation fitness drop ${(drop * 100).toFixed(0)} %${ok ? '  QUALIFIES' : ''}`);
+  const nc = novelCaps(best, ks);
+  const ok = span >= Math.min(PERSIST, +G * 0.5) && drop >= 0.15 && nc.length > 0;
+  console.log(`organ type #${k}${ks.length > 1 ? ` (+${ks.length - 1} variants)` : ''} "${c.label}": >20 % for ${span} generations, ablation fitness drop ${(drop * 100).toFixed(0)} %, new capability ${nc.map(q => `${q} ${best.c[q].toFixed(3)} (founder max ${fmax[q].toFixed(3)})`).join(', ') || 'none'}${ok ? '  QUALIFIES' : ''}`);
   if (ok) pass = true;
 }
 for (const d of best.org) if (d.Vc > 0 || d.ft[TISSUES.indexOf('PHO')] > 0.02) console.log(`  best has: ${d.r.open ? 'open' : 'closed'} cavity ${(d.r.hollow * 100).toFixed(0)} %, len ${d.r.len.toFixed(3)} BL, lining LIN ${(d.fm[TISSUES.indexOf('LIN')] * 100).toFixed(0)} %, CIL ${(d.fm[TISSUES.indexOf('CIL')] * 100).toFixed(0)} %, PHO tip ${(d.ft[TISSUES.indexOf('PHO')] * 100).toFixed(0)} %  (type #${d.cluster} "${cents[d.cluster].label}")`);
