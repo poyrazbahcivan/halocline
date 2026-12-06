@@ -47,7 +47,7 @@ export const softmax = (l, out = new Float32Array(NT)) => {
   let s = 0; for (let i = 0; i < NT; i++) s += (out[i] = Math.exp(l[i] - m));
   for (let i = 0; i < NT; i++) out[i] /= s; return out;
 };
-export const toLogits = f => Float32Array.from(f, v => Math.log(v + 1e-3));
+export const toLogits = f => Float32Array.from(f, v => Math.log(v + 1e-7));   // absent tissue ~1e-7: truly absent
 
 /**
  * Descriptors of one organ (body-length units; computed once per development, so cost is irrelevant per frame).

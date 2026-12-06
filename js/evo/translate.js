@@ -3,7 +3,8 @@
 // for shadow-mode calibration now and for the one-time genome migration at the P2 switch-over (persist.js).
 // Rule (master plan): if a founder's capabilities do not match, change these recipes, never the physics.
 import { K } from './genome.js';
-import { encode, tissues } from './organ.js';
+import { encode, tissues, softmax, toLogits } from './organ.js';
+import { orgGene } from './genome.js';
 
 const att = (pos, az, elev, fwd) => Float32Array.from([pos, az, elev, fwd]);
 const gp = (tox, muc) => Float32Array.from([tox, muc, 0, 0, 0]);
@@ -73,8 +74,36 @@ export function partToOrgan(k, q) {
 export function organsOf(body) {
   const out = [];
   for (const p of body.parts) {
-    const o = partToOrgan(p.k, p.p);
+    const o = p.org ? { g: p.org.g, a: p.org.a, tb: softmax(p.org.tb), tt: softmax(p.org.tt), gp: p.org.gp } : partToOrgan(p.k, p.p);
     if (o) out.push({ gp: gp(0, 0), ...o, x: p.x, depth: p.depth, side: p.side, parent: p.parent });
   }
   return out;
 }
+
+// ------------------------------------------------------------------ genome migration (P2 switch-over)
+// Old module ports -> tissue port slots (develop.ORG_IN/ORG_OUT): input slots PHO 0-4, CHE 5-6, MEC 7, LIN 8, CIL 9;
+// outputs MUS 32, GLA 33, CHR 34. Only the core ports drive behaviour today, so this mapping only keeps evolved
+// wiring meaningful where a sensible equivalent exists.
+const IN_MAP = { [K.EYE]: [0, 1, 2, 3, 4], [K.ANT]: [5, 6, 7], [K.GILL]: [8], [K.TENT]: [7], [K.FILT]: [9], [K.LIMB]: [7] };
+/** Convert one haplotype: every non-segment module gene becomes an organ gene with the same id (deterministic, no RNG). */
+export function migrateHaplotype(h) {
+  const kindOf = new Map(h.filter(g => g.t === 'mod').map(g => [g.id, g.k]));
+  const remap = ref => {
+    if (ref < 0) return ref;
+    const own = Math.floor(ref / 64), idx = ref % 64, k = kindOf.get(own);
+    if (own === 0 || k === undefined || k === K.SEG) return ref;
+    if (idx >= 32) return own * 64 + 32;                     // every effector maps to the organ's muscle output
+    const m = IN_MAP[k]; return own * 64 + (m && m[idx] !== undefined ? m[idx] : 7);
+  };
+  return h.map(g => {
+    if (g.t === 'mod' && g.k !== K.SEG) {
+      const o = partToOrgan(g.k, g.p);
+      if (!o) return g;
+      const n = orgGene(g.id, { g: o.g, a: o.a, tb: toLogits(o.tb), tt: toLogits(o.tt), gp: o.gp ?? [0, 0, 0, 0, 0] }, { ch: g.ch, rep: g.rep, sym: g.sym });
+      n.on = g.on; return n;
+    }
+    if (g.t === 'conn') return { ...g, from: remap(g.from), to: remap(g.to) };
+    return g;
+  });
+}
+export const migrateDev = dev => dev && { a: migrateHaplotype(dev.a), b: migrateHaplotype(dev.b) };

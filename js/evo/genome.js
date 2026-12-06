@@ -61,6 +61,11 @@ export const axisGene = (o = {}) => ({ id: AXIS_ID, t: 'axis', on: true,
 export const modGene = (id, kind, p = [], o = {}) => ({ id, t: 'mod', on: true, k: K[kind] ?? kind,
   p: Float32Array.from({ length: NP }, (_, i) => clamp01(p[i] ?? 0.5)),
   ch: o.ch ? o.ch.slice() : [], rep: o.rep ?? 1, sym: o.sym ?? true });
+// organ gene (master plan A1): growth recipe + tissue logits (base, tip) + gland product; see js/evo/organ.js
+export const orgGene = (id, o, x = {}) => ({ id, t: 'org', on: true,
+  g: Float32Array.from(o.g), a: Float32Array.from(o.a), tb: Float32Array.from(o.tb), tt: Float32Array.from(o.tt), gp: Float32Array.from(o.gp),
+  ch: x.ch ? x.ch.slice() : [], rep: x.rep ?? 1, sym: x.sym ?? true });
+export const kindName = g => g.t === 'org' ? 'organ' : KIND[g.k];
 export const hoxGene = (id, tgt, pos, w = 0.15, s = 1) => ({ id, t: 'hox', on: true, tgt, pos, w, s });
 export const nodeGene = (id, bias = 0, act = 0) => ({ id, t: 'node', on: true, bias, act });
 export const connGene = (id, from, to, w, plast = 0) => ({ id, t: 'conn', on: true, from, to, w, plast });
@@ -68,12 +73,14 @@ export const connGene = (id, from, to, w, plast = 0) => ({ id, t: 'conn', on: tr
 const cloneGene = g => {
   const c = { ...g };
   if (g.p) c.p = g.p.slice();
+  if (g.t === 'org') { c.g = g.g.slice(); c.a = g.a.slice(); c.tb = g.tb.slice(); c.tt = g.tt.slice(); c.gp = g.gp.slice(); }
   if (g.ch) c.ch = g.ch.slice();
   return c;
 };
 const sortById = genes => genes.sort((a, b) => a.id - b.id);
 
 // ------------------------------------------------------------------ expression
+const ORG_ARR = ['g', 'a', 'tb', 'tt', 'gp'];
 const NUM = { axis: ['nSeg', 'elong', 'taper', 'flat', 'radial', 'size', 'grad', 'gut'], hox: ['pos', 'w', 's'], node: ['bias'], conn: ['w', 'plast'] };
 
 /** Express a diploid genome {a: [genes], b: [genes]} into one effective gene list (sorted by id). */
@@ -88,7 +95,10 @@ export function express(g) {
     // homologous pair
     const e = cloneGene(ga);
     e.on = ga.on || gb.on;
-    if (ga.t === 'mod') {
+    if (ga.t === 'org') {
+      for (const f of ORG_ARR) { const x = e[f], y = gb[f]; for (let k = 0; k < x.length; k++) x[k] = 0.5 * (ga[f][k] + y[k]); }
+      e.rep = Math.round(0.5 * (ga.rep + gb.rep)); e.ch = [...new Set([...ga.ch, ...gb.ch])]; e.sym = ga.sym || gb.sym;
+    } else if (ga.t === 'mod') {
       for (let k = 0; k < NP; k++) e.p[k] = 0.5 * (ga.p[k] + gb.p[k]);
       if (gb.k !== ga.k) e.k = ga.on ? ga.k : gb.k;                 // kind alleles: first enabled copy wins
       e.rep = Math.round(0.5 * (ga.rep + gb.rep));
@@ -145,7 +155,12 @@ export const MUT = {
   repChange: 0.02,    // change repetition count of a module
   dupHox: 0.008,      // duplicate a Hox gene (with a shifted position)
   retarget: 0.006,    // Hox gene switches its target segment module
-  newSegMod: 0.004,   // a duplicated segment module that a new Hox gene places somewhere on the axis
+  newSegMod: 0.004,
+  // organ genes (master plan A1): co-option is drift on a copy
+  geoSigma: 0.04,     // shape and attachment drift (point mutation on an organ gene)
+  tisSigma: 0.15,     // tissue logit drift
+  tisGain: 0.006,     // per gamete: a tissue absent from an organ appears at ~5 % (new cell type recruited)
+  tisShift: 0.004,    // per gamete: base and tip tissue composition move toward or away from each other   // a duplicated segment module that a new Hox gene places somewhere on the axis
   delGene: 0.004,     // delete a random non-axis gene
   toggle: 0.01,       // silence or re-enable a gene
   addConn: 0.05,      // new synapse
@@ -168,12 +183,29 @@ export function mutate(h, rng, innov, ports, mult = 1) {
   for (const g of h) {
     if (!r(MUT.point)) continue;
     if (g.t === 'mod') { const k = rng.int(NP); g.p[k] = clamp01(nudge(g.p[k], rng, 1)); }
+    else if (g.t === 'org') {
+      const u = rng.f(), big = rng.f() < MUT.bigJump ? 6 : 1;
+      if (u < 0.45) { const k = rng.int(12); g.g[k] = clamp01(g.g[k] + rng.gauss() * MUT.geoSigma * big); }
+      else if (u < 0.6) { const k = rng.int(4); g.a[k] = clamp01(g.a[k] + rng.gauss() * MUT.geoSigma * big); }
+      else if (u < 0.95) { const arr = rng.f() < 0.5 ? g.tb : g.tt, k = rng.int(arr.length); arr[k] = Math.max(-16, Math.min(4, arr[k] + rng.gauss() * MUT.tisSigma * big * 3)); }
+      else { const k = rng.int(5); g.gp[k] = clamp01(g.gp[k] + rng.gauss() * MUT.geoSigma * big); }
+    }
     else if (g.t === 'axis') { const f = rng.pick(NUM.axis); g[f] = clamp01(nudge(g[f], rng, 1)); }
     else if (g.t === 'hox') { g.pos = clamp01(nudge(g.pos, rng, 1)); g.s = Math.max(0, nudge(g.s, rng, 2)); g.w = Math.min(0.6, Math.max(0.03, nudge(g.w, rng, 0.5))); }
     else if (g.t === 'node') g.bias = nudge(g.bias, rng, 6);
     else if (g.t === 'conn') { if (rng.f() < 0.1) g.w = rng.gauss(); else g.w = nudge(g.w, rng, 6); if (rng.f() < 0.2) g.plast = Math.max(-0.5, Math.min(0.5, nudge(g.plast, rng, 1))); }
   }
-  const mods = h.filter(g => g.t === 'mod');
+  const mods = h.filter(g => g.t === 'mod' || g.t === 'org');
+  const orgs = h.filter(g => g.t === 'org');
+  if (orgs.length && r(MUT.tisGain)) {              // recruit a cell type the organ lacks (logit near the floor -> ~5 %)
+    const o = rng.pick(orgs), arr = rng.f() < 0.5 ? o.tb : o.tt, k = rng.int(arr.length);
+    let mx = -Infinity; for (const v of arr) mx = Math.max(mx, v);
+    if (arr[k] < mx - 4) { arr[k] = mx - 2.5; ev.push('organ gained a tissue'); }
+  }
+  if (orgs.length && r(MUT.tisShift)) {             // base and tip tissue converge or diverge
+    const o = rng.pick(orgs), s = rng.f() < 0.5 ? 0.3 : -0.3;
+    for (let k = 0; k < o.tb.length; k++) { const m = 0.5 * (o.tb[k] + o.tt[k]), d = 0.5 * (o.tt[k] - o.tb[k]) * (1 - s); o.tb[k] = m - d; o.tt[k] = m + d; }
+  }
   const segMods = mods.filter(g => g.k === K.SEG);
   const hoxes = h.filter(g => g.t === 'hox');
   // gene duplication: a module is copied under a new id; its parent(s) gain the copy as an extra child,
@@ -190,18 +222,18 @@ export function mutate(h, rng, innov, ports, mult = 1) {
       if (portOwner(cc.to) === src.id) cc.to = rehome(cc.to, d.id);
       h.push(cc);
     }
-    ev.push(`duplicated ${KIND[src.k]} module`);
+    ev.push(`duplicated ${kindName(src)} module`);
   }
   // homeotic re-specification
   if (mods.length && r(MUT.kindSwap)) {
     const m = rng.pick(mods.filter(x => x.k !== K.SEG).length ? mods.filter(x => x.k !== K.SEG) : mods);
-    if (m.k !== K.SEG) { const old = m.k; m.k = 1 + rng.int(KIND.length - 1); if (m.k !== old) ev.push(`${KIND[old]} became ${KIND[m.k]}`); }
+    if (m.t === 'mod' && m.k !== K.SEG) { const old = m.k; m.k = 1 + rng.int(KIND.length - 1); if (m.k !== old) ev.push(`${KIND[old]} became ${KIND[m.k]}`); }
   }
   if (mods.length > 1 && r(MUT.addChild)) {
     const p = rng.pick(mods), c = rng.pick(mods.filter(x => x.k !== K.SEG && x.id !== p.id && !x.ch.includes(p.id)));
-    if (c && !p.ch.includes(c.id) && p.ch.length < 6) { p.ch.push(c.id); ev.push(`new ${KIND[c.k]} on ${KIND[p.k]}`); }
+    if (c && !p.ch.includes(c.id) && p.ch.length < 6) { p.ch.push(c.id); ev.push(`new ${kindName(c)} on ${kindName(p)}`); }
   }
-  if (r(MUT.dropChild)) { const p = rng.pick(mods.filter(m => m.ch.length)); if (p) { const c = p.ch.splice(rng.int(p.ch.length), 1)[0]; const cm = mods.find(m => m.id === c); ev.push(`lost ${cm ? KIND[cm.k] : 'a part'} from ${KIND[p.k]}`); } }
+  if (r(MUT.dropChild)) { const p = rng.pick(mods.filter(m => m.ch.length)); if (p) { const c = p.ch.splice(rng.int(p.ch.length), 1)[0]; const cm = mods.find(m => m.id === c); ev.push(`lost ${cm ? kindName(cm) : 'a part'} from ${kindName(p)}`); } }
   if (mods.length && r(MUT.repChange)) { const m = rng.pick(mods); m.rep = Math.max(1, Math.min(12, m.rep + (rng.f() < 0.5 ? -1 : 1))); }
   if (hoxes.length && r(MUT.dupHox)) { const s = rng.pick(hoxes), d = cloneGene(s); d.id = innov.id(); d.pos = clamp01(s.pos + rng.gauss() * 0.15); h.push(d); }
   if (hoxes.length && segMods.length > 1 && r(MUT.retarget)) { const x = rng.pick(hoxes); x.tgt = rng.pick(segMods).id; ev.push('Hox gene retargeted'); }
@@ -212,7 +244,7 @@ export function mutate(h, rng, innov, ports, mult = 1) {
   }
   if (r(MUT.delGene)) {
     const cand = h.filter(g => g.id !== AXIS_ID && !(g.t === 'mod' && g.k === K.SEG && segMods.length < 2));
-    if (cand.length) { const g = rng.pick(cand); h.splice(h.indexOf(g), 1); if (g.t === 'mod') ev.push(`lost ${KIND[g.k]} gene`); }
+    if (cand.length) { const g = rng.pick(cand); h.splice(h.indexOf(g), 1); if (g.t === 'mod' || g.t === 'org') ev.push(`lost ${kindName(g)} gene`); }
   }
   if (r(MUT.toggle)) { const cand = h.filter(g => g.id !== AXIS_ID); if (cand.length) { const g = rng.pick(cand); g.on = !g.on; } }
   // neural structure
@@ -249,7 +281,8 @@ export function distance(ea, eb) {
     const a = ea[i], b = eb[j];
     if (b === undefined || (a !== undefined && a.id < b.id)) { if (a.t !== 'conn' && a.t !== 'node') dis++; else dis += 0.2; i++; n++; continue; }
     if (a === undefined || b.id < a.id) { if (b.t !== 'conn' && b.t !== 'node') dis++; else dis += 0.2; j++; n++; continue; }
-    if (a.t === 'mod') { for (let k = 0; k < NP; k++) par += Math.abs(a.p[k] - b.p[k]); m += NP; if (a.k !== b.k) dis += 1; }
+    if (a.t === 'org') { for (let k = 0; k < 12; k++) par += Math.abs(a.g[k] - b.g[k]); for (let k = 0; k < 12; k++) par += Math.min(1, Math.abs(a.tb[k] - b.tb[k]) / 4 + Math.abs(a.tt[k] - b.tt[k]) / 4); m += 24; }
+    else if (a.t === 'mod') { for (let k = 0; k < NP; k++) par += Math.abs(a.p[k] - b.p[k]); m += NP; if (a.k !== b.k) dis += 1; }
     else if (a.t === 'axis') { for (const f of NUM.axis) par += Math.abs(a[f] - b[f]); m += NUM.axis.length; }
     else if (a.t === 'conn') { par += Math.min(1, Math.abs(a.w - b.w) / 4) * 0.2; m += 0.2; }
     i++; j++; n++;
