@@ -25,7 +25,7 @@ function motorWired(b) {
 }
 function gateOf(f) {
   if (f.gateG === undefined) { const ax = devExpress(f.g.dev).find(q => q.t === 'axis'); Object.defineProperty(f, 'gateG', { value: ax && ax.gate !== undefined ? ax.gate : null, writable: true, enumerable: false, configurable: true }); }
-  return f.gateG;
+  return P.gateForce >= 0 && f.gateG !== null ? P.gateForce : f.gateG;
 }
 import { hypot2, hypot3 } from './fmath.js';
 import { observe, features } from './behaviour.js';
