@@ -2,7 +2,7 @@
 import { rgbCss } from './species.js';
 import { K } from './evo/genome.js';
 import { observatory } from './novelty.js';
-import { colonyKind } from './render-parts.js';
+import { colonyKind, partsByRole } from './render-parts.js';
 import { installScience } from './rail-science.js';
 
 const $ = s => document.querySelector(s);
@@ -93,8 +93,8 @@ export class Rail {
   // what kind of animal a body is, read from its anatomy (not from its founder label, so evolved forms move groups)
   group(f) {
     const b = f.body; if (!b) return 'Fish';
-    const n = k => { let c = 0; for (const p of b.parts) if (p.k === k) c++; return c; };
-    const fin = n(K.FIN), limb = n(K.LIMB), shell = n(K.SHELL), filt = n(K.FILT), tent = n(K.TENT), spine = n(K.SPINE), ant = n(K.ANT);
+    const R = partsByRole(b);                                      // by kind (module bodies) or function (organ bodies)
+    const fin = R.fin.length, limb = R.limb.length, shell = R.shell.length, filt = R.filt.length, tent = R.tent.length, spine = R.spine.length, ant = R.ant.length;
     if (f.sessile) {
       const ck = f.colony ?? colonyKind(f);                       // same body-feature rules the renderer uses
       if (ck === 1 || ck === 2) return 'Corals'; if (ck === 4) return 'Soft corals'; if (ck === 5) return 'Zoanthids'; if (ck === 6) return 'Ascidians'; if (ck === 7) return 'Bivalves'; if (filt && shell) return 'Fan worms'; if (filt) return 'Sponges'; return tent ? 'Anemones' : 'Other sessile';

@@ -5,7 +5,9 @@ import { express as devExpress, meiosis as devMeiosis, mutate as devMutate, dist
 import { develop, portsOf, describe, morphVector } from './develop.js';
 import { biomech, abilities } from './biomech.js';
 import { biomech2, organDescriptors } from './biomech2.js';
-import { compileOrgan, ROLE, O } from './morph.js';
+import { compileOrgan, ROLE, O, morphVectorOrgans } from './morph.js';
+import { migrateDev } from './translate.js';
+import { P } from '../params.js';
 import { buildBrain } from './brain.js';
 import { founderDevGenome, BODY_TEMPLATES } from './founders.js';
 
@@ -13,12 +15,15 @@ export { Innovation };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 /** Founder: give genome g the developmental genome of body template `key` (if one exists). */
-export function attachFounderDev(g, key, rng) { if (BODY_TEMPLATES[key]) g.dev = founderDevGenome(key, rng); return g; }
+export function attachFounderDev(g, key, rng) { if (BODY_TEMPLATES[key]) g.dev = P.organGenomes ? migrateDev(founderDevGenome(key, rng)) : founderDevGenome(key, rng); return g; }
+const hasModules = dev => dev.a.some(g => g.t === 'mod' && g.k !== 0) || dev.b.some(g => g.t === 'mod' && g.k !== 0);
 
 /** Offspring developmental genome from two parent genomes (either may lack g.dev: older saved fish). */
 export function childDev(gm, gd, rng, innov, mult = 1, events) {
-  const pm = gm.dev || gd.dev, pd = gd.dev || gm.dev;
+  let pm = gm.dev || gd.dev, pd = gd.dev || gm.dev;
   if (!pm) return undefined;
+  // never pair module and organ genes (homologous genes must share a type): a stray module genome is migrated
+  if (P.organGenomes) { if (hasModules(pm)) pm = migrateDev(pm); if (hasModules(pd)) pd = migrateDev(pd); }
   const ha = devMeiosis(pm, rng), hb = devMeiosis(pd, rng);
   for (const h of [ha, hb]) { const ev = devMutate(h, rng, innov, portsOf, mult); if (events) for (const e of ev) events.push(e); }
   return { a: ha, b: hb };
@@ -43,7 +48,7 @@ export function grow(f) {
   f.brain = buildBrain(e);
   f.bodyPlan = describe(body);
   f.abil = abilities(c);
-  f.morph = morphVector(body);
+  f.morph = organMode ? morphVectorOrgans(body, org) : morphVector(body);
   f.nParts = body.parts.length;
   f.body = { radial: body.radial, nSeg: body.nSeg, parts: body.parts.map((q, i) => q.org
     ? { k: -1, parent: q.parent, side: q.side, copy: q.copy, ring: q.ring, x: q.x, o: compileOrgan(org[i], ph) }
@@ -61,4 +66,24 @@ export const speedShapeOf = f => f.cap ? clamp(Math.max(f.cap.swimBL, f.benthic 
 export function devDistance(g1, g2) {
   if (!g1.dev || !g2.dev) return 0;
   return devDist(devExpress(g1.dev), devExpress(g2.dev));
+}
+
+/**
+ * P2 switch-over (master plan A, stage C): convert every genome in the tank to organ genes, once and
+ * deterministically (no RNG). Living animals keep their phenotype (ph: size, colour, physiology already set at birth)
+ * and get their organ body, capabilities, brain and render data re-derived; eggs carry the converted genome.
+ * Returns counts. Sets P.organGenomes so founders and offspring are organ genomes from now on.
+ */
+export function migrateTank(sim) {
+  const b = sim.biota; let fish = 0, eggs = 0;
+  for (const f of b.fish) {
+    if (!f.g || !f.g.dev || !hasModules(f.g.dev)) continue;
+    f.g.dev = migrateDev(f.g.dev); fish++;
+    const keep = { ...f.ph };
+    grow(f);
+    Object.assign(f.ph, keep);                      // phenotype stays as developed; anatomy-derived data is refreshed
+  }
+  for (const e of b.eggs) if (e.g && e.g.dev && hasModules(e.g.dev)) { e.g.dev = migrateDev(e.g.dev); eggs++; }
+  P.organGenomes = 1;
+  return { fish, eggs };
 }

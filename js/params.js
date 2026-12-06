@@ -194,6 +194,7 @@ const R = [
   ['devNoise', 'Genetics & evolution', 'Developmental noise σ_E', 'fraction of range', 0.03, 0, 0.2, 0.005, 'Micro-environmental variance in trait expression. Sets heritability below 1.'],
   ['hybridD50', 'Genetics & evolution', 'Hybrid inviability D₅₀', 'RMS distance', 0.26, 0.05, 1, 0.01, 'Genetic distance at which half of hybrid embryos fail (Dobzhansky–Muller incompatibilities).'],
   ['speciesSplit', 'Genetics & evolution', 'Speciation threshold', 'RMS distance', 0.15, 0.04, 0.6, 0.01, 'Centroid separation of two genotypic clusters needed to recognise a new species.'],
+  ['organGenomes', 'Genetics & evolution', 'Organ genomes (tissues)', '', 0, 0, 1, 1, 'Master plan P2: bodies grow organs from 12 tissues and growth recipes (1) instead of the 11 named part kinds (0). Switched once by organism.migrateTank; never switch back on a running tank.'],
   ['devMut', 'Genetics & evolution', 'Body-plan mutation rate', '×', 1, 0, 5, 0.05, 'Multiplier on all developmental-genome mutation rates (module duplication, homeotic change, Hox shifts, neural topology).'],
   ['devDistW', 'Genetics & evolution', 'Body-plan weight in hybrid inviability', '–', 0.25, 0, 2, 0.01, 'How much divergence in body plan and brain wiring adds to the genetic distance that makes hybrids inviable.'],
   ['assort', 'Genetics & evolution', 'Mate-choice strength', '–', 1, 0, 4, 0.05, 'Global scaling of female preference (sexual selection).'],

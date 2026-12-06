@@ -7,7 +7,7 @@
 // are classified until colony genes exist (P1 S3).
 import { T, NT } from './organ.js';
 
-export const ROLE = { BLADE: 1, MOUTH: 2, EYE: 4, GILL: 8, TENTACLE: 16, FILTER: 32, PLATE: 64, SPINE: 128, ANCHOR: 256, LEG: 512, FLOAT: 1024, CHAMBER: 2048 };
+export const ROLE = { BLADE: 1, MOUTH: 2, EYE: 4, GILL: 8, TENTACLE: 16, FILTER: 32, PLATE: 64, SPINE: 128, ANCHOR: 256, LEG: 512, FLOAT: 1024, CHAMBER: 2048, FEELER: 4096 };
 // tissue base colours (linear-ish sRGB, muted, natural)
 const TC = {
   [T.MIN]: [0.84, 0.81, 0.74], [T.PHO]: [0.035, 0.03, 0.04], [T.SYM]: [0.40, 0.34, 0.17], [T.LIN]: [0.55, 0.42, 0.42],
@@ -47,6 +47,7 @@ export function rolesOf(d) {
   if (d.depth === 1 && r.joints >= 1 && fm[T.MIN] > 0.15 && az >= 0.35 && fwd < 0.7 && r.flat < 0.5) m |= ROLE.LEG;
   if (r.hollow > 0.05 && !r.open && fm[T.LIN] > 0.05) m |= ROLE.FLOAT;
   if (r.hollow > 0.3 && r.open && fm[T.CIL] > 0.05) m |= ROLE.CHAMBER;
+  if (ft[T.CHE] + ft[T.MEC] > 0.15 && r.len > 0.08 && r.r0 < 0.01) m |= ROLE.FEELER;
   return m;
 }
 
@@ -63,3 +64,17 @@ export function compileOrgan(d, ph) {
 }
 export const O = { LEN: 0, R0: 1, RT: 2, FLAT: 3, CURV: 4, SWELL: 5, JOINTS: 6, BRANCH: 7, BANG: 8, HOLLOW: 9, OPEN: 10,
   POS: 11, AZ: 12, ELEV: 13, FWD: 14, C0: 15, C1: 18, ROLES: 21, MIN: 22, SOFT: 23, TOX: 24, MINT: 25 };
+
+// morphospace vector for organ bodies (same length as develop.morphVector, 43): axis traits + per functional role
+// log count, mean length and mean mineral fraction. Used by novelty.js (disparity) and species.js (distance).
+const MORPH_ROLES = ['BLADE', 'MOUTH', 'EYE', 'GILL', 'TENTACLE', 'FILTER', 'PLATE', 'SPINE', 'ANCHOR', 'LEG', 'FLOAT', 'FEELER'];
+export function morphVectorOrgans(body, org) {
+  const v = new Float32Array(43), a = body.axis;
+  v[0] = a.elong; v[1] = a.taper; v[2] = a.flat; v[3] = a.radial; v[4] = a.size; v[5] = a.gut; v[6] = Math.min(1, body.nSeg / 24);
+  MORPH_ROLES.forEach((name, k) => {
+    let n = 0, len = 0, min = 0;
+    for (const d of org) if (rolesOf(d) & ROLE[name]) { n++; len += d.r.len; min += d.fm[T.MIN]; }
+    v[7 + k * 3] = Math.log1p(n) / Math.log(97); v[8 + k * 3] = n ? Math.min(1, len / n / 0.6) : 0; v[9 + k * 3] = n ? min / n : 0;
+  });
+  return v;
+}

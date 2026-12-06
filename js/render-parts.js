@@ -341,6 +341,31 @@ function packOrgan(I, n, f, p, i, tips, cx) {
 }
 
 /**
+ * Parts grouped by function, for colony classification and the rail's animal groups. Module bodies group by kind;
+ * organ bodies by functional role (js/evo/morph.js). TRANSITIONAL (master plan P1 S3): for organ parts the few
+ * numbers the colony templates read are derived from the recipe (fan area/mesh, shell coverage/thickness/mineral/
+ * ornament); colony growth genes replace this and the templates.
+ */
+export function partsByRole(b) {
+  const g = { fin: [], limb: [], shell: [], filt: [], tent: [], spine: [], ant: [], gill: [], hold: [] };
+  const c01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+  for (const p of b.parts) {
+    if (p.k !== -1) { const key = { [K.FIN]: 'fin', [K.LIMB]: 'limb', [K.SHELL]: 'shell', [K.FILT]: 'filt', [K.TENT]: 'tent', [K.SPINE]: 'spine', [K.ANT]: 'ant', [K.GILL]: 'gill', [K.HOLD]: 'hold' }[p.k]; if (key) g[key].push(p); continue; }
+    const o = p.o, r = o[O.ROLES];
+    if (r & ROLE.BLADE) g.fin.push(p);
+    if (r & ROLE.LEG) g.limb.push(p);
+    if (r & ROLE.PLATE) g.shell.push({ ...p, p: [c01((o[O.LEN] - 0.01) / 0.6), c01(o[O.R0] / 0.03 - 0.3), c01(o[O.MIN] * 1.4 / 0.6 - 0.4), 0.5, 0, c01(o[O.SWELL] / 0.4)] });
+    if ((r & ROLE.FILTER) && !(r & ROLE.TENTACLE) && !(r & ROLE.GILL)) g.filt.push({ ...p, p: [c01(o[O.LEN] / 0.3 - 0.2), c01(o[O.BANG] / (Math.PI / 2))] });
+    if (r & ROLE.TENTACLE) g.tent.push(p);
+    if (r & ROLE.SPINE) g.spine.push(p);
+    if (r & ROLE.FEELER) g.ant.push(p);
+    if (r & ROLE.GILL) g.gill.push(p);
+    if (r & ROLE.ANCHOR) g.hold.push(p);
+  }
+  return g;
+}
+
+/**
  * Is this animal drawn as a sessile colony / sessile form instead of a trunk plus appendages? Everything is read from
  * the grown body and its capabilities, never from a species name, so evolved variants land in the right class:
  *   1 branching coral, 2 massive coral   mineral skeleton (calcified SHELL, symbionts)
@@ -352,8 +377,7 @@ function packOrgan(I, n, f, p, i, tips, cx) {
  */
 export function colonyKind(f) {
   const c = f.cap, b = f.body; if (!c || !b || !b.radial || !f.sessile) return 0;
-  let tent = 0, filt = 0, gill = 0, spine = 0, shell = null;
-  for (const p of b.parts) { if (p.k === K.TENT) tent++; else if (p.k === K.FILT) filt++; else if (p.k === K.GILL) gill++; else if (p.k === K.SPINE) spine++; else if (p.k === K.SHELL && !shell) shell = p; }
+  const R = partsByRole(b), tent = R.tent.length, filt = R.filt.length, gill = R.gill.length, spine = R.spine.length, shell = R.shell[0] || null;
   if (c.symb > 0.5 && shell && c.mineralFrac > 0.08 && shell.p[2] > 0.5) return shell.p[5] > 0.5 ? 1 : 2;   // stony coral
   if (c.symb > 0.5 && !shell && tent >= 6 && c.mineralFrac < 0.08 && c.sting < 0.4) {                      // many small polyps, soft
     const ph = f.ph || {};
@@ -378,9 +402,8 @@ const lin = (...t) => { const r = [0, 0, 0]; for (const [k, v] of t) { r[0] += k
  */
 function packSoft(emit, f, kind, c) {
   const { x, y, z, L, rnd, hA, hue, sat, lum, tint, mixc } = c;
-  const parts = f.body.parts, of = k => parts.filter(p => p.k === k);
-  const tents = of(K.TENT), filts = of(K.FILT), holds = of(K.HOLD), shells = of(K.SHELL), gills = of(K.GILL);
-  const tq = tents[0] ? tents[0].p : [0.3, 0.5, 0.2, 0.2, 1, 0.5, 0.5, 0.8], hq = holds[0] ? holds[0].p : [0.8, 0.6, 0.8, 0, 0, 0, 0.5, 0];
+  const R = partsByRole(f.body), tents = R.tent, filts = R.filt, holds = R.hold, shells = R.shell, gills = R.gill;
+  const tq = tents[0]?.p || [0.3, 0.5, 0.2, 0.2, 1, 0.5, 0.5, 0.8], hq = holds[0]?.p || [0.8, 0.6, 0.8, 0, 0, 0, 0.5, 0];
   const UP = [0, 1, 0];
   if (kind === 4) {                                   // soft coral: one continuous mushroom
     const host = hsl(hue, 0.15 + 0.15 * sat, 0.3 + 0.12 * lum);
@@ -411,7 +434,7 @@ function packSoft(emit, f, kind, c) {
   } else if (kind === 6) {                            // ascidian
     const pale = hsl(hue, Math.min(0.25, 0.08 + 0.2 * sat), 0.55 + 0.2 * lum);
     const tun = mixc([0.76, 0.74, 0.69], pale, 0.16), rim = mixc([0.6, 0.42, 0.34], tun, 0.3), mouth = [0.14, 0.09, 0.08], base = [0.32, 0.28, 0.21];
-    const gq = gills[0] ? gills[0].p : [0.6, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    const gq = gills[0]?.p || [0.6, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
     const r = L * (0.22 + 0.1 * gq[0]), foot = L * (0.05 + 0.06 * hq[0]), Hs = L * (0.95 + 0.35 * gq[1]);
     emit([x, y, z], UP, L * 0.03, L * 0.17, L * 0.17, 1, 1, base);
     emit([x, y, z], UP, foot, L * (0.07 + 0.04 * hq[1]), L * (0.08 + 0.04 * hq[1]), 0, 1, base);
@@ -472,7 +495,7 @@ export function packColony(I, n, f, kind, time) {
   };
   const x = f.x, y = f.y - 0.004, z = f.z, H = L * 1.6;
   if (kind === 1) {                                   // branching (staghorn / table): recursive tree
-    const shell = f.body.parts.find(p => p.k === K.SHELL).p, spread = 0.35 + 0.6 * (1 - shell[3]), thick = 0.035 + 0.04 * shell[1];
+    const shell = partsByRole(f.body).shell[0].p, spread = 0.35 + 0.6 * (1 - shell[3]), thick = 0.035 + 0.04 * shell[1];
     const grow = (b, d, len, r, depth) => {
       d = norm(d);
       emit(b, d, len, r, r * 0.72, 7, 1, depth === 0 ? [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8] : depth === 3 ? tipC : col);
