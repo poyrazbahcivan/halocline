@@ -11,7 +11,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { Simulation } = await import(join(ROOT, 'js/sim.js'));
 const { exportSnapshot, importSnapshot } = await import(join(ROOT, 'js/persist.js'));
 const { keeper } = await import(join(ROOT, 'js/keeper.js'));
-const { migrateTank } = await import(join(ROOT, 'js/evo/organism.js'));
+const { migrateTank, repairFounderIds } = await import(join(ROOT, 'js/evo/organism.js'));
 const { updateOrganTypes } = await import(join(ROOT, 'js/organ-types.js'));
 
 const DATA = join(ROOT, 'data'), ARCH = join(DATA, 'archive'), TANK = join(DATA, 'tank.json');
@@ -25,6 +25,7 @@ else if (existsSync(TANK)) {
   try { sim = importSnapshot(readFileSync(TANK, 'utf8'))?.sim || null; if (sim) log(`resumed day ${sim.day.toFixed(2)}`); }
   catch (e) { log('could not read tank.json: ' + e.message); }
 }
+if (sim) { const r = repairFounderIds(sim); if (r.genomes) log(`founder-id repair: ${JSON.stringify(r)}`); }
 // Master plan P2 stage C: one-time switch of the whole tank to organ genomes, requested by data/ORGAN_SWITCH (created
 // by hand after the trial, tools/organ-switch-trial.mjs). The pre-switch tank is kept in data/archive/.
 if (sim && existsSync(join(DATA, 'ORGAN_SWITCH'))) {

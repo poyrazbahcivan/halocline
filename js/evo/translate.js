@@ -44,7 +44,7 @@ export function partToOrgan(k, q) {
     case K.GILL: {       // area, efficiency, exposed, pump, position, filter, pigment, cover
       const r0 = 0.006 * (1.4 - q[1]);
       return { g: encode({ len: 0.03 + 0.12 * (0.2 + q[0]), r0, rT: r0 * 0.5, branch: 3, bAng: 0.6 }), a: att(q[4], 0.5, 0.3 + 0.4 * q[2], 0.3),
-        tb: tissues({ LIN: 0.5, MUS: 0.3 * q[3] }), tt: tissues({ LIN: 0.6, CIL: 0.15 * q[5] }) };
+        tb: tissues({ LIN: 0.5, MUS: 0.3 * q[3] }), tt: tissues({ LIN: 0.6, CIL: 0.375 * q[5] }) };
     }
     case K.SHELL: {      // coverage, thickness, calcite, hinge, position, ornament, pigment, spines
       const r0 = 0.03 * (0.3 + q[1]);

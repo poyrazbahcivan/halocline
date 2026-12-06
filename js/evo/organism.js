@@ -72,12 +72,41 @@ export function devDistance(g1, g2) {
 }
 
 /**
+ * Founder-ID repair (bug found 2026-12-06): founders.js had no ID.FILT, so tunicate and bivalve founders carried a
+ * filter gene with no id and a null child reference. In memory undefined matched undefined, so the fans grew until
+ * the first save; after any reload the reference was null and every newly developed tunicate/bivalve had no filter.
+ * The gene gets the id founders now use (39) and the reference is restored, deterministically (no RNG).
+ * Animals whose saved body lacks the filter their genome codes for are regrown (phenotype kept). Returns counts.
+ */
+const FILT_ID = 39;
+function repairHaplotype(h) {
+  let n = 0;
+  for (const g of h) {
+    if (g.id == null && (g.t === 'mod' || g.t === 'org')) { g.id = FILT_ID; n++; }
+    if (g.ch && g.ch.some(c => c == null)) { g.ch = g.ch.map(c => c == null ? FILT_ID : c); n++; }
+  }
+  return n;
+}
+export function repairFounderIds(sim) {
+  const b = sim.biota; let genomes = 0, regrown = 0;
+  for (const f of b.fish) {
+    if (!f.g?.dev || !(repairHaplotype(f.g.dev.a) + repairHaplotype(f.g.dev.b))) continue;
+    genomes++;
+    const had = f.body?.parts?.length ?? 0, keep = { ...f.ph };
+    if (!f.dead && develop(devExpress(f.g.dev)).parts.length > had) { grow(f); Object.assign(f.ph, keep); regrown++; }
+  }
+  for (const e of b.eggs) if (e.g?.dev && repairHaplotype(e.g.dev.a) + repairHaplotype(e.g.dev.b)) genomes++;
+  return { genomes, regrown };
+}
+
+/**
  * P2 switch-over (master plan A, stage C): convert every genome in the tank to organ genes, once and
  * deterministically (no RNG). Living animals keep their phenotype (ph: size, colour, physiology already set at birth)
  * and get their organ body, capabilities, brain and render data re-derived; eggs carry the converted genome.
  * Returns counts. Sets P.organGenomes so founders and offspring are organ genomes from now on.
  */
 export function migrateTank(sim) {
+  repairFounderIds(sim);
   const b = sim.biota; let fish = 0, eggs = 0;
   for (const f of b.fish) {
     if (!f.g || !f.g.dev || !hasModules(f.g.dev)) continue;
