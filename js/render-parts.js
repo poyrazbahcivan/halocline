@@ -61,10 +61,10 @@ void main(){
   if (vShape == 4) c *= 0.85 + 0.15 * smoothstep(0.4, 0.6, abs(fract(vS * 3.0) - 0.5) * 2.0); // joints
   if (vShape == 3) c *= 0.8 + 0.25 * smoothstep(0.2, 0.5, abs(fract(atan(vP.y, vP.x) * 30.0) - 0.5));
   if (vShape == 6) { float m = abs(sin(fbm3(vP.xz * 110.0 + vP.y * 60.0) * 16.0)); c *= 0.62 + 0.45 * smoothstep(0.15, 0.55, m); }          // brain-coral meanders
-  if (vShape == 7) { float pp = smoothstep(0.55, 0.75, vnoise(vP.xy * 900.0 + vP.z * 313.0)); c = mix(c, c * 1.35 + 0.05, pp * 0.6); c = mix(c, vec3(0.92, 0.9, 0.85) * c / max(max(c.r, c.g), 0.2), smoothstep(0.85, 1.0, vS) * 0.5); }   // polyps, pale growing tips
+  if (vShape == 7) { float pp = smoothstep(0.55, 0.75, vnoise(vP.xy * 900.0 + vP.z * 313.0)); c = mix(c, c * 1.2 + 0.02, pp * 0.5); c = mix(c, vec3(0.92, 0.9, 0.85) * c / max(max(c.r, c.g), 0.2), smoothstep(0.85, 1.0, vS) * 0.5); }   // polyps, pale growing tips
   vec3 col = shade(vP, n, c, vShape == 1 ? 0.25 : 0.55, 1.0);
   if (vShape == 3 || vShape == 0) col += c * downwell(vP) * 0.12;                             // translucent soft tissue
-  if (vShape == 6 || vShape == 7) col += c * (0.18 + 0.5 * downwell(vP).b) * 0.55;              // coral fluorescent proteins re-emit blue light
+  if (vShape == 6 || vShape == 7) col += c * downwell(vP).b * 0.08;                            // faint fluorescence (host GFP-like proteins)
   o = vec4(col, 1.0);
 }`;
 
@@ -214,7 +214,7 @@ export function packParts(I, n, f, pos, yaw, pitch, roll, time) {
     const dl = norm(dirL);
     tips[i] = { tip: [baseL[0] + dl[0] * len, baseL[1] + dl[1] * len, baseL[2] + dl[2] * len], dir: dirL };
     const hue = ((baseHue + (q[6] - 0.5) * 0.15 + 1) % 1) * 0.92 % 1;
-    const col = k === K.EYE ? [0.03, 0.03, 0.04] : k === K.SHELL ? hsl((hue + 0.05) % 1, 0.35, 0.55) : hsl(hue, 0.5 + 0.5 * (ph.sat ?? 0.5), 0.3 + 0.35 * (ph.lum ?? 0.5));
+    const col = k === K.EYE ? [0.03, 0.03, 0.04] : k === K.SHELL ? hsl((hue + 0.05) % 1, 0.35, 0.55) : hsl(hue, 0.3 + 0.35 * (ph.sat ?? 0.5), 0.28 + 0.27 * (ph.lum ?? 0.5));
     const o = n * W;
     I[o] = bW0[0]; I[o + 1] = bW0[1]; I[o + 2] = bW0[2]; I[o + 3] = len;
     I[o + 4] = dW[0]; I[o + 5] = dW[1]; I[o + 6] = dW[2]; I[o + 7] = r0;
@@ -250,8 +250,13 @@ export function packColony(I, n, f, kind, time) {
   const tint = (rgb) => [rgb[0] + (0.93 - rgb[0]) * bl, rgb[1] + (0.92 - rgb[1]) * bl, rgb[2] + (0.88 - rgb[2]) * bl];
   // coral tissue colour: symbiont browns/greens mixed with host fluorescent pigments (hue gene)
   const hA = h => (h * 0.92) % 1;                    // same hue mapping as the fish shader (genetic hue spans red -> violet)
-  const hue = hA(ph.hue ?? 0.3), col = tint(hsl(hue, 0.55 + 0.45 * (ph.sat ?? 0.5), 0.3 + 0.35 * (ph.lum ?? 0.5)));
-  const tipC = tint(hsl(hA(ph.hue2 ?? hue), 0.75 + 0.25 * (ph.sat ?? 0.5), 0.55 + 0.2 * (ph.lum ?? 0.5)));
+  // living coral tissue = golden-brown symbiont pigment (dominant) overlaid by host pigments (the morph colour);
+  // host colour shows most at the growing tips where symbionts are sparse (Salih et al. 2000)
+  const hue = hA(ph.hue ?? 0.3), sat = ph.sat ?? 0.5, lum = ph.lum ?? 0.5;
+  const symb = [0.40, 0.31, 0.2], host = hsl(hue, 0.25 + 0.25 * sat, 0.3 + 0.2 * lum);
+  const mixc = (a, b2, t) => [a[0] + (b2[0] - a[0]) * t, a[1] + (b2[1] - a[1]) * t, a[2] + (b2[2] - a[2]) * t];
+  const col = tint(mixc(symb, host, 0.42));
+  const tipC = tint(mixc(mixc(symb, host, 0.6), hsl(hA(ph.hue2 ?? hue), 0.35 + 0.25 * sat, 0.55 + 0.15 * lum), 0.45));
   const emit = (base, dir, len, r0, r1, shape, flat, c, bend = 0, bn = [1, 0, 0], wave = 0) => {
     if (n >= MAX_PARTS_INST) return;
     const o = n * W, d = norm(dir);
@@ -281,7 +286,7 @@ export function packColony(I, n, f, kind, time) {
   } else if (kind === 2) {                            // massive (brain / boulder): a dome, half its height buried
     emit([x, y - H * 0.2, z], [0, 1, 0], H * 0.62, L * 0.5, L * 0.5, 6, 1, col);
   } else {                                            // sponge: a cluster of vases / tubes
-    const sc = tint(hsl(hue, 0.65 + 0.35 * (ph.sat ?? 0.5), 0.4 + 0.25 * (ph.lum ?? 0.5)));
+    const sc = tint(hsl(hue, 0.28 + 0.25 * sat, 0.3 + 0.18 * lum));
     const k = 2 + Math.floor(rnd() * 3);
     for (let i = 0; i < k; i++) { const a = rnd() * 6.283, l = H * (0.5 + 0.5 * rnd()); emit([x + Math.cos(a) * L * 0.2, y, z + Math.sin(a) * L * 0.2], [Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3], l, L * 0.16, L * 0.3, 0, 1, sc); }
   }
