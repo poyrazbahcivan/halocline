@@ -229,7 +229,10 @@ const R = [
 export const PARAMS = R.map(([key, group, label, unit, def, min, max, step, desc]) =>
   ({ key, group, label, unit, def, min, max, step, desc, bool: unit === 'on/off' }));
 
-export const P = {};
+// Built with Object.fromEntries so V8 keeps it in fast (hidden-class) mode: filling it key by key with P[k] = v
+// pushes an object past V8's keyed-store limit (~12 properties) into slow dictionary mode, and the engine reads P
+// in every hot loop. Values may change at run time; the key set must not.
+export const P = Object.fromEntries(PARAMS.map(p => [p.key, p.def]));
 export function resetParams() { for (const p of PARAMS) P[p.key] = p.def; }
 resetParams();
 

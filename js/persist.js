@@ -3,7 +3,7 @@
 // Maps, Sets and class prototypes; functions are dropped and re-attached by the caller.
 import { Simulation } from './sim.js';
 import { Environment } from './env.js';
-import { Biota } from './biota.js';
+import { Biota, ANIMAL_EXTRA, isAnimalKeys } from './biota.js';
 import { SpeciesRegistry } from './species.js';
 import { Analytics } from './analytics.js';
 import { RNG } from './rng.js';
@@ -46,7 +46,23 @@ export function encode(root, special = new Map()) {
 }
 
 export function decode(recs, resolve = () => undefined) {
-  const shells = recs.map(r => r.t === 'ta' ? r.v : r.t === 'a' ? [] : r.t === 'm' ? new Map() : r.t === 's' ? new Set() : Object.create(r.c ? CLASSES[r.c].prototype : Object.prototype));
+  // Plain and class objects are created whole with Object.fromEntries (placeholder values), then their values are
+  // resolved in place. Adding the properties one keyed store at a time instead leaves every animal, phenotype and
+  // module in V8's slow dictionary mode, which made a reloaded tank run markedly slower than a fresh one.
+  const shells = recs.map(r => {
+    if (r.t === 'ta') return r.v;
+    if (r.t === 'a') return [];
+    if (r.t === 'm') return new Map();
+    if (r.t === 's') return new Set();
+    let ks = Object.keys(r.v);
+    if (!r.c && isAnimalKeys(ks)) {                  // animals: canonical key set and order (one hidden class)
+      ks = [...new Set([...ks, ...Object.keys(ANIMAL_EXTRA)])].sort();
+      for (const k in ANIMAL_EXTRA) if (!(k in r.v)) r.v[k] = ANIMAL_EXTRA[k];
+    }
+    const o = Object.fromEntries(ks.map(k => [k, 0]));
+    if (r.c) Object.setPrototypeOf(o, CLASSES[r.c].prototype);
+    return o;
+  });
   const val = x => (x && typeof x === 'object') ? ('$r' in x ? shells[x.$r] : '$s' in x ? resolve(x.$s) : x) : x;
   recs.forEach((r, i) => {
     const s = shells[i];

@@ -17,6 +17,16 @@ const ATTN = 48, HC = 0.2, HX = Math.ceil(LX / HC) + 1, HY = Math.ceil(LY / HC) 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const sig = x => 1 / (1 + Math.exp(-x));
 
+// Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
+// hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
+// declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
+export const ANIMAL_EXTRA = { anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null };
+export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
+export function canonAnimal(f) {
+  const ks = [...new Set([...Object.keys(f), ...Object.keys(ANIMAL_EXTRA)])].sort();
+  return Object.fromEntries(ks.map(k => [k, k in f ? f[k] : ANIMAL_EXTRA[k]]));
+}
+
 export const CAUSES = ['predation', 'starvation', 'senescence', 'hypoxia', 'ammonia', 'thermal', 'disease', 'sulfide', 'background', 'nitrite'];
 
 export class Biota {
@@ -138,7 +148,7 @@ export class Biota {
     this.derive(f);
     f.L = this.lengthOf(f);
     f.E = this.reserveCap(f) * 0.6;
-    return f;
+    return canonAnimal(f);
   }
 
   reserveCap(f) { return P.reserveMax * f.M * P.eDens; }
@@ -366,6 +376,7 @@ export class Biota {
     // food candidates
     let best = null, bestV = 0, bT = null, bR = null, bX = 0, bY = 0, bZ = 0;
     const gutSpace = this.gutCap(f) - f.gut, R12 = R * 1.2, R12s = R12 * R12 * (1 + 1e-9);
+    const crawl = f.benthic ? 0.012 + f.L * 0.55 + f.L * f.ph.depthR * 0.5 + 0.02 : 0;   // reach + body + clinging gap
     const consider = (type, ref, x, y, z, energy, ae, suit) => {
       if (suit <= 0 || energy <= 0) return;
       const ex = x - fx, ey = y - fy, ez = z - fz;
@@ -373,6 +384,12 @@ export class Biota {
       if (ex * ex + ey * ey + ez * ez > R12s) return;                // clearly out of reach (margin over rounding)
       const d = Math.hypot(ex, ey, ez);
       if (d > R12) return;
+      // crawlers only go for food lying on a surface they can walk to (sand, rock or a plant they can climb),
+      // not items in mid-water or on ledges out of reach
+      if (crawl && type !== 'plant' && type !== 'turf') {
+        const up = Math.min(y - ter.sandAt(x, z), env.sampleIdx(ter.sdf, x / DX - 0.5, y / DX - 0.5));
+        if (up > crawl) return;
+      }
       const v = Math.min(energy, gutSpace + 1) * ae * suit / (d + 0.04);
       if (v > bestV) { bestV = v; bT = type; bR = ref; bX = x; bY = y; bZ = z; }
     };
@@ -646,7 +663,8 @@ export class Biota {
       const fi = f.x / DX - 0.5, fj = f.y / DX - 0.5;
       const sd = env.sampleIdx(ter.sdf, fi, fj);
       const halfD = f.L * ph.depthR * 0.5;
-      const margin = 0.035 + f.L * 0.5;
+      // swimmers keep clear of rock; crawlers walk right up to it (they climb it, below)
+      const margin = f.benthic ? 0.006 + halfD * 0.5 : 0.035 + f.L * 0.5;
       if (sd < margin * 2) {
         const gx = env.sampleIdx(ter.sdf, fi + 0.5, fj) - env.sampleIdx(ter.sdf, fi - 0.5, fj);
         const gy = env.sampleIdx(ter.sdf, fi, fj + 0.5) - env.sampleIdx(ter.sdf, fi, fj - 0.5);
@@ -654,7 +672,7 @@ export class Biota {
         const push = (margin * 2 - sd) / margin * 3;
         dx += gx / gm * push; dy += gy / gm * push;
       }
-      if (f.y - sand < halfD + 0.02) dy += 2;
+      if (!f.benthic && f.y - sand < halfD + 0.02) dy += 2;
       if (f.y > LY - 0.05) dy -= 2;
       if (f.z < 0.07) dz += 2; if (f.z > LZ - 0.07) dz -= 2;
       // desired velocity
@@ -680,7 +698,18 @@ export class Biota {
       const s2 = ter.sandAt(f.x, f.z);
       if (f.y < s2 + halfD + 0.004) { f.y = s2 + halfD + 0.004; if (f.vy < 0) f.vy = 0; }
       if (f.y > LY - 0.015) { f.y = LY - 0.015; if (f.vy > 0) f.vy = 0; }
-      if (f.benthic && f.y > s2 + halfD + 0.012) { f.y = s2 + halfD + 0.012; if (f.vy > 0) f.vy = 0; }   // heavy walkers stay on the bed
+      if (f.benthic && f.y > s2 + halfD + 0.012) {
+        // crawlers (urchins, crabs, snails, worms, gobies) cling to any hard surface: on rock they climb; with no
+        // surface within reach of their feet they sink back to the bed (negatively buoyant walkers)
+        const sdc = env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX - 0.5);
+        if (sdc > halfD + 0.02) { f.y = Math.max(s2 + halfD + 0.012, f.y - 0.12 * dt); if (f.vy > 0) f.vy = 0; }
+        else {
+          // on the rock: in the section model rock spans x-y, so the body sits on its front face at this height
+          // (as settled larvae do), not floating at an arbitrary depth
+          const h = Math.max(ter.rockAt(f.x, f.y - 0.02), ter.rockAt(f.x - 0.02, f.y), ter.rockAt(f.x + 0.02, f.y));
+          if (h > 0) { const zt = ROCK_Z - rockFront(h) - halfD; f.z += (zt - f.z) * Math.min(1, 3 * dt); }
+        }
+      }
       const sd2 = env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX - 0.5);
       if (sd2 < 0.01) {
         const gx = env.sampleIdx(ter.sdf, f.x / DX, f.y / DX - 0.5) - env.sampleIdx(ter.sdf, f.x / DX - 1, f.y / DX - 0.5);
@@ -758,8 +787,13 @@ export class Biota {
       }
     }
     if (!tg) return;
-    const ex = tg.x - f.x, ey = tg.y - f.y, ez = tg.z - f.z;
-    const d = Math.hypot(ex, ey, ez);
+    let d;
+    if (tg.type === 'turf') {
+      // turf coats the substrate bounding its patch (the water cell against rock or sand): an animal grazes when its
+      // mouth reaches that cell, not its centre, which floats 1.5 cm above the surface a crawling juvenile sits on
+      const ox = Math.max(0, Math.abs(tg.x - f.x) - DX / 2), oy = Math.max(0, Math.abs(tg.y - f.y) - DX / 2);
+      d = Math.hypot(ox, oy);
+    } else d = Math.hypot(tg.x - f.x, tg.y - f.y, tg.z - f.z);
     if (d > reach + (tg.type === 'plant' ? 0.04 : 0)) return;    // blades spread ~4 cm around the shoot axis
     const space = Math.max(0, gutCap - f.gut);
     switch (tg.type) {
