@@ -68,7 +68,12 @@ export class Biota {
       const sand = ter.sandAt(f.x, f.z);
       if (f.y <= sand + 0.006) { f.y = sand + 0.006; break; }
       const sd = env.sampleIdx(ter.sdf, f.x / DX - 0.5, (f.y - 0.006) / DX - 0.5);
-      if (sd < 0.012) break;                                                     // resting on rock
+      if (sd < 0.012) {                                                          // resting on rock:
+        // the section rock is a slab around ROCK_Z; settlers sit on its front face (same bulge as the render mesh)
+        const h = ter.rockAt(f.x, f.y - 0.012);
+        if (h > 0) f.z = ROCK_Z - 0.3 * Math.sqrt(h) - 0.008;
+        break;
+      }
       f.y -= 0.004;
     }
     f.vx = f.vy = f.vz = 0; f.anchored = true;

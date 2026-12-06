@@ -57,7 +57,7 @@ class Director {
     if (kind === 'reef') {
       // the bottom-dwellers: rotate through kinds (corals, anemones, crabs ...) so every group gets screen time
       const byKind = new Map();
-      for (const f of sim.biota.fish) if (!f.dead && f.body && (f.sessile || f.benthic) && f.x > 0.3 && f.x < LX - 0.3) {
+      for (const f of sim.biota.fish) if (!f.dead && f.body && (f.sessile || f.benthic) && f.x > 0.3 && f.x < LX - 0.3 && f.z < 0.55) {   // in clear view
         const k = Rail.prototype.group.call(null, f); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(f);
       }
       const kinds = [...byKind.keys()].filter(k => k !== this.lastKind);
