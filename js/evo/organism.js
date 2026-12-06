@@ -149,3 +149,19 @@ export function migrateTank(sim) {
   seedOrganTypes(sim);                              // organ types present at switch-over are the founder types
   return { fish, eggs };
 }
+
+// Genes are copy-on-write (meiosis shares parent gene objects; mutate and the migrations copy before changing), so
+// content-identical genes can be one object. Older saves and pre-COW offspring hold private copies; this pass interns
+// them (one object per distinct allele across fish, eggs and haplotypes). Returns { genes, distinct }.
+export function internGenes(sim) {
+  const pool = new Map(); let genes = 0;
+  const key = g => JSON.stringify(g, (k, v) => ArrayBuffer.isView(v) ? [v.constructor.name, ...v] : v);
+  for (const f of [...sim.biota.fish, ...sim.biota.eggs]) {
+    const d = f.g?.dev; if (!d) continue;
+    for (const h of [d.a, d.b]) for (let i = 0; i < h.length; i++) {
+      const k = key(h[i]), o = pool.get(k); genes++;
+      if (o) h[i] = o; else pool.set(k, h[i]);
+    }
+  }
+  return { genes, distinct: pool.size };
+}
