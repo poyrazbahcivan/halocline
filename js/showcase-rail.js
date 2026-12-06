@@ -2,6 +2,8 @@
 import { rgbCss } from './species.js';
 import { K } from './evo/genome.js';
 import { observatory } from './novelty.js';
+import { colonyKind } from './render-parts.js';
+import { installScience } from './rail-science.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -41,6 +43,7 @@ export class Rail {
       ['Lineages', () => this.lineages()], ['Causes of death', () => this.mortality()], ['Food web', () => this.foodweb()],
       ['Genetics', () => this.genetics()], ['Disparity', () => this.disparity()], ['Novelty', () => this.novelty()], ['Phylogeny', () => this.phylogeny()], ['Recently', () => this.events()],
     ];
+    this.sci = installScience(this);
     $('#p-dots').innerHTML = this.panels.map(() => '<i></i>').join('');
   }
   get fs() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')) || 14; }
@@ -52,6 +55,7 @@ export class Rail {
     $('#c-phase').textContent = lvl > 0.98 ? 'daylight' : lvl > 0.02 ? (sim.hour < 14 ? 'dawn' : 'dusk') : 'night';
     if ((this.genT = (this.genT || 0) + dt) > 1) { this.genT = 0; $('#c-gen').textContent = 'gen ' + sim.biota.fish.reduce((m, f) => Math.max(m, f.gen), 0); }
     this.t += dt; this.paint += dt;
+    if (this.sci) this.sci.frame(dt);
     $('#p-prog').style.width = Math.min(100, this.t / this.dwell * 100).toFixed(1) + '%';
     if (this.t >= this.dwell) { this.t = 0; this.next(); return; }
     if (this.paint >= 1 && !this.fading) { this.paint = 0; this.draw(false); }
@@ -70,6 +74,7 @@ export class Rail {
   }
   ready(name) {
     const sim = this.sim, an = sim.analytics;
+    if (this.sci) { const r = this.sci.ready(name); if (r !== undefined) return r; }
     if (name === 'Evolution') return [...an.traits.values()].some(a => a.length > 5) && sim.day > 2;
     if (name === 'Causes of death') return an.deathsRec.some(d => sim.day - d.day < 3);
     if (name === 'Genetics') return sim.species.alive().some(s => s.count > 3);
@@ -90,7 +95,10 @@ export class Rail {
     const b = f.body; if (!b) return 'Fish';
     const n = k => { let c = 0; for (const p of b.parts) if (p.k === k) c++; return c; };
     const fin = n(K.FIN), limb = n(K.LIMB), shell = n(K.SHELL), filt = n(K.FILT), tent = n(K.TENT), spine = n(K.SPINE), ant = n(K.ANT);
-    if (f.sessile) { if (f.colony === 1 || f.colony === 2) return 'Corals'; if (filt && shell) return 'Fan worms'; if (filt) return 'Sponges'; return tent ? 'Anemones' : 'Other sessile'; }
+    if (f.sessile) {
+      const ck = f.colony ?? colonyKind(f);                       // same body-feature rules the renderer uses
+      if (ck === 1 || ck === 2) return 'Corals'; if (ck === 4) return 'Soft corals'; if (ck === 5) return 'Zoanthids'; if (ck === 6) return 'Ascidians'; if (ck === 7) return 'Bivalves'; if (filt && shell) return 'Fan worms'; if (filt) return 'Sponges'; return tent ? 'Anemones' : 'Other sessile';
+    }
     if (b.radial) return spine ? 'Urchins' : 'Drifting polyps';
     if (limb && fin && ant) return 'Shrimps';                       // walking legs + swimmerets + antennae
     if (fin && (f.cap ? f.cap.swimBL > 3 : true)) return 'Fish';
@@ -106,11 +114,11 @@ export class Rail {
       const g = this.group(f); groups.set(g, (groups.get(g) || 0) + 1);
       if (f.bodyPlan) plans.add(f.bodyPlan);
       bySp.set(f.sp, (bySp.get(f.sp) || 0) + 1);
-      if (g === 'Corals') { colonies++; if ((f.bleach || 0) > 0.5) bleached++; }
+      if (g === 'Corals' || g === 'Soft corals' || g === 'Zoanthids') { colonies++; if ((f.bleach || 0) > 0.5) bleached++; }
     }
     // Shannon diversity -> effective number of species (Hill number of order 1; Jost 2006)
     let H = 0; for (const n of bySp.values()) { const p = n / fish.length; H -= p * Math.log(p); }
-    const COL = { Fish: '#8fc1d8', Corals: '#e3b3c8', Anemones: '#c8a2e0', 'Fan worms': '#e8ab84', Sponges: '#e7d48c', Urchins: '#a3b8ef', Crabs: '#e88a76', Shrimps: '#df86ad', Snails: '#a6b2b4', Worms: '#93d1a0', 'Fan worms': '#e8ab84' };
+    const COL = { Fish: '#8fc1d8', Corals: '#e3b3c8', 'Soft corals': '#d6c48a', Zoanthids: '#9fc79a', Ascidians: '#c9bfd8', Bivalves: '#b79f9a', Anemones: '#c8a2e0', 'Fan worms': '#e8ab84', Sponges: '#e7d48c', Urchins: '#a3b8ef', Crabs: '#e88a76', Shrimps: '#df86ad', Snails: '#a6b2b4', Worms: '#93d1a0', 'Fan worms': '#e8ab84' };
     const mx = Math.max(1, ...groups.values());
     const bn = sim.benthos, bt = bn ? bn.totals() : null;
     const ccaPct = bt ? bt.ccaCover * 100 : 0;
