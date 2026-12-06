@@ -116,8 +116,8 @@ export function biomech(body) {
   const deter = Math.min(1, spine * 0.8 + venom * 0.6 + armour * 0.4);
   // ---- costs: maintenance multiplier (×) relative to an average fish, and build cost per gram
   const neural = 0.025 * nAt(K.EYE) * (0.5 + eyeSz) + 0.01 * nAt(K.ANT);   // eyes and the brain tissue behind them are expensive (Niven & Laughlin 2008)
-  const metab = Math.min(4, Math.max(0.45, 0.6 + 0.9 * muscleFrac + 3 * neural + 0.8 * partMass - 0.35 * mineralFrac - 0.4 * sessile));
-  const buildCost = 1 + 0.8 * mineralFrac;                             // mineral needs alkalinity and energy (calcification)
+  const metab = Math.min(4, Math.max(0.45, 0.6 + 0.9 * muscleFrac + 3 * neural + 0.8 * partMass + 0.25 * venom - 0.35 * mineralFrac - 0.4 * sessile));   // making and carrying defensive metabolites is costly
+  const buildCost = 1 + 0.8 * mineralFrac + 0.3 * venom;                            // mineral needs alkalinity and energy (calcification)
   // ---- old morphology fields consumed by the current ecology and renderer
   const fins = by[K.FIN];
   const pect = fins.filter(p => p.x < 0.45).reduce((m, p) => Math.max(m, p.p[0]), 0);

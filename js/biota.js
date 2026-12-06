@@ -178,11 +178,28 @@ export class Biota {
     if (fd.t.depthPref < 0.2) y = ymin + r.f() * 0.15;
     const f = this.makeFish(g, spId, x, y, z, M, 0, 0, 0, day);
     if (f.sessile || f.benthic) f.y = ymin - 0.05 + 0.004;                    // bottom-bound bodies start on the bed
+    const onRock = f.sessile && fd.hard && this.seedOnRock(f);                  // rock-encrusting forms start on hard substrate
     if (adult) { f.age = fd.t.ageMat * (0.8 + 0.8 * r.f()); f.mature = f.age > f.ph.ageMat && f.M > 0.2 * f.Mmax; f.repro = f.mature && !f.male ? f.ph.eggE * 10 * r.f() : 0; }
-    this.placeFree(f);
+    if (!onRock) this.placeFree(f);
     if (f.sessile) this.settle(f);
     this.fish.push(f);
     return f;
+  }
+
+  /** Put a sessile animal on the rockwork (not the sand): sample the rock silhouette for an exposed point, then lie on its
+   *  front face. Falls back to wherever it already is if the rock has no free surface in 60 tries. */
+  seedOnRock(f) {
+    const r = this.rng, ter = this.ter;
+    for (let k = 0; k < 60; k++) {
+      const x = 0.15 + r.f() * (LX - 0.3);
+      let y = ter.sandAt(x, ROCK_Z) + 0.03 + r.f() * 0.6 * LY;
+      if (ter.rockAt(x, y) <= 0.02) continue;
+      while (y < LY - 0.1 && ter.rockAt(x, y) > 0.005) y += 0.004;               // climb to the top of this rock column
+      if (y >= LY - 0.1) continue;
+      const h = ter.rockAt(x, y - 0.012);
+      f.x = x; f.y = y + 0.004; f.z = ROCK_Z - (h > 0 ? rockFront(h) : 0) - 0.008; return true;
+    }
+    return false;
   }
 
   placeFree(f) {

@@ -167,7 +167,7 @@ function sponge(o) {
     modGene(ID.BODYRING, 'SEG', [0.7, 0.9, 0.5, 0.0, 0.2, 0.3, 0.5, 0.5], { ch: [ID.HOLD, ID.FOOT, ID.SPINE] }),
     modGene(ID.HOLD, 'HOLD', [0.9, 0.7, 0.8, 0.0, 0, 0.0, 0.5, 0.0], { sym: false }),
     modGene(ID.FOOT, 'FILT', [0.9, 0.2, 0.9, 0.6, 0.5, 0.0, 0.5, 0.9], { rep: 4 }),
-    modGene(ID.SPINE, 'SPINE', [0.1, 0.9, 0.0, 0.0, 0.5, 0.2, 0.5, 0.0], { rep: 2 }),
+    modGene(ID.SPINE, 'SPINE', [0.1, 0.9, 0.45, 0.0, 0.5, 0.2, 0.5, 0.0], { rep: 2 }),   // spicules + deterrent secondary metabolites (Pawlik 1995)
     ...baseBrain({}),
   ];
 }
@@ -180,6 +180,60 @@ function fanworm(o) {
     modGene(ID.FOOT, 'FILT', [0.6, 0.3, 0.8, 0.7, 0.5, 1.0, 0.5, 0.0], { rep: 8 }),
     modGene(ID.SHELL, 'SHELL', [0.6, 0.6, 0.9, 1.0, 0.5, 0.0, 0.5, 0.0], { sym: false }),
     modGene(ID.EYE, 'EYE', [0.05, 0.1, 0.1, 0, 0, 0.6, 0.5, 0], { sym: false }),
+    ...baseBrain({}),
+  ];
+}
+
+// ---- M5 filter feeders and soft-bodied sessile invertebrates. Same gene language as every other body: what each can do
+// (filtering, symbiosis, chemical defence, attachment, armour) is computed from its parts in biomech.js.
+// Chemical defence is the SPINE module's "venom" parameter: sclerites and spicules carry terpenoid / alkaloid /
+// brominated deterrents (sponges: Pawlik 1995; soft corals: Sammarco & Coll 1992; zoanthids: palytoxin, Moore & Scheuer 1971).
+// soft coral (Sarcophyton / Sinularia): octocoral colony, no aragonite skeleton (tissue stiffened by tiny sclerites), eight
+// pinnate tentacles per polyp, symbiont-rich, catches plankton, strongly deterrent terpenes
+function softcoral(o) {
+  return [
+    axisGene({ nSeg: 0.0, elong: 0.2, taper: 0.6, flat: 0.15, radial: 1, size: o.size, gut: 0.3 }),
+    modGene(ID.DISC, 'SEG', [0.8, 0.5, 0.5, 0.2, 0.0, o.stiff ?? 0.35, o.pig ?? 0.5, 0.6], { ch: [ID.HOLD, ID.TENT, ID.SPINE] }),
+    modGene(ID.HOLD, 'HOLD', [0.95, 0.9, 1.0, 0.0, 0, 0.0, 0.5, 0.2], { sym: false }),
+    modGene(ID.TENT, 'TENT', [0.3, 0.5, 0.12, 0.2, 1, 0.55, 0.5, 0.8], { rep: 10 }),
+    modGene(ID.SPINE, 'SPINE', [0.05, 0.9, o.tox ?? 0.7, 0.0, 0.5, 0.0, 0.5, 0.0], { rep: 2 }),
+    ...baseBrain({}),
+  ];
+}
+// zoanthid (Zoanthus / Palythoa): a flat mat of small polyps fused at the base, rock-encrusting, symbiotic, with a
+// short ring of weakly stinging tentacles; Palythoa carry palytoxin
+function zoanthid(o) {
+  return [
+    axisGene({ nSeg: 0.0, elong: 0.05, taper: 0.5, flat: 0.9, radial: 1, size: o.size, gut: 0.3 }),
+    modGene(ID.DISC, 'SEG', [0.9, 0.2, 0.5, 0.15, 0.1, 0.4, o.pig ?? 0.5, 0.7], { ch: [ID.HOLD, ID.TENT, ID.SPINE] }),
+    modGene(ID.HOLD, 'HOLD', [1.0, 1.0, 1.0, 0.0, 0, 0.0, 0.5, 0.0], { sym: false }),
+    modGene(ID.TENT, 'TENT', [0.15, 0.9, 0.2, 0.2, 1, 0.5, 0.5, 0.9], { rep: 12 }),
+    modGene(ID.SPINE, 'SPINE', [0.05, 0.8, o.tox ?? 0.5, 0.0, 0.5, 0.0, 0.5, 0.0], { rep: 2 }),
+    ...baseBrain({}),
+  ];
+}
+// solitary ascidian (Ciona / Phallusia): soft cellulose tunic, a big branchial basket that strains plankton through a
+// mucus net (oral siphon in, atrial siphon out), attached by a stalk-like base; vanadium / acidic tunic deters grazers
+function tunicate(o) {
+  return [
+    axisGene({ nSeg: 0.0, elong: 0.55, taper: 0.45, flat: 0.1, radial: 1, size: o.size, gut: 0.3 }),
+    modGene(ID.BODYRING, 'SEG', [0.5, 0.8, 0.5, 0.3, 0.0, 0.45, 0.5, 0.5], { ch: [ID.HOLD, ID.FILT, ID.GILL, ID.SPINE] }),
+    modGene(ID.HOLD, 'HOLD', [0.9, 0.5, 0.9, 0.0, 0, 0.0, 0.5, 0.3], { sym: false }),
+    modGene(ID.FILT, 'FILT', [1.0, 0.25, 1.0, 0.9, 0.5, 0.0, 0.5, 0.0], { rep: 3 }),
+    modGene(ID.GILL, 'GILL', [0.9, 0.7, 0.2, 0.9, 0.5, 1.0, 0.5, 0.2], { sym: false }),
+    modGene(ID.SPINE, 'SPINE', [0.05, 0.5, o.tox ?? 0.45, 0.0, 0.5, 0.0, 0.5, 0.0], { rep: 2 }),
+    ...baseBrain({}),
+  ];
+}
+// bivalve (oyster / pearl-oyster like): two calcified valves (calcite-rich, a hinge), byssal or cemented attachment,
+// large ciliated gills (ctenidia) that pump and sieve; no deterrent chemistry, protection is the shell
+function bivalve(o) {
+  return [
+    axisGene({ nSeg: 0.0, elong: 0.15, taper: 0.5, flat: 0.5, radial: 1, size: o.size, gut: 0.4 }),
+    modGene(ID.BODYRING, 'SEG', [0.6, 0.4, 0.5, 0.4, 0.5, 0.6, 0.5, 0.6], { ch: [ID.SHELL, ID.HOLD, ID.FILT] }),
+    modGene(ID.SHELL, 'SHELL', [1.0, 0.8, o.calcite ?? 0.4, 0.9, 0.5, 0.2, 0.5, 0.0], { sym: false }),
+    modGene(ID.HOLD, 'HOLD', [0.9, 0.8, 0.6, 0.1, 0, 0.0, 0.5, 0.0], { sym: false }),
+    modGene(ID.FILT, 'FILT', [0.9, 0.4, 0.9, 0.7, 0.5, 0.3, 0.5, 0.0], { rep: 2 }),
     ...baseBrain({}),
   ];
 }
@@ -201,6 +255,10 @@ export const BODY_TEMPLATES = {
   platygyra: () => sortH(coral({ size: (2.6 + 2.5) / 6, thick: 0.9, compact: 0.95, branch: 0.05, pig: 0.4 })),
   sponge: () => sortH(sponge({ size: (1.6 + 2.5) / 6 })),
   fanworm: () => sortH(fanworm({ size: (0.3 + 2.5) / 6 })),
+  softcoral: () => sortH(softcoral({ size: (1.9 + 2.5) / 6, tox: 0.7 })),
+  zoanthid: () => sortH(zoanthid({ size: (0.9 + 2.5) / 6, tox: 0.5 })),
+  tunicate: () => sortH(tunicate({ size: (0.9 + 2.5) / 6, tox: 0.45 })),
+  bivalve: () => sortH(bivalve({ size: (1.3 + 2.5) / 6 })),
 };
 
 /** A founder's diploid developmental genome: two copies of its template, lightly varied. */
