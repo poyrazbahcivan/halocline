@@ -21,7 +21,7 @@ export const KC = {
 /** Organ descriptors for a body (cached on the body object; non-enumerable so it never serialises). */
 export function organDescriptors(body) {
   if (body._org) return body._org;
-  const list = organsOf(body).map(o => Object.assign(describeOrgan(o.g, o.a, o.tb, o.tt, o.gp), { x: o.x, depth: o.depth }));
+  const list = organsOf(body).map(o => Object.assign(describeOrgan(o.g, o.a, o.tb, o.tt, o.gp), { x: o.x, depth: o.depth, side: o.side }));
   Object.defineProperty(body, '_org', { value: list, enumerable: false, configurable: true });
   return list;
 }
