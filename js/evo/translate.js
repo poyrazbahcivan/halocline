@@ -138,6 +138,8 @@ export function addFishSenses(h) {
 // physical-input controller; it starts at 0.1. Returns 1 if added. Copies the axis gene (never mutate a shared gene).
 export const GATE0 = 0.1;
 export function addGate(h) {
-  const i = h.findIndex(g => g.t === 'axis'); if (i < 0 || h[i].gate !== undefined) return 0;
+  let n = 0;
+  for (let k = 0; k < h.length; k++) if (h[k].t === 'node' && h[k].tau === undefined) { h[k] = { ...h[k], tau: 1 }; n++; }   // CTRNN field (P5 C1)
+  const i = h.findIndex(g => g.t === 'axis'); if (i < 0 || h[i].gate !== undefined) return n ? 1 : 0;
   h[i] = { ...h[i], gate: GATE0 }; return 1;
 }

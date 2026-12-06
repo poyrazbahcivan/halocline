@@ -114,7 +114,7 @@ export function completeFishSenses(sim) {
 /** P5: give every organ genome the legacy-gate gene (start 0.1). Idempotent; returns the count. */
 export function addGates(sim) {
   let n = 0;
-  for (const f of [...sim.biota.fish, ...sim.biota.eggs]) if (f.g?.dev && f.g.dev.a.some(g => g.t === 'org') && addGate(f.g.dev.a) + addGate(f.g.dev.b)) { n++; if (f.gateG !== undefined) delete f.gateG; }
+  for (const f of [...sim.biota.fish, ...sim.biota.eggs]) if (f.g?.dev && f.g.dev.a.some(g => g.t === 'org') && addGate(f.g.dev.a) + addGate(f.g.dev.b)) { n++; if (Object.hasOwn(f, 'gateG')) delete f.gateG; }
   return n;
 }
 
