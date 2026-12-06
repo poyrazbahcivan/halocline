@@ -517,6 +517,9 @@ class Science {
       this.head('Network') +
       this.row('Hidden neurons', b.nHid, 0, `· ${b.nIn} in · ${b.nOut} out`, { col: GENE.node }) +
       this.row('Synapses (+ / −)', M, 0, `${pos} / ${M - pos}`, { col: GENE.conn }) + this.row('Plastic synapses', plastic, 0, `${M ? fmt(plastic / M * 100, 0) : 0} %`, { col: C.PAR }) +
+      (f.gateG != null ? this.head('Controller (P5 hybrid gate)') +
+        this.row('Gate g (physical share)', f.gateG * 100, 1, '% of drives from organ senses', { col: C.NO3 }) +
+        this.row('Population mean g', this.memo('gateMean', 20, () => { let s = 0, n = 0; for (const q of sim.biota.fish) if (!q.dead && q.gateG != null) { s += q.gateG; n++; } return n ? s / n * 100 : NaN; }), 1, '% · legacy removed at 95 %', { col: C.NO3 }) : '') +
       this.head('Learning (w vs inherited w⁰)') +
       this.row('Mean drift |w − w⁰|', M ? drift / M : 0, 3, '', { col: C.PAR }) + this.row('Plastic mean drift', plastic ? dpl / plastic : 0, 3, '', { col: C.PAR }) +
       this.row('Max change', dmax, 3, '', { col: C.warm }) +
