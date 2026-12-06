@@ -126,7 +126,9 @@ export function biomech(body) {
     gape, bite, teeth, graze, sting, filter: filterA, mesh, venom, diet, carn, herb,
     eye, vision, chemo, mechano, o2cap, pcrit, armour, deter, symb, metab, buildCost, gonad,
     mineralFrac, muscleFrac, partMass, overload,
-    caudal: Math.min(0.45, 0.12 + 0.3 * Math.min(1, caudalish)), pectS: Math.min(0.32, 0.06 + 0.26 * pect),
+    // drawn tail-fin length (fraction of body length) from the largest posterior fin's area gene: 0.1-0.4 L, the
+    // range of real reef fishes; thrust from all posterior fins is computed separately above (caudalish)
+    caudal: 0.1 + 0.3 * by[K.FIN].filter(p => p.x > 0.65).reduce((m, p) => Math.max(m, p.p[0]), 0), pectS: Math.min(0.32, 0.06 + 0.26 * pect),
     fork: fins.filter(p => p.x > 0.65).reduce((m, p) => Math.max(m, p.p[1]), 0),
   };
 }
