@@ -616,6 +616,7 @@ export class Biota {
       const bin = this.brainIn || (this.brainIn = new Float32Array(256));
       bin.fill(0, 0, f.brain.nIn); bin.set(inp);
       const mod = clamp(f.ate * 50, 0, 1) - f.pain;
+      if (P.organGenomes && f.g?.dev && f.cnsF === undefined) this.cnsInit(f);
       const g = P.organGenomes && f.brain.inOwner && f.portIn ? gateOf(f) : null;
       if (g === null) {
         const out = think(f.brain, bin, mod, false, true, f.sessile ? 16 / 60 : 4 / 60);
@@ -684,16 +685,21 @@ export class Biota {
     if (f.brainE === undefined) {
       const def = v => ({ value: v, writable: true, enumerable: false, configurable: true });
       Object.defineProperty(f, 'brainE', def(e)); Object.defineProperty(f, 'brainMult', def(1));
-      // CNS size gene: neuron capacity from the adult nerve mass, and nerve tissue upkeep relative to the founder
-      const ax = devExpress(f.g.dev).find(q => q.t === 'axis'), cf = ax && ax.cns !== undefined ? cnsFrac(ax.cns) : null;
-      Object.defineProperty(f, 'cnsF', def(cf));
-      if (cf !== null) { Object.defineProperty(b, 'hCap', def(hiddenCap(cf, f.Mmax))); if (r.cns === undefined) r.cns = cf; }
+      if (f.cnsF === undefined) this.cnsInit(f);
+      if (f.cnsF !== null && r.cns === undefined) r.cns = f.cnsF;
     } else f.brainE = e;
     if (r.n < 2000) { r.n++; r.sum += E; if (r.n === 2000) r.ref = r.sum / r.n; }
     const ref = r.ref || r.sum / r.n;
     // nerve tissue runs ~10x the body-average metabolic rate (Mink et al. 1981): upkeep x (1 + 9 cns) / (1 + 9 cns_founder)
     const cnsM = f.cnsF !== null && r.cns !== undefined ? (1 + 9 * f.cnsF) / (1 + 9 * r.cns) : 1;
     f.brainMult = clamp((1 + P.brainFrac * (e / ref - 1)) * cnsM, 0.5, 2);
+  }
+  /** CNS size gene (P5): neuron capacity from the adult nerve mass (b.hCap), set before the brain's first decision. */
+  cnsInit(f) {
+    const def = v => ({ value: v, writable: true, enumerable: false, configurable: true });
+    const ax = devExpress(f.g.dev).find(q => q.t === 'axis'), cf = ax && ax.cns !== undefined ? cnsFrac(ax.cns) : null;
+    Object.defineProperty(f, 'cnsF', def(cf));
+    if (cf !== null && f.brain) Object.defineProperty(f.brain, 'hCap', def(hiddenCap(cf, f.Mmax)));
   }
   rootOf(sp) {
     const m = this._roots || Object.defineProperty(this, '_roots', { value: new Map(), enumerable: false }) && this._roots;

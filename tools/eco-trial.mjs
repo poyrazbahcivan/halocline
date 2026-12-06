@@ -21,6 +21,6 @@ report();
 while (sim.day - d0 < +DAYS) {
   sim.advance(64);
   if (sim.day - keepDay > 0.02) { keepDay = sim.day; keeper(sim); }
-  if (sim.day >= next) { next += 2; report(); }
+  if (sim.day >= next) { next += +(process.env.EVERY || 2); report(); }
 }
 report(); process.exit(0);
