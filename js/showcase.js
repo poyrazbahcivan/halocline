@@ -101,7 +101,7 @@ class Director {
         const f = shot.f, sp = this.sim.species.get(f.sp);
         a = sp ? sp.name : shot.group;
         const parts = [shot.group.replace(/s$/, '').toLowerCase(), f.gen ? `generation ${f.gen}` : 'founder', `${(f.L * 1000).toFixed(0)} mm`];
-        if (f.photo > 1) parts.push(`symbionts feed it ${f.photo.toFixed(0)} J a day`);
+        if (f.photo > 1 && f.cap && f.cap.symb > 0.5) parts.push(`symbionts feed it ${f.photo.toFixed(0)} J a day`);
         if ((f.bleach || 0) > 0.3) parts.push('bleaching');
         b = parts.join(' · ');
       } else if (shot.kind === 'detail') { a = 'Seagrass and macroalgae'; b = 'shoots grow on light, nitrogen and phosphate'; }
