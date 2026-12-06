@@ -15,8 +15,16 @@ export const PART_W = 5, PART_ROW = 64, MAX_PARTS_INST = 16000;   // texture: PA
 export const VS_PART = (COMMON) => COMMON + `
 layout(location=0) in vec2 aT;          // s along (0..1), theta around
 uniform sampler2D uPart;
-out vec3 vP; out vec3 vN; out vec3 vC; out float vS; flat out int vShape;
+out vec3 vP; out vec3 vN; out vec3 vC; out float vS; out float vTh; out float vPh; flat out int vShape;
 vec4 F(int k){ return texelFetch(uPart, ivec2(k + 5 * (gl_InstanceID % 64), gl_InstanceID / 64), 0); }
+// continuous mushroom cap / mat patch: a lens whose rim is folded into smooth low-frequency waves (radius and height)
+vec3 capP(float s, float th, vec3 base, vec3 dir, vec3 N1, vec3 B, float len, float r0, float fl, float ph, float fa){
+  float q = sqrt(max(0.0, sin(3.14159 * s)));
+  float fold = 0.42 * sin(2.0 * th + ph) + 0.33 * sin(3.0 * th + ph * 1.7) + 0.12 * sin(5.0 * th + ph * 2.9);
+  float r = r0 * q * (1.0 + fa * 0.9 * fold * q * q);
+  float lift = fa * r0 * 0.8 * (0.5 * sin(3.0 * th + ph * 2.3) + 0.3 * sin(2.0 * th + ph * 0.7) + 0.15 * sin(5.0 * th + ph * 1.3)) * q * q * q;
+  return base + dir * (s * len + lift) + N1 * cos(th) * r * fl + B * sin(th) * r;
+}
 void main(){
   vec4 t0 = F(0), t1 = F(1), t2 = F(2), t3 = F(3), t4 = F(4);
   vec3 base = t0.xyz; float len = t0.w;
@@ -32,7 +40,8 @@ void main(){
   vec3 B = normalize(cross(T, N1));
   // radius profile
   float r;
-  if (shape == 1) r = r0 * sqrt(max(0.0, sin(3.14159 * s)));
+  if (shape == 1 || shape == 12 || shape == 13 || shape == 14 || shape == 15) r = r0 * sqrt(max(0.0, sin(3.14159 * s)));
+  else if (shape == 10) r = r0 * sqrt(max(0.0, sin(3.14159 * (0.12 + 0.88 * s)))) * 1.02;   // valve: broad straight hinge edge, rounded margin
   else if (shape == 2) r = mix(r0, r1, pow(s, 0.8)) * (0.92 + 0.08 * sin(s * 40.0));
   else if (shape == 3) r = mix(r0, r1, sqrt(s)) * (1.0 - pow(s, 6.0));
   else if (shape == 4) r = mix(r0, r1, s) * (1.0 + 0.35 * pow(abs(sin(s * 9.42)), 8.0));
@@ -42,18 +51,26 @@ void main(){
   else r = mix(r0, r1, s) * (s > 0.85 ? sqrt(max(0.0, 1.0 - pow((s - 0.85) / 0.15, 2.0))) : 1.0);
   float fl = t4.w;
   // motion: travelling wave (tentacles, antennae, fans) or stepping (legs)
-  float w = wa * len * s * sin(uTime * 2.2 + ph - 5.0 * s);
+  float w = shape == 14 ? 0.0 : wa * len * s * sin(uTime * 2.2 + ph - 5.0 * s);
   cl += B * w + N1 * (0.5 * w);
-  vec3 off = N1 * cos(th) * r * fl + B * sin(th) * r;
+  float tk = shape == 10 ? smoothstep(0.0, 0.1, s) : 1.0;   // valve closes to a line at the hinge
+  vec3 off = N1 * cos(th) * r * fl * tk + B * sin(th) * r;
   vec3 wp = base + cl + off;
   vP = wp; vN = normalize(N1 * cos(th) / max(fl, 0.05) + B * sin(th));
-  if (shape == 1 || shape == 6 || r < 1e-5) vN = normalize(off + T * 1e-4);
-  vC = t4.rgb; vS = s; vShape = shape;
+  if (shape == 1 || shape == 6 || shape == 10 || shape == 12 || shape == 13 || shape == 15 || r < 1e-5) vN = normalize(off + T * 1e-4);
+  if (shape == 14) {
+    float s0 = clamp(s, 0.03, 0.97);
+    vec3 P0 = capP(s0, th, base, dir, N1, B, len, r0, fl, ph, wa);
+    wp = capP(s, th, base, dir, N1, B, len, r0, fl, ph, wa);
+    vec3 a1 = capP(s0 + 0.02, th, base, dir, N1, B, len, r0, fl, ph, wa) - P0, a2 = capP(s0, th + 0.06, base, dir, N1, B, len, r0, fl, ph, wa) - P0;
+    vN = normalize(cross(a1, a2) + T * 1e-6);
+  }
+  vC = t4.rgb; vS = s; vTh = th; vPh = ph; vShape = shape;
   gl_Position = uVP * vec4(wp, 1.0);
 }`;
 
 export const FS_PART = (COMMON) => COMMON + `
-in vec3 vP; in vec3 vN; in vec3 vC; in float vS; flat in int vShape;
+in vec3 vP; in vec3 vN; in vec3 vC; in float vS; in float vTh; in float vPh; flat in int vShape;
 out vec4 o;
 void main(){
   vec3 n = normalize(vN); if (dot(n, uCam - vP) < 0.0) n = -n;
@@ -63,14 +80,18 @@ void main(){
   if (vShape == 3) c *= 0.8 + 0.25 * smoothstep(0.2, 0.5, abs(fract(atan(vP.y, vP.x) * 30.0) - 0.5));
   if (vShape == 6) { float m = abs(sin(fbm3(vP.xz * 110.0 + vP.y * 60.0) * 16.0)); c *= 0.62 + 0.45 * smoothstep(0.15, 0.55, m); }          // brain-coral meanders
   if (vShape == 7) { float pp = smoothstep(0.55, 0.75, vnoise(vP.xy * 900.0 + vP.z * 313.0)); c = mix(c, c * 1.2 + 0.02, pp * 0.5); c = mix(c, vec3(0.92, 0.9, 0.85) * c / max(max(c.r, c.g), 0.2), smoothstep(0.85, 1.0, vS) * 0.5); }   // polyps, pale growing tips
-  vec3 col = shade(vP, n, c, vShape == 1 ? 0.25 : 0.55, 1.0);
-  if (vShape == 3 || vShape == 0) col += c * downwell(vP) * 0.12;                             // translucent soft tissue
+  if (vShape == 8 || vShape == 13 || vShape == 14) { float d1 = vnoise(vP.xy * 1100.0 + vP.z * 521.0); c *= 0.8 + 0.3 * smoothstep(0.35, 0.7, d1); c = mix(c, c * 0.55, smoothstep(0.7, 0.85, vnoise(vP.zy * 1500.0 + vP.x * 777.0)) * 0.7); }   // soft tissue studded with tiny retractile polyps (pale rim, dark pore)
+  if (vShape == 10) { float rg = vS * 9.0 + 2.2 * sin(vTh) * sin(vTh) + 0.5 * vnoise(vP.xz * 220.0 + vP.y * 150.0); float band = smoothstep(0.62, 0.92, abs(fract(rg) - 0.5) * 2.0); c = mix(c, c * 1.6 + vec3(0.04, 0.03, 0.02), band * 0.55); c *= 0.85 + 0.3 * vnoise(vP.xy * 300.0 + vP.z * 170.0); }   // dark purple-brown periostracum with paler concentric growth bands
+  if (vShape == 15) { float rho = sqrt(max(0.0, sin(3.14159 * vS))); float tn = smoothstep(0.2, 0.8, abs(cos(vTh * vPh * 0.5))); c = mix(c, c * 1.35 + 0.03, smoothstep(0.45, 0.9, rho) * tn * 0.6); c = mix(c, vec3(0.05, 0.04, 0.03), 1.0 - smoothstep(0.1, 0.28, rho)); }   // oral disc: dark mouth, ring of short tentacles
+  if (vShape == 12) { c *= 0.96 + 0.04 * smoothstep(0.3, 0.7, abs(fract(vS * 9.0 + vP.x * 90.0) - 0.5) * 2.0); c *= 0.92 + 0.16 * vnoise(vP.xz * 420.0 + vP.y * 90.0); }   // tunic: faint longitudinal ridges and warts
+  vec3 col = shade(vP, n, c, (vShape == 1 || vShape == 12 || vShape == 15) ? 0.25 : vShape == 10 ? 0.4 : 0.55, 1.0);
+  if (vShape == 3 || vShape == 0 || vShape == 12) col += c * downwell(vP) * (vShape == 12 ? 0.2 : 0.12);                             // translucent soft tissue
   if (vShape == 6 || vShape == 7) col += c * downwell(vP).b * 0.08;                            // faint fluorescence (host GFP-like proteins)
   o = vec4(col, 1.0);
 }`;
 
 export function partTemplate() {
-  const T = [], idx = [], NS = 12, NT = 7;
+  const T = [], idx = [], NS = 12, NT = 18;
   for (let i = 0; i <= NS; i++) for (let k = 0; k <= NT; k++) T.push(i / NS, k / NT * Math.PI * 2);
   for (let i = 0; i < NS; i++) for (let k = 0; k < NT; k++) { const a = i * (NT + 1) + k; idx.push(a, a + NT + 1, a + 1, a + 1, a + NT + 1, a + NT + 2); }
   return { T: new Float32Array(T), idx: new Uint16Array(idx) };
@@ -234,13 +255,109 @@ export function packParts(I, n, f, pos, yaw, pitch, roll, time) {
   return n;
 }
 
-/** Is this animal drawn as a sessile colony (coral skeleton or sponge) instead of a trunk plus appendages? */
+/**
+ * Is this animal drawn as a sessile colony / sessile form instead of a trunk plus appendages? Everything is read from
+ * the grown body and its capabilities, never from a species name, so evolved variants land in the right class:
+ *   1 branching coral, 2 massive coral   mineral skeleton (calcified SHELL, symbionts)
+ *   4 soft coral                          symbiotic colony of many weakly stinging polyps, no mineral, not flattened
+ *   5 zoanthid                            the same but flattened into a broad low mat
+ *   3 sponge                              strong filtering, spicules, no gill basket, no polyp crown
+ *   6 ascidian                            soft sac with a gill basket (GILL) and a few siphon tubes (FILT), no shell
+ *   7 bivalve                             enveloping calcified SHELL (two valves) with a few filtering gills, no tentacle crown
+ */
 export function colonyKind(f) {
   const c = f.cap, b = f.body; if (!c || !b || !b.radial || !f.sessile) return 0;
-  const shell = b.parts.find(p => p.k === K.SHELL);
-  if (c.symb > 0.5 && shell && c.mineralFrac > 0.08 && shell.p[2] > 0.5) return shell.p[5] > 0.5 ? 1 : 2;   // 1 branching coral, 2 massive coral
-  if (c.filter > 1.2 && b.parts.some(p => p.k === K.SPINE) && !shell) return 3;            // sponge: filter chambers + spicules, no tube
+  let tent = 0, filt = 0, gill = 0, spine = 0, shell = null;
+  for (const p of b.parts) { if (p.k === K.TENT) tent++; else if (p.k === K.FILT) filt++; else if (p.k === K.GILL) gill++; else if (p.k === K.SPINE) spine++; else if (p.k === K.SHELL && !shell) shell = p; }
+  if (c.symb > 0.5 && shell && c.mineralFrac > 0.08 && shell.p[2] > 0.5) return shell.p[5] > 0.5 ? 1 : 2;   // stony coral
+  if (c.symb > 0.5 && !shell && tent >= 6 && c.mineralFrac < 0.08 && c.sting < 0.4) {                      // many small polyps, soft
+    const ph = f.ph || {};
+    return (ph.widthR || 0.8) / Math.max(0.1, ph.depthR || 0.5) > 1.9 ? 5 : 4;
+  }
+  if (!shell && gill && filt >= 1 && filt <= 4 && tent < 6) return 6;
+  if (shell && shell.p[0] > 0.8 && filt >= 1 && filt <= 4 && tent < 6) return 7;
+  if (c.filter > 1.2 && spine && !shell && !gill && tent < 6) return 3;
   return 0;
+}
+
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const lin = (...t) => { const r = [0, 0, 0]; for (const [k, v] of t) { r[0] += k * v[0]; r[1] += k * v[1]; r[2] += k * v[2]; } return r; };
+
+/**
+ * Soft sessile forms. Every dimension is read from the body's parts (counts and parameter vectors of TENT, FILT, GILL,
+ * SHELL, HOLD, SPINE) and the colour from the pigment genes, desaturated to natural reef tones.
+ *   4 soft coral (leather coral): fleshy stalk, wide folded capitulum covered in tiny retractile polyps, no skeleton
+ *   5 zoanthid: a mat with a carpet of short column polyps, each an oral disc with a ring of short tentacles
+ *   6 ascidian: translucent tunic sac, oral and atrial siphons (the FILT parts), attached by a short stalk
+ *   7 bivalve: two flattened valves on a hinge, slightly gaping (gape from the filtering gills), mantle edge between
+ */
+function packSoft(emit, f, kind, c) {
+  const { x, y, z, L, rnd, hA, hue, sat, lum, tint, mixc } = c;
+  const parts = f.body.parts, of = k => parts.filter(p => p.k === k);
+  const tents = of(K.TENT), filts = of(K.FILT), holds = of(K.HOLD), shells = of(K.SHELL), gills = of(K.GILL);
+  const tq = tents[0] ? tents[0].p : [0.3, 0.5, 0.2, 0.2, 1, 0.5, 0.5, 0.8], hq = holds[0] ? holds[0].p : [0.8, 0.6, 0.8, 0, 0, 0, 0.5, 0];
+  const UP = [0, 1, 0];
+  if (kind === 4) {                                   // soft coral: one continuous mushroom
+    const host = hsl(hue, 0.15 + 0.15 * sat, 0.3 + 0.12 * lum);
+    const capC = tint(mixc([0.58, 0.45, 0.22], host, 0.2)), stalkC = tint(mixc([0.66, 0.58, 0.42], host, 0.15)), polypC = tint(mixc([0.62, 0.56, 0.32], host, 0.15));
+    const stalkH = L * (0.17 + 0.08 * hq[0]), sr = L * (0.09 + 0.03 * hq[1]), R = L * (0.5 + 0.12 * tq[0]), capH = L * (0.17 + 0.05 * tq[3]);
+    const fa = 0.3 + 0.12 * rnd(), ph = rnd() * 6.2832;
+    emit([x, y, z], UP, stalkH * 1.15, sr * 0.7, sr * 1.25, 0, 1, stalkC);                 // smooth stalk, widening under the cap
+    const top = [x, y + stalkH * 0.95, z];
+    emit(top, UP, capH, R, R, 14, 1, capC, 0, [1, 0, 0], fa, ph);
+    // tiny soft polyps on the upper surface, placed on the same folded surface the shader draws
+    const np = 90 + 6 * tents.length;
+    for (let i = 0; i < np; i++) {
+      const sS = 0.52 + 0.43 * Math.sqrt(rnd()), th = rnd() * 6.2832, q = Math.sqrt(Math.sin(Math.PI * sS)), fold = 0.42 * Math.sin(2 * th + ph) + 0.33 * Math.sin(3 * th + ph * 1.7) + 0.12 * Math.sin(5 * th + ph * 2.9);
+      const rr = R * q * (1 + fa * 0.9 * fold * q * q), lift = fa * R * 0.8 * (0.5 * Math.sin(3 * th + ph * 2.3) + 0.3 * Math.sin(2 * th + ph * 0.7) + 0.15 * Math.sin(5 * th + ph * 1.3)) * q * q * q;
+      emit([top[0] + Math.cos(th) * rr, top[1] + sS * capH + lift - L * 0.004, top[2] - Math.sin(th) * rr], [Math.cos(th) * 0.1, 1, -Math.sin(th) * 0.1], L * 0.028, L * 0.0075, L * 0.0055, 0, 1, polypC, 0, [1, 0, 0], 0.25);
+    }
+  } else if (kind === 5) {                            // zoanthid: a patch of closely packed short polyps on a thin mat
+    const host = hsl(hue, 0.2 + 0.15 * sat, 0.28 + 0.14 * lum);
+    const matC = tint(mixc([0.27, 0.22, 0.14], host, 0.12)), colC = tint(mixc([0.4, 0.3, 0.17], host, 0.2)), disc0 = tint(mixc([0.28, 0.4, 0.14], host, 0.35));
+    const R = L * 0.75, n = Math.max(14, Math.min(44, 14 + tents.length * 2)), nt = Math.max(6, Math.min(14, tents.length));
+    emit([x, y - L * 0.012, z], UP, L * 0.045, R, R, 14, 1, matC, 0, [1, 0, 0], 0.14, rnd() * 6.2832);
+    for (let i = 0; i < n; i++) {
+      const rho = R * 0.8 * Math.sqrt((i + 0.5) / n), a = i * 2.39996 + rnd() * 0.4, px = x + Math.cos(a) * rho, pz = z + Math.sin(a) * rho;
+      const hP = L * (0.045 + 0.035 * rnd() + 0.02 * hq[1]), rP = L * (0.038 + 0.01 * rnd()), dv = mixc(disc0, [0.6, 0.55, 0.38], 0.4 * rnd());
+      emit([px, y, pz], [(rnd() - 0.5) * 0.15, 1, (rnd() - 0.5) * 0.15], hP, rP, rP * 0.92, 0, 1, mixc(colC, matC, 0.3 * rnd()));
+      emit([px, y + hP * 0.92, pz], UP, L * 0.03, rP * 1.95, rP * 1.95, 15, 1, dv, 0, [1, 0, 0], 0, nt);
+    }
+  } else if (kind === 6) {                            // ascidian
+    const pale = hsl(hue, Math.min(0.25, 0.08 + 0.2 * sat), 0.55 + 0.2 * lum);
+    const tun = mixc([0.76, 0.74, 0.69], pale, 0.16), rim = mixc([0.6, 0.42, 0.34], tun, 0.3), mouth = [0.14, 0.09, 0.08], base = [0.32, 0.28, 0.21];
+    const gq = gills[0] ? gills[0].p : [0.6, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    const r = L * (0.22 + 0.1 * gq[0]), foot = L * (0.05 + 0.06 * hq[0]), Hs = L * (0.95 + 0.35 * gq[1]);
+    emit([x, y, z], UP, L * 0.03, L * 0.17, L * 0.17, 1, 1, base);
+    emit([x, y, z], UP, foot, L * (0.07 + 0.04 * hq[1]), L * (0.08 + 0.04 * hq[1]), 0, 1, base);
+    const az = rnd() * 6.2832, side = [Math.cos(az), 0, Math.sin(az)], tilt = lin([0.08, side], [1, UP]);
+    emit([x, y + foot * 0.8, z], tilt, Hs, r, r, 12, 0.85, tun, 0, [-side[2], 0, side[0]]);
+    const topP = [x + tilt[0] * (Hs + foot * 0.8) * 0.93, y + foot * 0.8 + Hs * 0.93, z + tilt[2] * (Hs + foot * 0.8) * 0.93];
+    const siphon = (b0, d, ql, rs) => {
+      const len = L * (0.08 + 0.16 * ql), r0 = rs;
+      emit(b0, d, len, r0 * 1.05, r0 * 0.88, 0, 1, tun);
+      const dn = norm(d), tipP = [b0[0] + dn[0] * len * 0.96, b0[1] + dn[1] * len * 0.96, b0[2] + dn[2] * len * 0.96];
+      emit(tipP, d, L * 0.02, r0 * 0.92, r0 * 0.92, 1, 1, rim);
+      emit([tipP[0] + dn[0] * L * 0.012, tipP[1] + dn[1] * L * 0.012, tipP[2] + dn[2] * L * 0.012], d, L * 0.014, r0 * 0.6, r0 * 0.6, 1, 1, mouth);
+    };
+    const rs = L * (0.07 + 0.03 * (filts[0] ? filts[0].p[1] : 0.3));
+    if (filts[0]) siphon(topP, lin([0.35, side], [1, UP]), filts[0].p[0], rs);
+    if (filts[1]) siphon([x + tilt[0] * Hs * 0.62 + side[0] * r * 0.78, y + foot * 0.8 + Hs * 0.62, z + tilt[2] * Hs * 0.62 + side[2] * r * 0.78], lin([0.9, side], [0.7, UP]), filts[1].p[0] * 0.8, rs * 0.85);
+  } else if (kind === 7) {                            // bivalve: two flattened valves on a straight hinge, lying at an angle
+    const sq = shells[0] ? shells[0].p : [1, 0.8, 0.4, 0.9, 0.5, 0.2, 0.5, 0];
+    const outer = mixc([0.27, 0.16, 0.13], hsl(hue, 0.12 + 0.15 * sat, 0.22 + 0.12 * lum), 0.18), mant = [0.14, 0.14, 0.08];
+    const az = rnd() * 6.2832, e = 0.18, rho = 0.25 + 0.6 * rnd();
+    const dir = [Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)], h0 = [-Math.sin(az), 0, Math.cos(az)];
+    const n0 = norm(cross3(h0, dir)), np2 = lin([Math.cos(rho), n0], [Math.sin(rho), h0]);   // valve plane normal: leaning from flat towards upright
+    const len = L * (0.8 + 0.1 * sq[1]), r0 = len / 2.8 * 1.0 + 0, th = 0.2 + 0.07 * sq[1];
+    const g = 0.09 + 0.045 * (filts[0] ? filts[0].p[0] : 0.5), H0 = [x, y + len * 0.3, z];                      // gape 10-15 degrees in all
+    emit(lin([1, H0], [len * 0.02, dir]), dir, len * 0.94, r0 * 0.98, r0 * 0.98, 10, 0.15, mant, 0, np2);     // mantle fringe in the gape
+    for (const sg of [-1, 1]) {
+      const dv = lin([Math.cos(g), dir], [sg * Math.sin(g), np2]), bn = lin([Math.cos(g), np2], [-sg * Math.sin(g), dir]);
+      emit(H0, dv, len, r0, r0, 10, th, sg > 0 ? outer : outer.map(v => v * 0.9), 0, bn);
+    }
+    for (let i = 0; i < 5; i++) { const a = rnd() * 6.2832; emit(H0, [Math.cos(a), -0.35, Math.sin(a)], L * (0.2 + 0.25 * rnd()), L * 0.004, L * 0.0025, 0, 1, [0.14, 0.11, 0.08]); }   // byssus threads
+  }
 }
 
 /** Procedural colony: geometry is a deterministic function of the genome (shell/filter parameters), size and id. */
@@ -258,13 +375,13 @@ export function packColony(I, n, f, kind, time) {
   const mixc = (a, b2, t) => [a[0] + (b2[0] - a[0]) * t, a[1] + (b2[1] - a[1]) * t, a[2] + (b2[2] - a[2]) * t];
   const col = tint(mixc(symb, host, 0.42));
   const tipC = tint(mixc(mixc(symb, host, 0.6), hsl(hA(ph.hue2 ?? hue), 0.35 + 0.25 * sat, 0.55 + 0.15 * lum), 0.45));
-  const emit = (base, dir, len, r0, r1, shape, flat, c, bend = 0, bn = [1, 0, 0], wave = 0) => {
+  const emit = (base, dir, len, r0, r1, shape, flat, c, bend = 0, bn = [1, 0, 0], wave = 0, ph = f.phase || 0) => {
     if (n >= MAX_PARTS_INST) return;
     const o = n * W, d = norm(dir);
     I[o] = base[0]; I[o + 1] = base[1]; I[o + 2] = base[2]; I[o + 3] = len;
     I[o + 4] = d[0]; I[o + 5] = d[1]; I[o + 6] = d[2]; I[o + 7] = r0;
     I[o + 8] = bn[0]; I[o + 9] = bn[1]; I[o + 10] = bn[2]; I[o + 11] = bend;
-    I[o + 12] = r1; I[o + 13] = shape; I[o + 14] = f.phase || 0; I[o + 15] = wave;
+    I[o + 12] = r1; I[o + 13] = shape; I[o + 14] = ph; I[o + 15] = wave;
     I[o + 16] = c[0]; I[o + 17] = c[1]; I[o + 18] = c[2]; I[o + 19] = flat;
     n++;
   };
@@ -286,8 +403,10 @@ export function packColony(I, n, f, kind, time) {
     for (let t = 0; t < trunks; t++) { const a = rnd() * 6.283; grow([x + Math.cos(a) * L * 0.1, y, z + Math.sin(a) * L * 0.1], [Math.cos(a) * spread * 0.6, 1, Math.sin(a) * spread * 0.6], H * 0.42, L * thick, 0); }
   } else if (kind === 2) {                            // massive (brain / boulder): a dome, half its height buried
     emit([x, y - H * 0.2, z], [0, 1, 0], H * 0.62, L * 0.5, L * 0.5, 6, 1, col);
+  } else if (kind >= 4) {                             // soft sessile forms: all geometry follows the body's parts and genes
+    packSoft(emit, f, kind, { x, y, z, L, H, rnd, hA, hue, sat, lum, tint, mixc });
   } else {                                            // sponge: a cluster of vases / tubes
-    const sc = tint(hsl(hue, 0.28 + 0.25 * sat, 0.3 + 0.18 * lum));
+    const sc = tint(mixc(hsl(hue, 0.2 + 0.2 * sat, 0.3 + 0.18 * lum), [0.42, 0.38, 0.3], 0.3));   // muted: sponge pigments are dull ochres, browns, greys
     const k = 2 + Math.floor(rnd() * 3);
     for (let i = 0; i < k; i++) { const a = rnd() * 6.283, l = H * (0.5 + 0.5 * rnd()); emit([x + Math.cos(a) * L * 0.2, y, z + Math.sin(a) * L * 0.2], [Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3], l, L * 0.16, L * 0.3, 0, 1, sc); }
   }
