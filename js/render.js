@@ -10,7 +10,7 @@ import { P } from './params.js';
 import { VS_PART, FS_PART, partTemplate, packParts, packColony, packPlant, colonyKind, PART_W, PART_ROW, MAX_PARTS_INST } from './render-parts.js';
 import { plantColour } from './flora.js';
 
-const FISH_TEX_W = 18, MAX_INST = 1024;   // texels 10-17: segment trunk profile (P1 S2), 16 half-depths + 16 half-widths
+const FISH_TEX_W = 18, MAX_INST = 4096;   // texels 10-17: segment trunk profile (P1 S2), 16 half-depths + 16 half-widths
 const SNOW = 2600, ZOOP = 1400, BUB = 260, TRACERS = 1800;
 
 // ---------------------------------------------------------------- math

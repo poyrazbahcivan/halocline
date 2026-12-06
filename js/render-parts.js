@@ -11,7 +11,7 @@ import { K } from './evo/genome.js';
 import { ROLE, O } from './evo/morph.js';
 import { plantColour } from './flora.js';
 
-export const PART_W = 5, PART_ROW = 64, MAX_PARTS_INST = 16000;   // texture: PART_ROW instances per row
+export const PART_W = 5, PART_ROW = 64, MAX_PARTS_INST = 48000;   // texture: PART_ROW instances per row
 
 export const VS_PART = (COMMON) => COMMON + `
 layout(location=0) in vec2 aT;          // s along (0..1), theta around
