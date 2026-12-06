@@ -139,6 +139,10 @@ const R = [
   ['matMu', 'Benthos', 'Cyanobacterial mat growth', 'd⁻¹', 0.45, 0, 2, 0.05, 'Max growth of N-fixing benthic cyanobacteria (P- and light-limited, not N-limited).'],
   ['ccaMu', 'Benthos', 'Coralline lateral growth', 'd⁻¹', 0.03, 0, 0.3, 0.005, 'Lateral spread of crustose coralline algae into free space.'],
   ['ccaCalc', 'Benthos', 'Coralline calcification', 'mmol CaCO₃ m⁻² d⁻¹', 40, 0, 200, 1, 'At full cover and saturating light (≈ 1.5 kg CaCO₃ m⁻² yr⁻¹; Chisholm 2000).'],
+  // ---------------------------------------------------------------- Forcing
+  ['heatEvery', 'Forcing', 'Marine heatwave interval', 'days', 150, 0, 1000, 5, 'Mean days between heatwaves (0 = none). The thermostat targets drift up by the amplitude for the duration; bleaching and thermal selection follow.'],
+  ['heatAmp', 'Forcing', 'Heatwave amplitude', '°C', 2.2, 0, 6, 0.1, 'Mean temperature rise during a heatwave.'],
+  ['heatDur', 'Forcing', 'Heatwave duration', 'days', 14, 1, 60, 1, 'Mean duration.'],
   // ---------------------------------------------------------------- Photosymbiosis
   ['symbRate', 'Photosymbiosis', 'Symbiont translocation at saturation', 'J d⁻¹ g⁻¾ per unit', 60, 0, 300, 1, 'Energy symbionts pass to the host per unit of symbiont capacity (tentacle area × density) per g^¾ of host at saturating light. Symbiotic cnidarians receive most of their daily energy this way (Muscatine 1990).'],
   ['symbIk', 'Photosymbiosis', 'Symbiont light saturation', 'µmol m⁻² s⁻¹', 200, 20, 800, 5, 'Half-saturation irradiance of symbiont photosynthesis (hyperbolic P–I).'],

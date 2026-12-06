@@ -44,6 +44,23 @@ export class Biota {
     return clamp(0.8 * c.armour * (1 - 0.7 * crush) + 0.92 * c.sting + 0.7 * c.venom + 0.3 * c.deter, 0, 0.97);   // nematocysts deter nearly all fish (Mebs 2009)
   }
 
+  /** A sessile recruit: the planula/larva drifts, samples a few spots and settles where crustose coralline algae
+   *  are densest (CCA chemically induce coral settlement; Morse et al. 1988, Heyward & Negri 1999). */
+  settleLarva(f, e) {
+    const bn = this.sim.benthos, r = this.rng;
+    let bx = f.x, by = f.y, bs = -1;
+    const tries = e.larva ? 6 : 2;
+    for (let t = 0; t < tries; t++) {
+      const x = e.larva ? 0.1 + r.f() * (LX - 0.2) : clamp(f.x + (r.f() - 0.5) * 0.2, 0.05, LX - 0.05);
+      const y = 0.1 + r.f() * (LY * 0.7);
+      const k = bn ? bn.near(x, y, 0.15) : -1;
+      const sc = k >= 0 ? bn.cca[k] + 0.2 * (1 - bn.turf[k] / P.turfMax) + 0.05 * r.f() : r.f() * 0.05;
+      if (sc > bs) { bs = sc; if (k >= 0) { const c = bn.cell[k]; bx = (c % NX + 0.5) * DX; by = (Math.floor(c / NX) + 0.9) * DX; } else { bx = x; by = y; } }
+    }
+    f.x = bx; f.y = by; f.z = 0.1 + r.f() * (LZ - 0.2); f.anchored = false;
+    this.settle(f);
+  }
+
   /** Sessile bodies attach to the first hard or sandy surface below them (larval settlement). */
   settle(f) {
     const env = this.env, ter = this.ter;
@@ -755,9 +772,19 @@ export class Biota {
     let net = dig - cost;
     // photosymbiont translocation: symbionts fix carbon in the light and pass most of it to the host (Muscatine 1990).
     // Gross fixation draws DIC and NH4 from the water and releases O2, so the budget stays closed.
-    if (f.cap && f.cap.symb > 0.02 && f.symbOK !== 0) {
+    if (f.cap && f.cap.symb > 0.02) {
+      // bleaching: degree-heating days above the host's tolerance (T_opt + 1 °C, raised by a heat-tolerant symbiont
+      // community) expel symbionts; tolerant symbionts (Durusdinium-like) share less carbon (Berkelmans & van Oppen 2006)
+      const tol = f.symTol ?? 0.2;
+      const thr = ph.Topt + 1 + 1.5 * tol;
+      f.dhd = (f.dhd || 0) * Math.exp(-dtd / 12) + Math.max(0, T - thr) * dtd;
+      const target = clamp((f.dhd - 1.5) / 4, 0, 1);
+      f.bleach = (f.bleach || 0) + (target - (f.bleach || 0)) * Math.min(1, dtd * (target > (f.bleach || 0) ? 1.5 : 0.08));
+      // symbiont shuffling under stress: the community shifts toward tolerant types
+      if (f.bleach > 0.3) f.symTol = Math.min(1, tol + (1 - tol) * 0.05 * f.bleach * dtd);
+      else f.symTol = Math.max(0, tol - 0.002 * dtd);                       // slowly back toward productive types
       const I = this.env.light[c] || 0;
-      const J = P.symbRate * f.cap.symb * Math.pow(f.M, 0.75) * I / (I + P.symbIk) * (f.bleach ? 1 - f.bleach : 1) * dtd;   // J
+      const J = P.symbRate * f.cap.symb * Math.pow(f.M, 0.75) * I / (I + P.symbIk) * (1 - (f.bleach || 0)) * (1 - 0.35 * (f.symTol ?? 0.2)) * dtd;   // J
       if (J > 0) {
         const mol = J / JC, Ff = this.env.f;                                  // mmol C fixed
         const dn = mol * 16 / 106, have = Ff.NH4[c] * VC + Ff.NO3[c] * VC;
@@ -779,7 +806,20 @@ export class Biota {
       f.E += fill; net -= fill;
       if (net > 0 && f.M < f.Mmax) {
         const gmax = ph.growth * 0.28 * Math.pow(f.M, 0.75) * Math.max(0, 1 - Math.cbrt(f.M / f.Mmax)) * dtd;
-        const dM = Math.min(gmax, net / (P.eDens * 1.3));
+        // calcifiers: skeleton growth slows as aragonite saturation falls (Langdon & Atkinson 2005) and draws down
+        // alkalinity and DIC (CaCO3: 2 TA + 1 DIC per mol)
+        const mf = f.cap ? f.cap.mineralFrac : 0;
+        const om = this.env.diag.omega || 3;
+        const calcF = mf > 0.02 ? clamp((om - 1) / 2.5, 0.05, 1.2) : 1;
+        let dM = Math.min(gmax * (mf > 0.02 ? Math.min(1, 1 - mf + mf * calcF) : 1), net / (P.eDens * 1.3));
+        if (mf > 0.02 && dM > 0) {
+          const Ff = this.env.f, caco3 = dM * mf / 100 * 1000;               // mmol
+          const room = Math.max(0, Ff.TA[c] * VC - 1500 * VC) / 2;          // never strip the cell below 1500 µM TA
+          if (caco3 > room) dM *= room / caco3;
+          const used = Math.min(caco3, room);
+          Ff.TA[c] -= 2 * used / VC; Ff.DIC[c] -= used / VC;
+          this.calcified = (this.calcified || 0) + used;
+        }
         f.M += dM; net -= dM * P.eDens * 1.3;
         if (f.M > f.Mpeak) f.Mpeak = f.M;
       }
@@ -836,6 +876,20 @@ export class Biota {
     const u = this.rng.f();
     if (u < hz * dtd) { this.kill(f, 'senescence', day, true); return; }
     if (u < (hz + hs) * dtd) { this.kill(f, 'background', day, true); return; }
+    // ---- broadcast spawning (sessile animals): synchronised a few nights after full moon (Harrison et al. 1984);
+    //      sperm from any ready conspecific in the tank, weighted by proximity
+    if (f.sessile && !f.male && this.ready(f, day)) {
+      const moon = ((day % 29.53) + 29.53) % 29.53, night = this.sim.hour > 19 || this.sim.hour < 2;
+      if (moon > 16 && moon < 19 && night) {
+        let best = null, bw = 0;
+        for (const o of this.fish) {
+          if (o.sp !== f.sp || !o.male || !o.sessile || o.dead || !this.ready(o, day)) continue;
+          const w = this.rng.f() / (0.3 + Math.hypot(o.x - f.x, o.y - f.y));
+          if (w > bw) { bw = w; best = o; }
+        }
+        if (best) { this.spawn(f, best, day, true); return; }
+      }
+    }
     // ---- spawning (female-initiated, male fertilises the clutch)
     const m = f.mate;
     if (!f.male && m && !m.dead && f.dr[3] > 0.3 && this.ready(f, day) && this.ready(m, day)) {
@@ -849,7 +903,7 @@ export class Biota {
     }
   }
 
-  spawn(fem, male, day) {
+  spawn(fem, male, day, broadcast = false) {
     const r = this.rng;
     const n = Math.min(P.maxClutch, Math.floor(fem.repro / fem.ph.eggE));
     if (n < 1) return;
@@ -864,7 +918,7 @@ export class Biota {
       let bd = 0.5;
       for (const pl of this.plants) { const d = Math.hypot(pl.x - fem.x, pl.z - fem.z); if (d < bd && pl.blades.length) { bd = d; site = pl; } }
     }
-    if (!site) {
+    if (!site && !broadcast) {
       const T = this.env.f.T[this.env.cellAt(fem.x, fem.y)];
       male.nest = { x: fem.x, y: this.ter.sandAt(fem.x, fem.z) + 0.02, z: fem.z, until: day + P.eggDD / Math.max(1, T - P.eggT0) * 1.1 };
     }
@@ -884,7 +938,8 @@ export class Biota {
       this.eggs.push({
         id: this.nextId++, g, mom: fem.id, dad: male.id, sp: fem.sp, gen: Math.max(fem.gen, male.gen) + 1,
         x, y, z, E: fem.ph.eggE, dd: 0, viable: r.f() < viab, laid: day, dead: false, onPlant,
-        midP: this.midParent(fem, male), guard: site ? 0 : male.id,
+        midP: this.midParent(fem, male), guard: broadcast ? 0 : site ? 0 : male.id, larva: broadcast || undefined,
+        symTol: fem.cap && fem.cap.symb > 0.02 ? clamp((fem.symTol ?? 0.2) + this.rng.gauss() * 0.04, 0, 1) : undefined,
       });
     }
     this.eggsLaid += n;
@@ -938,6 +993,8 @@ export class Biota {
           const M0 = e.E * 0.72 / P.eDens;
           const f = this.makeFish(e.g, e.sp, e.x, e.y + 0.01, e.z, M0, e.gen, e.mom, e.dad, day);
           f.E = this.reserveCap(f) * 0.9;
+          if (e.symTol !== undefined) f.symTol = e.symTol;
+          if (f.sessile) this.settleLarva(f, e);
           this.fish.push(f);
           this.births++;
           this.sim.onBirth(f, e);

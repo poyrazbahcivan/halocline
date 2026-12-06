@@ -700,12 +700,12 @@ export class Environment {
     // thermostat
     const Ts = T[this.sensorCell];
     if (!P.heaterOn) this.heaterState = false;
-    else if (Ts < P.heaterSet - P.heaterHyst / 2) this.heaterState = true;
-    else if (Ts > P.heaterSet + P.heaterHyst / 2) this.heaterState = false;
+    else if (Ts < P.heaterSet + (this.heatOffset || 0) - P.heaterHyst / 2) this.heaterState = true;
+    else if (Ts > P.heaterSet + (this.heatOffset || 0) + P.heaterHyst / 2) this.heaterState = false;
     const Tm = this.diag.T || Ts;
     if (!P.chillerOn) this.chillerState = false;
-    else if (Tm > P.chillerSet + 0.15) this.chillerState = true;
-    else if (Tm < P.chillerSet - 0.15) this.chillerState = false;
+    else if (Tm > P.chillerSet + (this.heatOffset || 0) + 0.15) this.chillerState = true;
+    else if (Tm < P.chillerSet + (this.heatOffset || 0) - 0.15) this.chillerState = false;
     const Qh = this.heaterState ? P.heaterW : 0;
     const Qc = this.chillerState ? P.chillerW : 0;
     const Ql = P.lampW * P.lampHeat * this.lightLevel;

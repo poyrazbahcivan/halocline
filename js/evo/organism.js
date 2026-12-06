@@ -33,7 +33,7 @@ export function grow(f) {
   ph.eye = clamp(c.eye, 0.01, 0.14); ph.gape = clamp(c.gape, 0.03, 0.9);
   ph.pectS = c.pectS; ph.caudal = c.caudal; ph.fork = clamp(c.fork, 0, 1);
   ph.diet = clamp(c.diet, 0, 1);
-  ph.pcrit = clamp(ph.pcrit * c.pcrit / 42, 20, 140);
+  ph.pcrit = clamp(ph.pcrit * c.pcrit / 42, 20, c.sessile > 0.5 ? 85 : 140);   // sessile, low-demand bodies breathe across tentacles and skin
   ph.metab = clamp(ph.metab * c.metab / 1.15, 0.4, 3);
   f.cap = c;
   f.brain = buildBrain(e);

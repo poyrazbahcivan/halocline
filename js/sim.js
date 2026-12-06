@@ -52,7 +52,22 @@ export class Simulation {
   }
 
   get hour() { return ((this.day % 1) + 1) % 1 * 24; }
-  roomT() { return P.roomT + P.roomSwing * Math.cos(2 * Math.PI * (this.hour - 15) / 24); }
+  roomT() { return P.roomT + P.roomSwing * Math.cos(2 * Math.PI * (this.hour - 15) / 24) + (this.heat ? this.heat.amp : 0); }
+
+  // Marine heatwaves (ROADMAP M4): every ~P.heatEvery days the room heats and the chiller set-point drifts up by
+  // P.heatAmp °C for P.heatDur days (exponential waiting times). They drive bleaching and thermal selection.
+  forcing() {
+    if (!(P.heatEvery > 0)) { this.heat = null; return; }
+    if (this.nextHeat == null) this.nextHeat = this.day + P.heatEvery * (0.5 + this.rng.f());
+    if (this.heat && this.day > this.heat.until) { this.heat = null; this.env.heatOffset = 0; this.log('system', 'The heatwave has passed.'); }
+    if (!this.heat && this.day >= this.nextHeat) {
+      const amp = P.heatAmp * (0.7 + 0.6 * this.rng.f()), dur = P.heatDur * (0.6 + 0.8 * this.rng.f());
+      this.heat = { amp, until: this.day + dur };
+      this.env.heatOffset = amp;
+      this.nextHeat = this.day + dur - Math.log(1 - this.rng.f() * 0.999) * P.heatEvery;
+      this.log('alarm', `Marine heatwave: +${amp.toFixed(1)} °C for ${dur.toFixed(0)} days.`);
+    }
+  }
 
   log(type, text) {
     this.events.push({ day: this.day, type, text });
@@ -91,6 +106,7 @@ export class Simulation {
     }
     this.frame++;
     if (ran && (this.frame % 4 === 0 || ran > 1 || n > 8)) env.computeDiag();
+    this.forcing();
     this.periodic();
   }
 

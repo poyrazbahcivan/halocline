@@ -7,7 +7,7 @@
 //    data lens; • post: bloom, exposure, ACES, vignette, grain.
 import { LX, LY, LZ, NX, NY, DX, SAND_W, SAND_D, ROCK_W, ROCK_H, ROCK_Z, EQUIP } from './terrain.js';
 import { P } from './params.js';
-import { VS_PART, FS_PART, partTemplate, packParts, PART_W, MAX_PARTS_INST } from './render-parts.js';
+import { VS_PART, FS_PART, partTemplate, packParts, packColony, colonyKind, PART_W, MAX_PARTS_INST } from './render-parts.js';
 
 const FISH_TEX_W = 10, MAX_INST = 1024;
 const SNOW = 2600, ZOOP = 1400, BUB = 260, TRACERS = 1800;
@@ -1135,6 +1135,8 @@ export class Renderer {
         if (f.body.radial) { pitch = Math.PI / 2; roll = 0; }
         else if (f.benthic) { pitch = 0; roll = 0; }
       }
+      const ck = f.body ? (f.colony ?? (f.colony = colonyKind(f))) : 0;
+      if (ck) { np = packColony(this.partInst, np, f, ck, this.time || 0); continue; }   // coral / sponge colony
       put(f, false, f.phase, [f.x, f.y, f.z], f.yaw, pitch, roll, amp, Math.max(-3, Math.min(3, f.turn)), f === sim.selected);
       if (f.body) np = packParts(this.partInst, np, f, [f.x, f.y, f.z], f.yaw, pitch, roll, this.time || 0);
     }

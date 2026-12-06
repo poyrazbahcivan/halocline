@@ -147,6 +147,43 @@ function urchin(o) {
   ];
 }
 
+// stony coral colony: radial, sessile, a calcified skeleton (SHELL: coverage, thickness, calcite, compactness,
+// -, branching), many short polyp tentacles packed with symbionts, a broad holdfast base
+function coral(o) {
+  return [
+    axisGene({ nSeg: 0.0, elong: 0.2, taper: 0.5, flat: 0.2, radial: 1, size: o.size, gut: 0.3 }),
+    modGene(ID.DISC, 'SEG', [0.6, 0.4, 0.5, 0.1, 0.3, 0.6, o.pig ?? 0.5, 0.6], { ch: [ID.HOLD, ID.TENT, ID.SHELL, ID.JAW] }),
+    modGene(ID.HOLD, 'HOLD', [1.0, 0.8, 1.0, 0.0, 0, 0.0, 0.5, 0.0], { sym: false }),
+    modGene(ID.TENT, 'TENT', [0.25, 0.9, 0.5, 0.2, 1, 0.3, 0.5, 0.95], { rep: 12 }),
+    modGene(ID.SHELL, 'SHELL', [1.0, o.thick, 1.0, o.compact, 0.5, o.branch, 0.5, 0.0], { sym: false }),
+    modGene(ID.JAW, 'JAW', [0.1, 0.1, 0.0, 0.0, 0, 0, 0.5, 0], { sym: false }),
+    ...baseBrain({}),
+  ];
+}
+// sponge: radial, sessile, no tentacles, large ciliated filter chambers, a holdfast, mineral spicules
+function sponge(o) {
+  return [
+    axisGene({ nSeg: 0.0, elong: 0.4, taper: 0.4, flat: 0.1, radial: 1, size: o.size, gut: 0.2 }),
+    modGene(ID.BODYRING, 'SEG', [0.7, 0.9, 0.5, 0.0, 0.2, 0.3, 0.5, 0.5], { ch: [ID.HOLD, ID.FOOT, ID.SPINE] }),
+    modGene(ID.HOLD, 'HOLD', [0.9, 0.7, 0.8, 0.0, 0, 0.0, 0.5, 0.0], { sym: false }),
+    modGene(ID.FOOT, 'FILT', [0.9, 0.2, 0.9, 0.6, 0.5, 0.0, 0.5, 0.9], { rep: 4 }),
+    modGene(ID.SPINE, 'SPINE', [0.1, 0.9, 0.0, 0.0, 0.5, 0.2, 0.5, 0.0], { rep: 2 }),
+    ...baseBrain({}),
+  ];
+}
+// fan worm: a calcareous tube, a crown of feathery filter radioles, a holdfast; retracts when threatened
+function fanworm(o) {
+  return [
+    axisGene({ nSeg: 0.0, elong: 0.6, taper: 0.3, flat: 0.1, radial: 1, size: o.size, gut: 0.3 }),
+    modGene(ID.BODYRING, 'SEG', [0.3, 0.3, 0.5, 0.3, 0.1, 0.2, 0.5, 0.5], { ch: [ID.HOLD, ID.FOOT, ID.SHELL, ID.EYE] }),
+    modGene(ID.HOLD, 'HOLD', [0.7, 0.4, 0.7, 0.9, 0, 0.0, 0.5, 0.6], { sym: false }),
+    modGene(ID.FOOT, 'FILT', [0.6, 0.3, 0.8, 0.7, 0.5, 1.0, 0.5, 0.0], { rep: 8 }),
+    modGene(ID.SHELL, 'SHELL', [0.6, 0.6, 0.9, 1.0, 0.5, 0.0, 0.5, 0.0], { sym: false }),
+    modGene(ID.EYE, 'EYE', [0.05, 0.1, 0.1, 0, 0, 0.6, 0.5, 0], { sym: false }),
+    ...baseBrain({}),
+  ];
+}
+
 const sortH = h => h.sort((a, b) => a.id - b.id);
 export const BODY_TEMPLATES = {
   // the three existing fish species (parameters follow their old morphology loci)
@@ -160,6 +197,10 @@ export const BODY_TEMPLATES = {
   worm: () => sortH(worm({ size: (-0.3 + 2.5) / 6 })),
   anemone: () => sortH(anemone({ size: (1.2 + 2.5) / 6 })),
   urchin: () => sortH(urchin({ size: (1.5 + 2.5) / 6 })),
+  acropora: () => sortH(coral({ size: (2.2 + 2.5) / 6, thick: 0.4, compact: 0.2, branch: 0.95, pig: 0.7 })),
+  platygyra: () => sortH(coral({ size: (2.6 + 2.5) / 6, thick: 0.9, compact: 0.95, branch: 0.05, pig: 0.4 })),
+  sponge: () => sortH(sponge({ size: (1.6 + 2.5) / 6 })),
+  fanworm: () => sortH(fanworm({ size: (0.3 + 2.5) / 6 })),
 };
 
 /** A founder's diploid developmental genome: two copies of its template, lightly varied. */

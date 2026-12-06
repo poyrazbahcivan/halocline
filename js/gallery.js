@@ -24,6 +24,7 @@ geno.forEach((g, i) => {
   const scale = +(q.get('scale') || 3); f.L *= scale;           // enlarge for inspection
   f.y = sim.ter.sandAt(f.x, f.z) + (f.body?.radial ? f.L * 0.42 : (f.benthic || f.sessile ? f.L * 0.12 : 0.08));
   f.yaw = q.has('yaw') ? +q.get('yaw') : 0.6; f.pitch = 0; f.mature = true; f.U = 0.01;
+  if (f.sessile) b.settle(f);
   b.fish.push(f); f.label = g.key + ': ' + f.bodyPlan;
 });
 const r = new Renderer(document.querySelector('#gl'), sim);

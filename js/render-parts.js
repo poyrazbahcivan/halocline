@@ -35,6 +35,8 @@ void main(){
   else if (shape == 2) r = mix(r0, r1, pow(s, 0.8)) * (0.92 + 0.08 * sin(s * 40.0));
   else if (shape == 3) r = mix(r0, r1, sqrt(s)) * (1.0 - pow(s, 6.0));
   else if (shape == 4) r = mix(r0, r1, s) * (1.0 + 0.35 * pow(abs(sin(s * 9.42)), 8.0));
+  else if (shape == 6) r = r0 * sqrt(max(0.0, sin(3.14159 * s)));
+  else if (shape == 7) r = mix(r0, r1, s) * (s > 0.9 ? sqrt(max(0.0, 1.0 - pow((s - 0.9) / 0.1, 2.0))) : 1.0);
   else if (shape == 5) r = mix(r0, r1, s) + r0 * 1.6 * sqrt(max(0.0, 1.0 - pow((s - 0.78) / 0.22, 2.0))) * step(0.56, s);
   else r = mix(r0, r1, s) * (s > 0.85 ? sqrt(max(0.0, 1.0 - pow((s - 0.85) / 0.15, 2.0))) : 1.0);
   float fl = t4.w;
@@ -44,7 +46,7 @@ void main(){
   vec3 off = N1 * cos(th) * r * fl + B * sin(th) * r;
   vec3 wp = base + cl + off;
   vP = wp; vN = normalize(N1 * cos(th) / max(fl, 0.05) + B * sin(th));
-  if (shape == 1 || r < 1e-5) vN = normalize(off + T * 1e-4);
+  if (shape == 1 || shape == 6 || r < 1e-5) vN = normalize(off + T * 1e-4);
   vC = t4.rgb; vS = s; vShape = shape;
   gl_Position = uVP * vec4(wp, 1.0);
 }`;
@@ -58,6 +60,8 @@ void main(){
   if (vShape == 2) c *= 0.82 + 0.18 * smoothstep(0.3, 0.7, fract(vS * 14.0));                 // growth lines
   if (vShape == 4) c *= 0.85 + 0.15 * smoothstep(0.4, 0.6, abs(fract(vS * 3.0) - 0.5) * 2.0); // joints
   if (vShape == 3) c *= 0.8 + 0.25 * smoothstep(0.2, 0.5, abs(fract(atan(vP.y, vP.x) * 30.0) - 0.5));
+  if (vShape == 6) { float m = abs(sin(fbm3(vP.xz * 110.0 + vP.y * 60.0) * 16.0)); c *= 0.62 + 0.45 * smoothstep(0.15, 0.55, m); }          // brain-coral meanders
+  if (vShape == 7) { float pp = smoothstep(0.55, 0.75, vnoise(vP.xy * 900.0 + vP.z * 313.0)); c = mix(c, c * 1.35 + 0.05, pp * 0.6); c = mix(c, vec3(0.92, 0.9, 0.85) * c / max(max(c.r, c.g), 0.2), smoothstep(0.85, 1.0, vS) * 0.5); }   // polyps, pale growing tips
   vec3 col = shade(vP, n, c, vShape == 1 ? 0.25 : 0.55, 1.0);
   if (vShape == 3 || vShape == 0) col += c * downwell(vP) * 0.12;                             // translucent soft tissue
   o = vec4(col, 1.0);
@@ -224,6 +228,59 @@ export function packParts(I, n, f, pos, yaw, pitch, roll, time) {
       I[o2] = b2[0]; I[o2 + 1] = b2[1]; I[o2 + 2] = b2[2]; I[o2 + 4] = d2[0]; I[o2 + 5] = d2[1]; I[o2 + 6] = d2[2];
       n++;
     }
+  }
+  return n;
+}
+
+/** Is this animal drawn as a sessile colony (coral skeleton or sponge) instead of a trunk plus appendages? */
+export function colonyKind(f) {
+  const c = f.cap, b = f.body; if (!c || !b || !b.radial || !f.sessile) return 0;
+  const shell = b.parts.find(p => p.k === K.SHELL);
+  if (c.symb > 0.5 && shell && c.mineralFrac > 0.08 && shell.p[2] > 0.5) return shell.p[5] > 0.5 ? 1 : 2;   // 1 branching coral, 2 massive coral
+  if (c.filter > 1.2 && !b.parts.some(p => p.k === K.TENT)) return 3;                     // sponge
+  return 0;
+}
+
+/** Procedural colony: geometry is a deterministic function of the genome (shell/filter parameters), size and id. */
+export function packColony(I, n, f, kind, time) {
+  const W = PART_W * 4, L = Math.max(0.01, f.L), ph = f.ph;
+  let seed = (f.id * 2654435761) >>> 0; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const bl = f.bleach || 0;
+  const tint = (rgb) => [rgb[0] + (0.93 - rgb[0]) * bl, rgb[1] + (0.92 - rgb[1]) * bl, rgb[2] + (0.88 - rgb[2]) * bl];
+  // coral tissue colour: symbiont browns/greens mixed with host fluorescent pigments (hue gene)
+  const hue = ph.hue ?? 0.3, col = tint(hsl(hue, 0.35 + 0.35 * (ph.sat ?? 0.5), 0.34 + 0.22 * (ph.lum ?? 0.5)));
+  const emit = (base, dir, len, r0, r1, shape, flat, c, bend = 0, bn = [1, 0, 0], wave = 0) => {
+    if (n >= MAX_PARTS_INST) return;
+    const o = n * W, d = norm(dir);
+    I[o] = base[0]; I[o + 1] = base[1]; I[o + 2] = base[2]; I[o + 3] = len;
+    I[o + 4] = d[0]; I[o + 5] = d[1]; I[o + 6] = d[2]; I[o + 7] = r0;
+    I[o + 8] = bn[0]; I[o + 9] = bn[1]; I[o + 10] = bn[2]; I[o + 11] = bend;
+    I[o + 12] = r1; I[o + 13] = shape; I[o + 14] = f.phase || 0; I[o + 15] = wave;
+    I[o + 16] = c[0]; I[o + 17] = c[1]; I[o + 18] = c[2]; I[o + 19] = flat;
+    n++;
+  };
+  const x = f.x, y = f.y - 0.004, z = f.z, H = L * 1.6;
+  if (kind === 1) {                                   // branching (staghorn / table): recursive tree
+    const shell = f.body.parts.find(p => p.k === K.SHELL).p, spread = 0.35 + 0.6 * (1 - shell[3]), thick = 0.035 + 0.04 * shell[1];
+    const grow = (b, d, len, r, depth) => {
+      d = norm(d);
+      emit(b, d, len, r, r * 0.72, 7, 1, depth === 0 ? [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8] : col);
+      if (depth >= 3 || n >= MAX_PARTS_INST - 4) return;
+      const tip = [b[0] + d[0] * len * 0.97, b[1] + d[1] * len * 0.97, b[2] + d[2] * len * 0.97], k = 2 + (rnd() < 0.45 ? 1 : 0);
+      for (let i = 0; i < k; i++) {
+        const a = rnd() * 6.283, s2 = spread * (0.6 + 0.6 * rnd());
+        const nd = norm([d[0] + Math.cos(a) * s2, d[1] + 0.15, d[2] + Math.sin(a) * s2]);
+        grow(tip, nd, len * (0.62 + 0.2 * rnd()), r * 0.72, depth + 1);
+      }
+    };
+    const trunks = 2 + Math.floor(rnd() * 3);
+    for (let t = 0; t < trunks; t++) { const a = rnd() * 6.283; grow([x + Math.cos(a) * L * 0.1, y, z + Math.sin(a) * L * 0.1], [Math.cos(a) * spread * 0.6, 1, Math.sin(a) * spread * 0.6], H * 0.42, L * thick, 0); }
+  } else if (kind === 2) {                            // massive (brain / boulder): a dome, half its height buried
+    emit([x, y - H * 0.2, z], [0, 1, 0], H * 0.62, L * 0.5, L * 0.5, 6, 1, col);
+  } else {                                            // sponge: a cluster of vases / tubes
+    const sc = tint(hsl(hue, 0.55 + 0.3 * (ph.sat ?? 0.5), 0.45 + 0.15 * (ph.lum ?? 0.5)));
+    const k = 2 + Math.floor(rnd() * 3);
+    for (let i = 0; i < k; i++) { const a = rnd() * 6.283, l = H * (0.5 + 0.5 * rnd()); emit([x + Math.cos(a) * L * 0.2, y, z + Math.sin(a) * L * 0.2], [Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3], l, L * 0.16, L * 0.3, 0, 1, sc); }
   }
   return n;
 }
