@@ -30,13 +30,20 @@ const events = new Map();
 const gamete = p => { const h = meiosis(p.g, rng); for (const e of mutate(h, rng, innov, portsOf)) events.set(e, (events.get(e) || 0) + 1); return h; };
 const tourney = () => { let b = pop[rng.int(pop.length)]; for (let k = 0; k < 2; k++) { const o = pop[rng.int(pop.length)]; if (o.fit > b.fit) b = o; } return b; };
 const t0 = Date.now();
+const kinds0 = new Set(); for (const p of pop) for (const k of p.body.modKinds) kinds0.add(KIND[k]);
+const novel = new Map();                              // part kinds absent from the founders, held by > 5 % of the population
 for (let gen = 0; gen <= +G; gen++) {
   if (gen % Math.max(1, Math.floor(+G / 8)) === 0 || gen === +G) {
     pop.sort((a, b) => b.fit - a.fit);
     const best = pop[0], mean = pop.reduce((s, p) => s + p.fit, 0) / pop.length;
     const kinds = new Map(); for (const p of pop) for (const k of p.body.modKinds) kinds.set(KIND[k], (kinds.get(KIND[k]) || 0) + 1);
     const dist = pop.reduce((s, p) => { const v = morphVector(p.body); let d = 0; for (let i = 0; i < v.length; i++) d += (v[i] - v0[i]) ** 2; return s + Math.sqrt(d); }, 0) / pop.length;
-    console.log(`gen ${String(gen).padStart(4)}  fit mean ${mean.toFixed(2)} best ${best.fit.toFixed(2)}  distance from founder ${dist.toFixed(2)}  genes ${best.g.a.length}`);
+    // disparity (Foote 1993): mean distance of individuals from the population's morphospace centroid
+    const vs = pop.map(p => morphVector(p.body)), cen = new Array(vs[0].length).fill(0);
+    for (const v of vs) for (let i = 0; i < v.length; i++) cen[i] += v[i] / vs.length;
+    const disp = vs.reduce((s, v) => { let d = 0; for (let i = 0; i < v.length; i++) d += (v[i] - cen[i]) ** 2; return s + Math.sqrt(d); }, 0) / vs.length;
+    for (const [k, n] of kinds) if (!kinds0.has(k) && n > pop.length * 0.05) { const t = novel.get(k) || { first: gen, seen: 0 }; t.seen++; t.last = gen; novel.set(k, t); }
+    console.log(`gen ${String(gen).padStart(4)}  fit mean ${mean.toFixed(2)} best ${best.fit.toFixed(2)}  distance from founder ${dist.toFixed(2)}  disparity ${disp.toFixed(3)}  genes ${best.g.a.length}`);
     console.log(`          best: ${describe(best.body)} -> ${abilities(best.c)}`);
     console.log(`          part kinds present (individuals): ${[...kinds].map(([k, n]) => k + ':' + n).join(' ')}`);
   }
@@ -45,4 +52,5 @@ for (let gen = 0; gen <= +G; gen++) {
   pop = next;
 }
 console.log(`\nstructural mutation events (all gametes): ${[...events].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([e, n]) => `${e} ×${n}`).join('; ')}`);
+console.log(`new part kinds (> 5 % of population): ${[...novel].map(([k, t]) => `${k} first gen ${t.first}, still present at gen ${t.last} (${t.seen} samples)`).join('; ') || 'none'}`);
 console.log(`time ${((Date.now() - t0) / 1000).toFixed(0)} s`);
