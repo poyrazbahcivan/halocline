@@ -24,7 +24,8 @@ export function biomech(body) {
   const n = Math.max(1, segs.length);
   w /= n; h /= n; segMuscle /= n; segArmour /= n; gonad /= n;
   const elong = 1.5 + a.elong * 14;                                    // length / max(depth,width)
-  let depthR = (0.35 + 0.65 * h) / elong * (1.4 - 0.8 * flat) * 1.6;
+  // calibrated so the founder fish match real reef-fish depth ratios (0.17-0.3 L; Froese & Pauly, FishBase morphometrics)
+  let depthR = (0.35 + 0.65 * h) / elong * (1.4 - 0.8 * flat) * 2.3;
   let widthR = (0.35 + 0.65 * w) / elong * (0.6 + 1.2 * flat) * 1.6;
   if (body.radial) { depthR = Math.max(depthR, 0.5); widthR = Math.max(widthR, 0.8); }
   depthR = Math.min(1.2, Math.max(0.04, depthR)); widthR = Math.min(1.4, Math.max(0.03, widthR));

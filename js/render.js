@@ -283,16 +283,17 @@ void main(){
     sw = s;
   } else if (part == 1) {                // caudal fin
     float pr = profile(0.8, dp, head, ped) * 0.5 * dR * L;
-    float cl = caud * L * 1.1;
+    // caudal-fin proportions of real reef fishes: length ~caud·L, total height (span) ~1.2·length (FishBase morphometrics)
+    float cl = caud * L;
     float b = t;                         // -1..1 across
     float len = cl * (1.0 - fork * 0.62 * pow(1.0 - abs(b), 1.4)) * (0.75 + 0.25 * abs(b));
-    float hgt = mix(pr * 0.9, cl * 0.95, s);
+    float hgt = mix(pr * 0.9, cl * 0.6, s);
     lp = vec3((0.42 - 0.8) * L - s * len, b * hgt, 0.0);
     ln = vec3(0.0, 0.0, 1.0);
     sw = 0.8 + s * 0.3;
   } else if (part == 2 || part == 3) {   // dorsal / anal fin
     float s0 = part == 2 ? 0.26 : 0.52, len = part == 2 ? dorL * 0.75 : anS * 0.55 + 0.08;
-    float hh = part == 2 ? dorH : anS * 0.8;
+    float hh = part == 2 ? dorH * 0.55 : anS * 0.5;           // fin heights 0.05-0.15 L in typical reef fishes
     float bs = s0 + s * len;
     float pr = profile(bs, dp, head, ped);
     float base = 0.5 * dR * L * pr * 0.96;
