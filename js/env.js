@@ -5,6 +5,7 @@
 import { P } from './params.js';
 import { o2sat, solveCarb, solveWith, carbConsts, nh3Fraction, omegaAragonite } from './chem.js';
 import { NX, NY, N, LX, LY, LZ, DX, VC, EQUIP } from './terrain.js';
+import { hypot2, hypot3 } from './fmath.js';
 
 export const FIELDS = ['T', 'S', 'O2', 'DIC', 'TA', 'NH4', 'NO2', 'NO3', 'PO4', 'DOC', 'DET', 'PHY', 'ZOO', 'BAC', 'AOB', 'NOB', 'PATH'];
 const ADVECTED = ['T', 'S', 'O2', 'DIC', 'TA', 'NH4', 'NO2', 'NO3', 'PO4', 'DOC', 'DET', 'PHY', 'ZOO', 'BAC', 'PATH'];
@@ -248,7 +249,7 @@ export class Environment {
       if (solid[c - 1] || solid[c + 1] || solid[c - NX] || solid[c + NX]) continue;
       const gx = (Math.abs(curl[c + 1]) - Math.abs(curl[c - 1])) / (2 * DX);
       const gy = (Math.abs(curl[c + NX]) - Math.abs(curl[c - NX])) / (2 * DX);
-      const m = Math.hypot(gx, gy) + 1e-6;
+      const m = hypot2(gx, gy) + 1e-6;
       const nx = gx / m, ny = gy / m;
       u[c] += eps * (ny * curl[c]) * dt;
       v[c] += eps * (-nx * curl[c]) * dt;
@@ -610,7 +611,7 @@ export class Environment {
     const F = this.f;
     for (let i = 0; i < NX; i++) {
       const c = this.topCell[i]; if (c < 0) continue;
-      const kL = P.kPiston / 86400 * (1 + P.agitation * Math.hypot(this.u[c], this.v[c]));
+      const kL = P.kPiston / 86400 * (1 + P.agitation * hypot2(this.u[c], this.v[c]));
       const fr = 1 - Math.exp(-kL * dtBio / DX);
       this.gasRelax(c, fr, res);
     }
@@ -873,7 +874,7 @@ export class Environment {
       pH += this.pH[c]; if (F.O2[c] < minO2) minO2 = F.O2[c];
       nh3 += F.NH4[c] * nh3Fraction(F.T[c], this.pH[c]);
       kd += this.kd[c];
-      const s = Math.hypot(this.u[c], this.v[c]); spd += s; if (s > maxSpd) maxSpd = s;
+      const s = hypot2(this.u[c], this.v[c]); spd += s; if (s > maxSpd) maxSpd = s;
       n++;
     }
     for (let i = 0; i < NX; i++) { const c = this.ter.bedCell[i]; if (c >= 0) { bedO2 += F.O2[c]; nb++; } }

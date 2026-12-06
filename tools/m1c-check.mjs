@@ -13,7 +13,16 @@ sim.advance(64);                                   // warm-up: replicas finish l
 const t0 = Date.now();
 for (let s = 64; s < +STEPS; s += 64) { sim.advance(64); if (sim.day - keepDay > 0.02) { keepDay = sim.day; keeper(sim); } }
 const ms = Date.now() - t0;
-const h = sim.biota.fish.reduce((a, f) => a + f.x * 7 + f.y * 13 + f.z * 3 + f.E, 0);
-console.log(`W=${W} wall ${ms} ms  ${(+STEPS / 7200 / (ms / 3.6e6)).toFixed(1)} d/h  animals ${sim.biota.fish.length}  state ${h.toFixed(9)}`);
+// broad digest: every animal's state, all water fields, the living surfaces, plants, eggs and pellets, rng position
+const b = sim.biota, mix = (a, v) => (a * 31 + (Number.isFinite(v) ? v : 7.77)) % 1e15;
+let h = 0;
+for (const f of b.fish) for (const k of ['id', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'E', 'M', 'gut', 'repro', 'health', 'age', 'ate', 'met', 'infected', 'immune']) h = mix(h, f[k]);
+for (const k of Object.keys(sim.env.f)) { const arr = sim.env.f[k]; let s = 0; for (let i = 0; i < arr.length; i++) s += arr[i] * (1 + (i % 7)); h = mix(h, s); }
+const bn = sim.benthos; if (bn) for (const arr of [bn.turf, bn.cca, bn.mat, bn.def]) { let s = 0; for (let i = 0; i < arr.length; i++) s += arr[i] * (1 + (i % 5)); h = mix(h, s); }
+for (const pl of b.plants) { h = mix(h, pl.C); h = mix(h, pl.blades.length); }
+for (const e of b.eggs) h = mix(h, e.E + e.x);
+for (const p of b.pellets) h = mix(h, p.E + p.y);
+h = mix(h, sim.rng.f());
+console.log(`W=${W} wall ${ms} ms  ${(+STEPS / 7200 / (ms / 3.6e6)).toFixed(1)} d/h  animals ${sim.biota.fish.length}  state ${h}`);
 if (pool) { const st = pool.stats; console.log('main replica ms:', Object.entries(st).map(([k, v]) => k + ' ' + v.toFixed(0)).join('  ')); }
 pool && pool.stop(); process.exit(0);

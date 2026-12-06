@@ -9,6 +9,7 @@ import { nh3Fraction } from './chem.js';
 import { clearVecCache } from './species.js';
 import { grow, childDev, attachFounderDev, devDistance, speedShapeOf, Innovation } from './evo/organism.js';
 import { think } from './evo/brain.js';
+import { hypot2, hypot3 } from './fmath.js';
 
 const KB = 8.617e-5;
 const JC = 467;                 // J per mmol organic C
@@ -20,7 +21,8 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
-export const ANIMAL_EXTRA = { anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null };
+export const ANIMAL_EXTRA = { anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null };
+const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
   const ks = [...new Set([...Object.keys(f), ...Object.keys(ANIMAL_EXTRA)])].sort();
@@ -204,7 +206,7 @@ export class Biota {
     const ter = this.ter;
     const yb = ter.sandAt(x, z);
     if (z > ROCK_Z - 0.12 && ter.rockAt(x, yb + 0.03) > 0) return null;
-    for (const p of this.plants) if (Math.hypot(p.x - x, p.z - z) < 0.035) return null;
+    for (const p of this.plants) if (hypot2(p.x - x, p.z - z) < 0.035) return null;
     const r = this.rng;
     const pl = { id: this.nextPlant++, type, x, z, yb, blades: [], C: 0, health: 1, epi: 0, grazed: 0, g: g || founderPlantG(type, r) };
     this.plantForm(pl);
@@ -308,7 +310,8 @@ export class Biota {
     return f.repro >= f.ph.eggE * 5 && day - f.lastSpawn >= P.spawnInterval;
   }
   addFlow(src, sp, J) {
-    const k = src + '>' + sp;
+    let m = FLOWKEY.get(src); if (!m) FLOWKEY.set(src, m = new Map());
+    let k = m.get(sp); if (k === undefined) m.set(sp, k = src + '>' + sp);   // interned key, no string building per bite
     this.flowAcc.set(k, (this.flowAcc.get(k) || 0) + J);
   }
 
@@ -382,7 +385,7 @@ export class Biota {
       const ex = x - fx, ey = y - fy, ez = z - fz;
       if (ex > R12 || -ex > R12 || ey > R12 || -ey > R12 || ez > R12 || -ez > R12) return;   // hypot >= each component
       if (ex * ex + ey * ey + ez * ez > R12s) return;                // clearly out of reach (margin over rounding)
-      const d = Math.hypot(ex, ey, ez);
+      const d = hypot3(ex, ey, ez);
       if (d > R12) return;
       // crawlers only go for food lying on a surface they can walk to (sand, rock or a plant they can climb),
       // not items in mid-water or on ledges out of reach
@@ -450,7 +453,7 @@ export class Biota {
     // zooplankton gradient (planktivory)
     const zx = env.sample(F.ZOO, f.x + 0.06, f.y) - env.sample(F.ZOO, f.x - 0.06, f.y);
     const zy = env.sample(F.ZOO, f.x, f.y + 0.06) - env.sample(F.ZOO, f.x, f.y - 0.06);
-    const zm = Math.hypot(zx, zy) + 1e-9;
+    const zm = hypot2(zx, zy) + 1e-9;
     f.foodDir[0] = zx / zm; f.foodDir[1] = zy / zm;
     // habitat suitability gradient (O2, temperature)
     const suit = (x, y) => {
@@ -495,7 +498,7 @@ export class Biota {
     // drives meal timing; juveniles feed almost continuously; Fänge & Grove 1979, Jobling 1981)
     const growPot = Math.max(0, 1 - Math.cbrt(f.M / f.Mmax));
     inp[0] = clamp(Math.max(1 - f.E / this.reserveCap(f), (1 - f.gut / this.gutCap(f)) * (0.35 + 0.65 * growPot)), 0, 1);
-    inp[1] = best ? clamp(1 - Math.hypot(best.x - f.x, best.y - f.y) / R, 0, 1) : clamp(F.ZOO[c] / 15, 0, 0.6);
+    inp[1] = best ? clamp(1 - hypot2(best.x - f.x, best.y - f.y) / R, 0, 1) : clamp(F.ZOO[c] / 15, 0, 0.6);
     inp[2] = thr ? clamp(1 - thrD / R, 0, 1) : 0;
     inp[3] = clamp(nCon / 8, 0, 1);
     inp[4] = mate ? clamp(0.4 + mateS, 0, 1) : 0;
@@ -547,9 +550,11 @@ export class Biota {
   }
 
   gutCap(f) { return this.rmax(f) * 0.3; }
-  rmax(f) {
+  rmax(f) { return this.rmaxOf(f, Math.pow(f.M, 0.75)); }
+  rmaxOf(f, m75) {                                   // m75 = f.M ** 0.75 (same value as Math.pow(f.M, 0.75))
     const juv = Math.max(0, 1 - f.M / (0.25 * f.Mmax));
-    return P.cmax * Math.pow(f.M, 0.75) * P.eDens * Math.pow(f.ph.growth, 0.3) * 0.7 * (1 + (P.juvIntake - 1) * juv);
+    const g03 = f.g03 ?? (f.g03 = Math.pow(f.ph.growth, 0.3));     // phenotype constant, cached on the animal
+    return P.cmax * m75 * P.eDens * g03 * 0.7 * (1 + (P.juvIntake - 1) * juv);
   }
 
   // ------------------------------------------------------------------ behaviour step (real time)
@@ -604,28 +609,28 @@ export class Biota {
         if (tg.type === 'fish' || tg.type === 'egg' || tg.type === 'pellet' || tg.type === 'corpse') { if (tg.ref.dead || (tg.ref.E !== undefined && tg.ref.E <= 0)) f.tgt = null; else { tg.x = tg.ref.x; tg.y = tg.ref.y; tg.z = tg.ref.z; } }
       }
       if (f.tgt) {
-        const ex = f.tgt.x - f.x, ey = f.tgt.y - f.y, ez = f.tgt.z - f.z, d = Math.hypot(ex, ey, ez) + 1e-6;
+        const ex = f.tgt.x - f.x, ey = f.tgt.y - f.y, ez = f.tgt.z - f.z, d = hypot3(ex, ey, ez) + 1e-6;
         const w = dr[0] * 1.6;
         dx += ex / d * w; dy += ey / d * w; dz += ez / d * w;
       } else {
         dx += f.foodDir[0] * dr[0] * 0.5; dy += f.foodDir[1] * dr[0] * 0.5;
       }
       if (f.threat && !f.threat.dead) {
-        const ex = f.x - f.threat.x, ey = f.y - f.threat.y, ez = f.z - f.threat.z, d = Math.hypot(ex, ey, ez) + 1e-6;
+        const ex = f.x - f.threat.x, ey = f.y - f.threat.y, ez = f.z - f.threat.z, d = hypot3(ex, ey, ez) + 1e-6;
         const w = dr[1] * 3;
         dx += ex / d * w; dy += ey / d * w; dz += ez / d * w;
       }
       const nc = f.sch[0];
       if (nc > 0) {
         const w = dr[2] * 1.4;
-        const cl = Math.hypot(f.sch[1], f.sch[2], f.sch[3]) + 1e-6;
-        const al = Math.hypot(f.sch[4], f.sch[5], f.sch[6]) + 1e-6;
+        const cl = hypot3(f.sch[1], f.sch[2], f.sch[3]) + 1e-6;
+        const al = hypot3(f.sch[4], f.sch[5], f.sch[6]) + 1e-6;
         dx += w * (0.6 * f.sch[1] / cl + 0.8 * f.sch[4] / al);
         dy += w * (0.6 * f.sch[2] / cl + 0.8 * f.sch[5] / al);
         dz += w * (0.6 * f.sch[3] / cl + 0.8 * f.sch[6] / al);
       }
       if (f.mate && !f.mate.dead && dr[3] > 0) {
-        const ex = f.mate.x - f.x, ey = f.mate.y - f.y, ez = f.mate.z - f.z, d = Math.hypot(ex, ey, ez) + 1e-6;
+        const ex = f.mate.x - f.x, ey = f.mate.y - f.y, ez = f.mate.z - f.z, d = hypot3(ex, ey, ez) + 1e-6;
         const w = dr[3] * 2;
         dx += ex / d * w; dy += ey / d * w; dz += ez / d * w;
       }
@@ -636,7 +641,7 @@ export class Biota {
       const wz = Math.sin(t * 0.29 + ws * 3.1) + 0.5 * Math.sin(t * 0.71 + ws * 0.7);
       const prefH = sand + 0.03 + ph.depthPref * (LY - sand - 0.12);
       const hy = clamp((prefH - f.y) * 4, -1, 1);
-      const hm = Math.hypot(f.habx, f.haby) + 1e-6;
+      const hm = hypot2(f.habx, f.haby) + 1e-6;
       dx += dr[4] * (wx * 0.8 + f.habx / hm * f.dr[4] * (1 - f.o2f) * 2);
       dy += dr[4] * (wy * 0.5 + hy * 0.8 + f.haby / hm * (1 - f.o2f) * 2);
       dz += dr[4] * wz * 0.8;
@@ -652,7 +657,7 @@ export class Biota {
         // filial abandonment: a male in poor condition deserts the clutch to feed (Manica 2002)
         if (day > f.nest.until || f.E < 0.25 * this.reserveCap(f)) f.nest = null;
         else {
-          const ex = f.nest.x - f.x, ey = f.nest.y + 0.03 - f.y, ez = f.nest.z - f.z, d = Math.hypot(ex, ey, ez) + 1e-6;
+          const ex = f.nest.x - f.x, ey = f.nest.y + 0.03 - f.y, ez = f.nest.z - f.z, d = hypot3(ex, ey, ez) + 1e-6;
           if (d > 0.05) { const w = 2.4 * (1 - 0.7 * dr[1]); dx = dx * 0.4 + ex / d * w; dy = dy * 0.4 + ey / d * w; dz = dz * 0.4 + ez / d * w; }
           f.mode = 'guarding';
         }
@@ -668,7 +673,7 @@ export class Biota {
       if (sd < margin * 2) {
         const gx = env.sampleIdx(ter.sdf, fi + 0.5, fj) - env.sampleIdx(ter.sdf, fi - 0.5, fj);
         const gy = env.sampleIdx(ter.sdf, fi, fj + 0.5) - env.sampleIdx(ter.sdf, fi, fj - 0.5);
-        const gm = Math.hypot(gx, gy) + 1e-9;
+        const gm = hypot2(gx, gy) + 1e-9;
         const push = (margin * 2 - sd) / margin * 3;
         dx += gx / gm * push; dy += gy / gm * push;
       }
@@ -676,14 +681,14 @@ export class Biota {
       if (f.y > LY - 0.05) dy -= 2;
       if (f.z < 0.07) dz += 2; if (f.z > LZ - 0.07) dz -= 2;
       // desired velocity
-      const dm = Math.hypot(dx, dy, dz) + 1e-6;
+      const dm = hypot3(dx, dy, dz) + 1e-6;
       // cruising at ≈0.5–2.5 BL s⁻¹; burst speed only to strike or to escape a close threat
       let spd = Umax * (0.06 + 0.4 * dr[6]);
-      if (f.threat && dr[1] > 0.4 && Math.hypot(f.threat.x - f.x, f.threat.y - f.y, f.threat.z - f.z) < 4 * f.threat.L) spd = Umax;
-      if (f.tgt && f.tgt.type === 'fish' && Math.hypot(f.tgt.x - f.x, f.tgt.y - f.y, f.tgt.z - f.z) < 4 * f.L) spd = Umax;
+      if (f.threat && dr[1] > 0.4 && hypot3(f.threat.x - f.x, f.threat.y - f.y, f.threat.z - f.z) < 4 * f.threat.L) spd = Umax;
+      if (f.tgt && f.tgt.type === 'fish' && hypot3(f.tgt.x - f.x, f.tgt.y - f.y, f.tgt.z - f.z) < 4 * f.L) spd = Umax;
       if (dr[5] > 0.6) spd *= 0.35;
       if (f.tgt && f.tgt.type !== 'fish') {
-        const d = Math.hypot(f.tgt.x - f.x, f.tgt.y - f.y, f.tgt.z - f.z);
+        const d = hypot3(f.tgt.x - f.x, f.tgt.y - f.y, f.tgt.z - f.z);
         spd = Math.min(spd, Math.max(0.02, d * 2.5));
       }
       const ax = dx / dm * spd - f.vx, ay = dy / dm * spd * 0.7 - f.vy, az = dz / dm * spd - f.vz;
@@ -714,13 +719,13 @@ export class Biota {
       if (sd2 < 0.01) {
         const gx = env.sampleIdx(ter.sdf, f.x / DX, f.y / DX - 0.5) - env.sampleIdx(ter.sdf, f.x / DX - 1, f.y / DX - 0.5);
         const gy = env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX) - env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX - 1);
-        const gm = Math.hypot(gx, gy) + 1e-9;
+        const gm = hypot2(gx, gy) + 1e-9;
         f.x += gx / gm * (0.01 - sd2); f.y += gy / gm * (0.01 - sd2);
       }
       // kinematics for rendering: heading, pitch, tail-beat (Bainbridge 1958: f = (4U/L + 1)/0.75)
-      const hs = Math.hypot(f.vx, f.vz);
-      f.U = Math.hypot(f.vx, f.vy, f.vz);
-      f.Urel = Math.hypot(f.vx - 0.45 * uw, f.vy - 0.45 * vw, f.vz);
+      const hs = hypot2(f.vx, f.vz);
+      f.U = hypot3(f.vx, f.vy, f.vz);
+      f.Urel = hypot3(f.vx - 0.45 * uw, f.vy - 0.45 * vw, f.vz);
       if (hs > 0.004) {
         const ty = Math.atan2(f.vz, f.vx);
         let dyaw = ty - f.yaw;
@@ -735,9 +740,11 @@ export class Biota {
       f.phase += f.beat * 2 * Math.PI * dt;
       if (f.cool > 0) f.cool -= dt;
       // ---- interactions
-      this.interact(f, dt, dts, dtd, day, c);
+      // M^0.75 and the ration are shared by interact and physiology: body mass does not change between them
+      const m75 = Math.pow(f.M, 0.75), rm = this.rmaxOf(f, m75);
+      this.interact(f, dt, dts, dtd, day, c, m75, rm);
       // ---- physiology on the biological clock
-      this.physiology(f, dts, dtd, day, c, T);
+      this.physiology(f, dts, dtd, day, c, T, m75, rm);
     }
     // remove the dead
     let w = 0;
@@ -745,9 +752,9 @@ export class Biota {
     fish.length = w;
   }
 
-  interact(f, dt, dts, dtd, day, c) {
+  interact(f, dt, dts, dtd, day, c, m75, rm) {
     const env = this.env, F = env.f, ph = f.ph, tg = f.tgt;
-    const gutCap = this.gutCap(f);
+    const gutCap = rm * 0.3;
     const reach = 0.012 + f.L * 0.55;
     // planktivory (continuous, clearance-rate formulation)
     if ((f.dr[0] > 0.25 || (f.cap && f.cap.filter > 0.3)) && f.gut < gutCap) {
@@ -756,7 +763,7 @@ export class Biota {
       let CR = Math.PI * Rr * Rr * Math.max(0.02, f.U) * eff;     // m³ s⁻¹ (raptorial/particulate feeding while swimming)
       // suspension feeders (filter fans, ciliated gills, tentacle crowns) pump or intercept water: ~3.6 L h⁻¹ per
       // g^¾ at full capacity (bivalves and ascidians 1-5 L h⁻¹ g⁻¹; Riisgård 2001)
-      if (f.cap && f.cap.filter > 0.05) CR += f.cap.filter * 1e-6 * Math.pow(f.M, 0.75) * (1 + 2 * f.cap.sting);
+      if (f.cap && f.cap.filter > 0.05) CR += f.cap.filter * 1e-6 * m75 * (1 + 2 * f.cap.sting);
       // the feeding current draws from the surrounding 3×3 water cells (the catchment), not only the home cell
       const nb = this.catchment(c);
       let zSum = 0; for (const q of nb) zSum += F.ZOO[q];
@@ -773,7 +780,7 @@ export class Biota {
       // also strain phytoplankton (retention of 2-10 µm cells 75-95 %; Riisgård & Larsen 2010, Pile et al. 1996);
       // stinging tentacles (corals, anemones) capture zooplankton but barely retain phytoplankton
       if (f.cap && f.cap.filter > 0.3 && f.gut < gutCap) {
-        const CRf = f.cap.filter * 1e-6 * Math.pow(f.M, 0.75) * 0.85 * (1 - Math.min(0.9, f.cap.sting));
+        const CRf = f.cap.filter * 1e-6 * m75 * 0.85 * (1 - Math.min(0.9, f.cap.sting));
         let pSum = 0; for (const q of nb) pSum += F.PHY[q];
         const pMean = pSum / nb.length;
         const takeP = Math.min(pSum * VC * 0.5, CRf * dts * pMean, (gutCap - f.gut) / (JC * f.aeAnimal));
@@ -792,8 +799,8 @@ export class Biota {
       // turf coats the substrate bounding its patch (the water cell against rock or sand): an animal grazes when its
       // mouth reaches that cell, not its centre, which floats 1.5 cm above the surface a crawling juvenile sits on
       const ox = Math.max(0, Math.abs(tg.x - f.x) - DX / 2), oy = Math.max(0, Math.abs(tg.y - f.y) - DX / 2);
-      d = Math.hypot(ox, oy);
-    } else d = Math.hypot(tg.x - f.x, tg.y - f.y, tg.z - f.z);
+      d = hypot2(ox, oy);
+    } else d = hypot3(tg.x - f.x, tg.y - f.y, tg.z - f.z);
     if (d > reach + (tg.type === 'plant' ? 0.04 : 0)) return;    // blades spread ~4 cm around the shoot axis
     const space = Math.max(0, gutCap - f.gut);
     switch (tg.type) {
@@ -832,7 +839,7 @@ export class Biota {
         f.cool = 0.4;
         const gz = f.cap ? f.cap.graze : 0.25;
         // bite: scales with mouth size and scraping apparatus (radula, Aristotle's lantern, parrotfish beak)
-        const want = Math.min(space / Math.max(0.05, f.aePlant), this.rmax(f) * 0.01 * 1.4 * gz);   // bite scales with the scraping apparatus
+        const want = Math.min(space / Math.max(0.05, f.aePlant), rm * 0.01 * 1.4 * gz);   // bite scales with the scraping apparatus
         const J = bn.graze(tg.ref, want, gz > 0.6 ? 0.5 : 0.1);
         if (J > 0) { f.gut += J * f.aePlant; f.ate += J; env.dep.DET[c] += J * (1 - f.aePlant) / JC; this.addFlow('turf', f.sp, J); }
         if (bn.food(tg.ref) < 5) f.tgt = null;
@@ -910,19 +917,19 @@ export class Biota {
     return fromEpi + tissue;
   }
 
-  physiology(f, dts, dtd, day, c, T) {
+  physiology(f, dts, dtd, day, c, T, m75, rm) {
     const env = this.env, F = env.f, ph = f.ph;
     // metabolic theory of ecology: B = b₀ M^¾ e^{−E/kT}
     const Tk = T + 273.15;
     const arr = Math.exp(P.Ea / KB * (1 / 293.15 - 1 / Tk));
-    const smr = P.b0 * Math.pow(f.M, 0.75) * arr * f.costMult * P.oxyCal / 3600;   // W
+    const smr = P.b0 * m75 * arr * f.costMult * P.oxyCal / 3600;   // W
     // hydromechanical swimming power (×4 for undulatory drag augmentation)
     const S = 1.1 * f.L * f.L * (ph.depthR + ph.widthR);
     const Cd = P.dragCd * (1 + 3 * (ph.depthR - 0.22) ** 2);
     // ×2.5 undulatory drag augmentation (Lighthill); sustained cost capped at the aerobic scope (MMR ≈ 4·SMR)
     const swim = Math.min(3 * smr, 2.5 * 0.5 * 1025 * Cd * S * f.Urel * f.Urel * f.Urel / P.swimEff);
     // digestion
-    const dig = Math.min(f.gut, this.rmax(f) * clamp(f.perf, 0.1, 1.2) * dtd * 1.4);
+    const dig = Math.min(f.gut, rm * clamp(f.perf, 0.1, 1.2) * dtd * 1.4);
     f.gut -= dig;
     const sda = P.sda * dig;
     const cost = (smr + swim) * dts + sda;
@@ -941,7 +948,7 @@ export class Biota {
       if (f.bleach > 0.3) f.symTol = Math.min(1, tol + (1 - tol) * 0.05 * f.bleach * dtd);
       else f.symTol = Math.max(0, tol - 0.002 * dtd);                       // slowly back toward productive types
       const I = this.env.light[c] || 0;
-      const J = P.symbRate * f.cap.symb * Math.pow(f.M, 0.75) * I / (I + P.symbIk) * (1 - (f.bleach || 0)) * (1 - 0.35 * (f.symTol ?? 0.2)) * dtd;   // J
+      const J = P.symbRate * f.cap.symb * m75 * I / (I + P.symbIk) * (1 - (f.bleach || 0)) * (1 - 0.35 * (f.symTol ?? 0.2)) * dtd;   // J
       if (J > 0) {
         const mol = J / JC, Ff = this.env.f;                                  // mmol C fixed
         const dn = mol * 16 / 106, dp = mol / 106, have = Ff.NH4[c] * VC + Ff.NO3[c] * VC, haveP = Ff.PO4[c] * VC;
@@ -965,7 +972,7 @@ export class Biota {
       const fill = Math.min(net, Math.max(0, cap - f.E));
       f.E += fill; net -= fill;
       if (net > 0 && f.M < f.Mmax) {
-        const gmax = ph.growth * 0.28 * Math.pow(f.M, 0.75) * Math.max(0, 1 - Math.cbrt(f.M / f.Mmax)) * dtd;
+        const gmax = ph.growth * 0.28 * m75 * Math.max(0, 1 - Math.cbrt(f.M / f.Mmax)) * dtd;
         // calcifiers: skeleton growth slows as aragonite saturation falls (Langdon & Atkinson 2005) and draws down
         // alkalinity and DIC (CaCO3: 2 TA + 1 DIC per mol)
         const mf = f.cap ? f.cap.mineralFrac : 0;
@@ -1044,7 +1051,7 @@ export class Biota {
         let best = null, bw = 0;
         for (const o of this.fish) {
           if (o.sp !== f.sp || !o.male || !o.sessile || o.dead || !this.ready(o, day)) continue;
-          const w = this.rng.f() / (0.3 + Math.hypot(o.x - f.x, o.y - f.y));
+          const w = this.rng.f() / (0.3 + hypot2(o.x - f.x, o.y - f.y));
           if (w > bw) { bw = w; best = o; }
         }
         if (best) { this.spawn(f, best, day, true); return; }
@@ -1053,7 +1060,7 @@ export class Biota {
     // ---- spawning (female-initiated, male fertilises the clutch)
     const m = f.mate;
     if (!f.male && m && !m.dead && f.dr[3] > 0.3 && this.ready(f, day) && this.ready(m, day)) {
-      const dd = Math.hypot(m.x - f.x, m.y - f.y, m.z - f.z);
+      const dd = hypot3(m.x - f.x, m.y - f.y, m.z - f.z);
       if (dd < 0.03 + 0.5 * (f.L + m.L)) {
         const s = this.attractiveness(f, m);
         const threshold = 0.15 + 0.55 * f.ph.choosy;
@@ -1076,7 +1083,7 @@ export class Biota {
     let site = null;
     if (fem.ph.spawnSite > 0.5) {
       let bd = 0.5;
-      for (const pl of this.plants) { const d = Math.hypot(pl.x - fem.x, pl.z - fem.z); if (d < bd && pl.blades.length) { bd = d; site = pl; } }
+      for (const pl of this.plants) { const d = hypot2(pl.x - fem.x, pl.z - fem.z); if (d < bd && pl.blades.length) { bd = d; site = pl; } }
     }
     if (!site && !broadcast) {
       const T = this.env.f.T[this.env.cellAt(fem.x, fem.y)];
@@ -1270,7 +1277,7 @@ export class Biota {
       if (this.plants.length + born.length < 150 && r.f() < P.macSpread * pl.health * dtd * (pl.C / (pl.maxBlades * pl.maxLen * pl.dens))) {
         let g;
         if (r.f() < P.plantSex) {                    // seed / spore: outcross with a nearby shoot of the same form
-          const mates = this.plants.filter(o => o !== pl && o.type === pl.type && o.g && Math.hypot(o.x - pl.x, o.z - pl.z) < 0.6);
+          const mates = this.plants.filter(o => o !== pl && o.type === pl.type && o.g && hypot2(o.x - pl.x, o.z - pl.z) < 0.6);
           g = mates.length ? crossPlantG(pl.g, mates[r.int(mates.length)].g, r) : clonePlantG(pl.g, r);
         } else g = clonePlantG(pl.g, r);               // rhizome / runner / fragment
         const disp = r.f() < P.plantSex ? 0.8 : 0.3;

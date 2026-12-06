@@ -11,6 +11,7 @@
 // d_t = V · ∂r/∂d climbs where grazers are many and falls where they are rare; dispersal mixes neighbouring patches.
 import { NX, NY, N, DX, LZ, VC } from './terrain.js';
 import { P } from './params.js';
+import { hypot2, hypot3 } from './fmath.js';
 
 const NC = 16 / 106, PC = 1 / 106;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -111,7 +112,7 @@ export class Benthos {
     let best = -1, bd = reach;
     for (let i = i0; i <= i1; i++) for (const k of this.byCol[i]) {
       const c = this.cell[k], cx = (c % NX + 0.5) * DX, cy = (Math.floor(c / NX) + 0.5) * DX;
-      const d = Math.hypot(cx - x, cy - y);
+      const d = hypot2(cx - x, cy - y);
       if (d < bd) { bd = d; best = k; }
     }
     return best;

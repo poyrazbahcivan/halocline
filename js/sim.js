@@ -10,6 +10,7 @@ import { Biota } from './biota.js';
 import { SpeciesRegistry } from './species.js';
 import { Analytics } from './analytics.js';
 import { FOUNDERS, founderPools } from './genome.js';
+import { hypot2, hypot3 } from './fmath.js';
 
 export const DT_B = 1 / 60;
 
@@ -162,7 +163,7 @@ export class Simulation {
       this.flags.flora2 = true;
       const sites = [[0.8, 0.3, 2], [2.25, 0.25, 2], [1.0, 0.2, 3], [2.05, 0.15, 3], [0.6, 0.45, 4], [2.4, 0.42, 4]];
       for (const [mx, mz, type] of sites) {
-        if (this.biota.plants.some(p => p.type === type && Math.hypot(p.x - mx, p.z - mz) < 0.3)) continue;
+        if (this.biota.plants.some(p => p.type === type && hypot2(p.x - mx, p.z - mz) < 0.3)) continue;
         for (let k = 0; k < 4; k++) this.biota.addPlant(type, mx + (this.rng.f() - 0.5) * 0.3, mz + (this.rng.f() - 0.5) * 0.2, 0.6);
       }
       this.log('keeper', 'Keeper planted Caulerpella, Halimedella and Gracilariella.');
@@ -234,7 +235,7 @@ export class Simulation {
   pick(x, y, z) {
     let best = null, bd = 1e9;
     for (const f of this.biota.fish) {
-      const d = Math.hypot(f.x - x, f.y - y);
+      const d = hypot2(f.x - x, f.y - y);
       if (d < bd) { bd = d; best = f; }
     }
     return bd < 0.12 ? best : null;
