@@ -5,7 +5,7 @@
 //    ray, with absorption and scattering taken from the simulated fields (Chl-a, CDOM, POC);
 //  • forward pass: particles (marine snow, copepods, bubbles, pellets, eggs), water surface,
 //    data lens; • post: bloom, exposure, ACES, vignette, grain.
-import { LX, LY, LZ, NX, NY, DX, SAND_W, SAND_D, ROCK_W, ROCK_H, ROCK_Z, EQUIP } from './terrain.js';
+import { LX, LY, LZ, NX, NY, DX, SAND_W, SAND_D, ROCK_W, ROCK_H, ROCK_Z, ROCK_RIM, rockFront, rockBack, rockRoll, EQUIP } from './terrain.js';
 import { P } from './params.js';
 import { VS_PART, FS_PART, partTemplate, packParts, packColony, packPlant, colonyKind, PART_W, PART_ROW, MAX_PARTS_INST } from './render-parts.js';
 import { plantColour } from './flora.js';
@@ -54,6 +54,11 @@ const float LX = ${LX.toFixed(5)}, LY = ${LY.toFixed(5)}, LZ = ${LZ.toFixed(5)};
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.-2.*f);
   return mix(mix(hash12(i), hash12(i+vec2(1,0)), u.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), u.x), u.y); }
+// value noise with its analytic gradient (Quilez): (value, d/dx, d/dy)
+vec3 vnoised(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.-2.*f), du = 6.*f*(1.-f);
+  float a = hash12(i), b = hash12(i+vec2(1,0)), c = hash12(i+vec2(0,1)), d = hash12(i+vec2(1,1));
+  float k1 = b - a, k2 = c - a, k4 = a - b - c + d;
+  return vec3(a + k1*u.x + k2*u.y + k4*u.x*u.y, du * vec2(k1 + k4*u.y, k2 + k4*u.x)); }
 float fbm(vec2 p){ float s = 0., a = .5; for(int i=0;i<5;i++){ s += a*vnoise(p); p = p*2.03 + 17.1; a *= .5; } return s; }
 float fbm3(vec2 p){ float s = 0., a = .5; for(int i=0;i<3;i++){ s += a*vnoise(p); p = p*2.03 + 17.1; a *= .5; } return s * 1.143; }
 // caustic network: iterated domain warp, sharp bright filaments
@@ -149,22 +154,55 @@ const FS_ROCK = COMMON + `
 in vec3 vP; in vec3 vN; in vec4 vC; in vec4 vE;
 uniform sampler2D uBen;   // living surface (benthos.js): r turf fill, g coralline cover, b cyanobacterial mat, a turf defence
 out vec4 o;
-float hgt(vec2 q){ return fbm3(q * 34.0) * 0.6 + vnoise(q * 160.0) * 0.25 + (1.0 - smoothstep(0.55, 0.75, vnoise(q * 95.0))) * 0.15; }
+// fine relief fades to its mean once a cycle shrinks below ~2 pixels (fw = q change per pixel), so grazing
+// silhouettes and distant faces do not sparkle
+float aa(float cyc){ return 1.0 - smoothstep(0.3, 0.8, cyc); }
+// relief height and its gradient in the projection plane, analytic (smooth at any distance, unlike screen-space
+// derivatives, which are constant over 2x2 pixel blocks and showed as square blotches in close-ups)
+vec3 hgt(vec2 q, float fw){
+  vec3 r = vec3(0.0); float a = 0.5, fr = 34.0; vec2 p = q * 34.0;
+  for (int i = 0; i < 3; i++) { vec3 n = vnoised(p); r += vec3(a * n.x, a * fr * n.yz); p = p * 2.03 + 17.1; fr *= 2.03; a *= 0.5; }
+  r *= 1.143 * 0.6;
+  float a2 = aa(fw * 160.0), a3 = aa(fw * 95.0);
+  vec3 n2 = vnoised(q * 160.0); r += vec3(mix(0.5, n2.x, a2), a2 * 160.0 * n2.yz) * 0.25;
+  vec3 n3 = vnoised(q * 95.0); float t = clamp((n3.x - 0.55) / 0.2, 0.0, 1.0);
+  r += vec3(mix(0.4, 1.0 - t * t * (3.0 - 2.0 * t), a3), -a3 * 6.0 * t * (1.0 - t) / 0.2 * 95.0 * n3.yz) * 0.15;
+  return r;
+}
+vec3 axisGrad(vec2 g, int a){ return a == 2 ? vec3(g, 0.0) : a == 1 ? vec3(g.x, 0.0, g.y) : vec3(0.0, g.y, g.x); }
+// all surface noise of one planar projection: A = (relief, n1, n2, palette pick), B = (coral patch, polyp spot, polyp field, polyp hue)
+void fields(vec2 q, float fw, out vec4 A, out vec4 B, out vec2 G){
+  vec3 h = hgt(q, fw); G = h.yz;
+  A = vec4(h.x, fbm3(q * 12.0), fbm3(q * 48.0 + 7.0), fbm3(q * 4.0 + 5.3));
+  B = vec4(fbm3(q * 5.0 + 1.7), mix(0.5, vnoise(q * 210.0), aa(fw * 210.0)), fbm3(q * 9.0 + 11.0), vnoise(q * 31.0));
+}
+vec2 proj(vec3 p, int a){ return a == 2 ? p.xy : a == 1 ? p.xz + vec2(3.1, 5.7) : p.zy + vec2(7.3, 1.9); }
 void main(){
-  vec2 q = vP.xy + vec2(vP.z * 0.7, 0.0);
-  // bump mapping from screen-space derivatives (Mikkelsen 2010): one relief evaluation per pixel instead of three
-  float h0 = hgt(q);
-  vec3 n = normalize(vN);
-  vec3 dpx = dFdx(vP), dpy = dFdy(vP); float bh = h0 * 0.012;
-  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx); float det = dot(dpx, r1);
-  vec3 grad = sign(det) * (dFdx(bh) * r1 + dFdy(bh) * r2);
-  n = normalize(abs(det) * n - grad);
-  float n1 = fbm3(q * 12.0), n2 = fbm3(q * 48.0 + 7.0);
+  // biplanar mapping (Quilez 2020): texture each surface from its two most face-on axis planes, so tops and
+  // flanks are not smeared the way a single front projection smears them in close-ups
+  vec3 n = normalize(vN), an = abs(n);
+  int ma = an.z > an.y ? (an.z > an.x ? 2 : 0) : (an.y > an.x ? 1 : 0);
+  int mi = an.z < an.y ? (an.z < an.x ? 2 : 0) : (an.y < an.x ? 1 : 0);
+  int me = 3 - ma - mi;
+  vec2 w = vec2(an[ma], an[me]);
+  w = clamp((w - 0.5773) / (1.0 - 0.5773), 0.0, 1.0); w = w * w; w = w * w;
+  w /= max(1e-4, w.x + w.y);
+  vec2 q = proj(vP, ma);
+  float fw = length(fwidth(vP));
+  vec4 A, B; vec2 G; fields(q, fw, A, B, G);
+  vec3 grad = axisGrad(G, ma) * w.x;
+  if (w.y > 0.02) { vec4 A2, B2; vec2 G2; fields(proj(vP, me), fw, A2, B2, G2); A = A * w.x + A2 * w.y; B = B * w.x + B2 * w.y; grad += axisGrad(G2, me) * w.y; }
+  else grad /= max(w.x, 1e-4);
+  // bump mapping: tilt the normal against the relief's surface gradient (height scale 1.2 cm)
+  float h0 = A.x;
+  vec3 sg = grad - n * dot(n, grad);
+  n = normalize(n - 0.012 * sg);
+  float n1 = A.y, n2 = A.z;
   vec3 lime = mix(vec3(0.40, 0.35, 0.28), vec3(0.66, 0.60, 0.49), n1);
-  float coral = smoothstep(0.5 - 0.32 * uVivid, 0.85 - 0.2 * uVivid, vC.g + (n2 - 0.5) * 0.9 + uVivid * (0.2 + 0.55 * (fbm3(q * 5.0 + 1.7) - 0.35))) * mix(0.8, 1.0, uVivid);
+  float coral = smoothstep(0.5 - 0.32 * uVivid, 0.85 - 0.2 * uVivid, vC.g + (n2 - 0.5) * 0.9 + uVivid * (0.2 + 0.55 * (B.x - 0.35))) * mix(0.8, 1.0, uVivid);
   vec3 corC = mix(vec3(0.52, 0.24, 0.30), vec3(0.74, 0.44, 0.50), n2);
   // display grade: a denser, more varied reef palette (magenta and violet corallines, gold and teal encrusters)
-  float pick = fbm3(q * 4.0 + 5.3);
+  float pick = A.w;
   vec3 reef = mix(vec3(0.80, 0.36, 0.52), vec3(0.56, 0.36, 0.70), smoothstep(0.30, 0.45, pick));   // magenta -> violet
   reef = mix(reef, vec3(0.86, 0.50, 0.30), smoothstep(0.52, 0.62, pick));                          // coral orange
   reef = mix(reef, vec3(0.30, 0.60, 0.55), smoothstep(0.66, 0.74, pick));                          // teal
@@ -181,8 +219,8 @@ void main(){
   c = mix(c, mix(vec3(0.42, 0.10, 0.14), vec3(0.20, 0.12, 0.18), n1), mat * 0.8);     // cyanobacterial mat
   float sponge = smoothstep(0.35, 0.6, vC.b + (n2 - 0.5) * 0.4);
   c = mix(c, mix(vec3(0.72, 0.36, 0.10), vec3(0.80, 0.60, 0.16), n2), sponge * 0.85); // encrusting sponge
-  float zoa = smoothstep(0.78, 0.86, vnoise(q * 210.0)) * smoothstep(0.45, 0.7, fbm3(q * 9.0 + 11.0)) * uVivid;
-  c = mix(c, mix(vec3(0.36, 0.72, 0.58), vec3(0.82, 0.72, 0.36), step(0.5, vnoise(q * 31.0))), zoa * 0.7);   // polyp clusters
+  float zoa = smoothstep(0.78, 0.86, B.y) * smoothstep(0.45, 0.7, B.z) * uVivid;
+  c = mix(c, mix(vec3(0.36, 0.72, 0.58), vec3(0.82, 0.72, 0.36), step(0.5, B.w)), zoa * 0.7);   // polyp clusters
   float pore = 1.0 - smoothstep(0.08, 0.2, h0 - 0.3);
   c *= 1.0 - 0.5 * pore;
   float ao = clamp(vC.r, 0.0, 1.0);
@@ -829,7 +867,7 @@ export class Renderer {
         for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let s = 0; for (let d = -rad; d <= rad; d++) s += tmp[Math.min(H - 1, Math.max(0, j + d)) * W + i] * k[d + rad]; out[j * W + i] = s / ks; }
         return out;
       };
-      const hs = blur(raw, 3), hb = blur(raw, 8);
+      const hs = blur(raw, 3), hb = blur(raw, 8), RIM = ROCK_RIM;
       const hAt = (a, i, j) => a[Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))];
       const rk = (i, j, c) => ter.rock[(Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))) * 4 + c] / 255;
       const verts = [], idx = [];
@@ -838,11 +876,19 @@ export class Renderer {
         const pos = (i, j) => {
           const h = hAt(hs, i, j), x = (i + 0.5) / W * LX, y = (j + 0.5) / H * LY;
           const det = rk(i, j, 3) - 0.5;
-          const bulge = face < 0 ? 0.30 * Math.pow(h, 0.5) * (1 + 0.25 * det) + 0.06 * hAt(hb, i, j) : 0.12 * Math.pow(h, 0.6);
+          const bulge = face < 0 ? rockFront(h) * (1 + 0.25 * det) + 0.06 * hAt(hb, i, j) * rockRoll(h) : rockBack(h);
           return [x, y, ROCK_Z + face * bulge];
         };
         const P_ = [];
-        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) P_.push(pos(i, j));
+        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+          const h = hAt(hs, i, j);
+          if (h >= RIM) { P_.push(pos(i, j)); continue; }
+          // outside the rock: pull the vertex up the slope onto the RIM contour, so the outline follows the smooth
+          // silhouette instead of the grid's staircase, and close the two shells there (bulge 0)
+          const gx = (hAt(hs, i + 1, j) - hAt(hs, i - 1, j)) / 2, gy = (hAt(hs, i, j + 1) - hAt(hs, i, j - 1)) / 2, g = Math.hypot(gx, gy);
+          const d = g > 1e-7 ? Math.min(0.7, (RIM - h) / g) / g : 0;
+          P_.push([(i + 0.5 + d * gx) / W * LX, (j + 0.5 + d * gy) / H * LY, ROCK_Z]);
+        }
         const at = (i, j) => P_[Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))];
         for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
           const p = at(i, j), pl = at(i - 1, j), pr = at(i + 1, j), pd = at(i, j - 1), pu = at(i, j + 1);
@@ -856,7 +902,7 @@ export class Renderer {
           verts.push(...p, ...n, ao, rk(i, j, 1), rk(i, j, 2), h, 0, 0, 0, 0);
         }
         for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) {
-          if (Math.max(hAt(hs, i, j), hAt(hs, i + 1, j), hAt(hs, i, j + 1), hAt(hs, i + 1, j + 1)) < 0.006) continue;
+          if (Math.max(hAt(hs, i, j), hAt(hs, i + 1, j), hAt(hs, i, j + 1), hAt(hs, i + 1, j + 1)) < RIM) continue;
           const a = base + j * W + i;
           idx.push(a, a + 1, a + W, a + W, a + 1, a + W + 1);
         }

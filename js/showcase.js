@@ -5,7 +5,7 @@ import { Renderer } from './render.js';
 import { P } from './params.js';
 import { FOUNDERS } from './genome.js';
 import { rgbCss } from './species.js';
-import { LX, LY, LZ, ROCK_Z } from './terrain.js';
+import { LX, LY, LZ, ROCK_Z, rockFront, rockBack } from './terrain.js';
 import { Rail } from './showcase-rail.js';
 import { saveTank, loadTank, clearTank, importSnapshot } from './persist.js';
 import { keeper } from './keeper.js';
@@ -44,7 +44,7 @@ class Director {
   view(f) {
     const sim = this.sim, ter = sim.ter, T = [f.x, f.y + f.L * 0.5, f.z];
     const dist = Math.min(0.4, Math.max(0.14, f.L * 7));
-    const inRock = (x, y, z) => { const h = ter.rockAt(x, y); return h > 0 && z > ROCK_Z - 0.3 * Math.sqrt(h) - 0.015 && z < ROCK_Z + 0.12 * Math.pow(h, 0.6) + 0.015; };
+    const inRock = (x, y, z) => { const h = ter.rockAt(x, y); return h > 0 && z > ROCK_Z - rockFront(h) - 0.015 && z < ROCK_Z + rockBack(h) + 0.015; };
     const plants = sim.biota.plants.filter(p => Math.abs(p.x - f.x) < dist + 0.1 && Math.abs(p.z - f.z) < dist + 0.1);
     let best = null, bs = 1e9;
     for (let a = 0; a < 16; a++) for (const pitch of [0.12, 0.3, 0.5]) {

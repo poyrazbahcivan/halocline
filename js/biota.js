@@ -2,7 +2,7 @@
 // Fitness is never computed: survival and reproduction emerge from energetics, physiology,
 // predation, disease and mate choice in the shared environment.
 import { P } from './params.js';
-import { NX, NY, N, LX, LY, LZ, DX, VC, ROCK_Z } from './terrain.js';
+import { NX, NY, N, LX, LY, LZ, DX, VC, ROCK_Z, rockFront } from './terrain.js';
 import { PLANT_FORMS, founderPlantG, clonePlantG, crossPlantG, plantPhen } from './flora.js';
 import { meiosis, mutate, express, geneticDistance, NI, NH, NO, newGenome, founderGenome, FOUNDERS, L as LI, NL } from './genome.js';
 import { nh3Fraction } from './chem.js';
@@ -71,7 +71,7 @@ export class Biota {
       if (sd < 0.012) {                                                          // resting on rock:
         // the section rock is a slab around ROCK_Z; settlers sit on its front face (same bulge as the render mesh)
         const h = ter.rockAt(f.x, f.y - 0.012);
-        if (h > 0) f.z = ROCK_Z - 0.3 * Math.sqrt(h) - 0.008;
+        if (h > 0) f.z = ROCK_Z - rockFront(h) - 0.008;
         break;
       }
       f.y -= 0.004;
@@ -364,21 +364,23 @@ export class Biota {
       }
     }
     // food candidates
-    let best = null, bestV = 0;
-    const gutSpace = this.gutCap(f) - f.gut;
+    let best = null, bestV = 0, bT = null, bR = null, bX = 0, bY = 0, bZ = 0;
+    const gutSpace = this.gutCap(f) - f.gut, R12 = R * 1.2, R12s = R12 * R12 * (1 + 1e-9);
     const consider = (type, ref, x, y, z, energy, ae, suit) => {
       if (suit <= 0 || energy <= 0) return;
-      const ex = x - f.x, ey = y - f.y, ez = z - f.z, R12 = R * 1.2;
+      const ex = x - fx, ey = y - fy, ez = z - fz;
       if (ex > R12 || -ex > R12 || ey > R12 || -ey > R12 || ez > R12 || -ez > R12) return;   // hypot >= each component
+      if (ex * ex + ey * ey + ez * ez > R12s) return;                // clearly out of reach (margin over rounding)
       const d = Math.hypot(ex, ey, ez);
       if (d > R12) return;
       const v = Math.min(energy, gutSpace + 1) * ae * suit / (d + 0.04);
-      if (v > bestV) { bestV = v; best = { type, ref, x, y, z }; }
+      if (v > bestV) { bestV = v; bT = type; bR = ref; bX = x; bY = y; bZ = z; }
     };
     if (gutSpace > 1) {
-      for (const p of this.pellets) {
-        if (p.E <= 0) continue;
-        if (Math.abs(p.x - f.x) > R || Math.abs(p.y - f.y) > R) continue;
+      const pel = this._pel, pls = this.pellets;
+      for (let i = 0; i < pel.n; i++) {                 // flat copies (pellets do not move during perception)
+        if (pel.E[i] <= 0 || Math.abs(pel.x[i] - fx) > R || Math.abs(pel.y[i] - fy) > R) continue;
+        const p = pls[i];
         consider('pellet', p, p.x, p.y, p.z, p.E, 0.78, 0.9 + 0.2 * f.ph.bold);
       }
       // eggs
@@ -388,6 +390,8 @@ export class Biota {
         const cell = this.eggHash[i + j * HX];
         for (let k = 0; k < cell.length && k < 40; k++) {
           const e = cell[k]; if (e.dead) continue;
+                                                                          // outside the box consider() rejects anyway
+          if (Math.abs(e.x - fx) > R12 || Math.abs(e.y - fy) > R12 || Math.abs(e.z - fz) > R12) continue;
           const hidden = e.onPlant ? 0.5 : 1;
           if (e.mom === f.id || e.guard === f.id) continue;            // no filial egg cannibalism
           let guarded = 1;
@@ -424,7 +428,8 @@ export class Biota {
       }
       for (const co of this.corpses) consider('corpse', co, co.x, co.y, co.z, co.E, f.aeAnimal * 0.8, 0.3 + 0.6 * f.ph.diet);
     }
-    if (best && best.type !== 'fish') f.tgt = best; else if (best) f.tgt = best; else f.tgt = null;
+    if (bT !== null) best = { type: bT, ref: bR, x: bX, y: bY, z: bZ };
+    f.tgt = best;
     // zooplankton gradient (planktivory)
     const zx = env.sample(F.ZOO, f.x + 0.06, f.y) - env.sample(F.ZOO, f.x - 0.06, f.y);
     const zy = env.sample(F.ZOO, f.x, f.y + 0.06) - env.sample(F.ZOO, f.x, f.y - 0.06);
@@ -535,6 +540,12 @@ export class Biota {
     this.time += dt;
     const fish = this.fish;
     this.rebuildHash(day);
+    {
+      const pl = this.pellets, n = pl.length;
+      let q = this._pel;
+      if (!q || q.cap < n) { const cap = Math.max(256, n * 2); q = { cap, n: 0, x: new Float64Array(cap), y: new Float64Array(cap), E: new Float64Array(cap) }; Object.defineProperty(this, '_pel', { value: q, writable: true, enumerable: false, configurable: true }); }
+      q.n = n; for (let i = 0; i < n; i++) { const p = pl[i]; q.x[i] = p.x; q.y[i] = p.y; q.E[i] = p.E; }
+    }
     if ((stepIndex & 3) === 0) this.rebuildEggHash();
     if ((stepIndex & 15) === 0 || !this.plantCols) this.rebuildPlantCols();
     const env = this.env, ter = this.ter, F = env.f;

@@ -11,6 +11,13 @@ export const VC = DX * DX * LZ;       // cell volume, m³
 export const SAND_W = 256, SAND_D = 64;   // sand heightfield over x∈[0,LX], z∈[0,LZ]
 export const ROCK_W = 384, ROCK_H = 180;  // rock silhouette map over x∈[0,LX], y∈[0,LY]
 export const ROCK_Z = 0.62;               // render plane of the rockwork
+// Rock relief: the front and back faces bulge out of the ROCK_Z plane as sqrt / power profiles of the silhouette
+// height h, rolled smoothly to zero at the outline (h = ROCK_RIM) so the two faces meet in a rounded edge rather
+// than a 2 cm step. Shared by the render mesh, larval settlement and the camera, so all three agree.
+export const ROCK_RIM = 0.006;
+export const rockRoll = h => { const t = Math.min(1, Math.max(0, (h - ROCK_RIM) / (0.06 - ROCK_RIM))); return t * t * (3 - 2 * t); };
+export const rockFront = h => 0.30 * Math.sqrt(h) * rockRoll(h);
+export const rockBack = h => 0.12 * Math.pow(h, 0.6) * rockRoll(h);
 
 export const EQUIP = {
   nozzle: { x: 0.12, y: LY - 0.2 },
