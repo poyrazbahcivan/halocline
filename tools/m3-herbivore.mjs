@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const [root = process.cwd(), snapPath, DAYS = '30', MODE = 'control'] = process.argv.slice(2);
 const { importSnapshot } = await import(root + '/js/persist.js');
 const { sim } = importSnapshot(readFileSync(snapPath, 'utf8'));
+if (process.env.HALO_P) { const { P } = await import(root + '/js/params.js'); Object.assign(P, JSON.parse(process.env.HALO_P)); }   // parameter overrides for sensitivity runs
 const b = sim.biota, bn = sim.benthos;
 // grazers = anything that took turf recently (flow 'turf' > 0) or plant-leaning diets on the bed
 const grazer = f => f.ph.diet < 0.55 && !f.sessile;
