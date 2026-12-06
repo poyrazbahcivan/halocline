@@ -238,7 +238,7 @@ export function colonyKind(f) {
   const c = f.cap, b = f.body; if (!c || !b || !b.radial || !f.sessile) return 0;
   const shell = b.parts.find(p => p.k === K.SHELL);
   if (c.symb > 0.5 && shell && c.mineralFrac > 0.08 && shell.p[2] > 0.5) return shell.p[5] > 0.5 ? 1 : 2;   // 1 branching coral, 2 massive coral
-  if (c.filter > 1.2 && !b.parts.some(p => p.k === K.TENT)) return 3;                     // sponge
+  if (c.filter > 1.2 && b.parts.some(p => p.k === K.SPINE) && !shell) return 3;            // sponge: filter chambers + spicules, no tube
   return 0;
 }
 

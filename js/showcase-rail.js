@@ -1,5 +1,6 @@
 // Transparent telemetry rail for the showcase: one panel at a time, slowly rotating.
 import { rgbCss } from './species.js';
+import { K } from './evo/genome.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,7 +36,7 @@ export class Rail {
   constructor(sim, dwell = 18) {
     this.sim = sim; this.dwell = dwell; this.i = -1; this.t = dwell; this.paint = 9;
     this.panels = [
-      ['Water', () => this.water()], ['Population', () => this.population()], ['Evolution', () => this.evolution()],
+      ['Reef life', () => this.reef()], ['Water', () => this.water()], ['Population', () => this.population()], ['Evolution', () => this.evolution()],
       ['Lineages', () => this.lineages()], ['Causes of death', () => this.mortality()], ['Food web', () => this.foodweb()],
       ['Genetics', () => this.genetics()], ['Recently', () => this.events()],
     ];
@@ -73,6 +74,7 @@ export class Rail {
     if (name === 'Genetics') return sim.species.alive().some(s => s.count > 3);
     if (name === 'Food web') return sim.biota.flows.size > 0;
     if (name === 'Lineages') return sim.day > 1;
+    if (name === 'Reef life') return sim.biota.fish.length > 0;
     if (name === 'Recently') return sim.events.length > 1;
     return an.t.length > 3;
   }
@@ -80,6 +82,48 @@ export class Rail {
   html(s) { if (this.fresh) $('#p-body').innerHTML = s; }
   speciesShown() { return this.sim.species.alive().filter(s => s.count > 0).sort((a, b) => b.count - a.count).slice(0, 6); }
 
+  // what kind of animal a body is, read from its anatomy (not from its founder label, so evolved forms move groups)
+  group(f) {
+    const b = f.body; if (!b) return 'Fish';
+    const n = k => { let c = 0; for (const p of b.parts) if (p.k === k) c++; return c; };
+    const fin = n(K.FIN), limb = n(K.LIMB), shell = n(K.SHELL), filt = n(K.FILT), tent = n(K.TENT), spine = n(K.SPINE), ant = n(K.ANT);
+    if (f.sessile) { if (f.colony === 1 || f.colony === 2) return 'Corals'; if (filt && shell) return 'Fan worms'; if (filt) return 'Sponges'; return tent ? 'Anemones' : 'Other sessile'; }
+    if (b.radial) return spine ? 'Urchins' : 'Drifting polyps';
+    if (limb && fin && ant) return 'Shrimps';                       // walking legs + swimmerets + antennae
+    if (fin && (f.cap ? f.cap.swimBL > 3 : true)) return 'Fish';
+    if (shell && b.nSeg <= 2) return 'Snails';                        // one shell, a muscular foot
+    if (limb && shell) return 'Crabs';                                // jointed legs under a carapace
+    return b.nSeg >= 6 ? 'Worms' : 'Other crawlers';
+  }
+  reef() {
+    const sim = this.sim, fish = sim.biota.fish.filter(f => !f.dead);
+    const groups = new Map(), plans = new Set(), bySp = new Map();
+    let colonies = 0, bleached = 0;
+    for (const f of fish) {
+      const g = this.group(f); groups.set(g, (groups.get(g) || 0) + 1);
+      if (f.bodyPlan) plans.add(f.bodyPlan);
+      bySp.set(f.sp, (bySp.get(f.sp) || 0) + 1);
+      if (g === 'Corals') { colonies++; if ((f.bleach || 0) > 0.5) bleached++; }
+    }
+    // Shannon diversity -> effective number of species (Hill number of order 1; Jost 2006)
+    let H = 0; for (const n of bySp.values()) { const p = n / fish.length; H -= p * Math.log(p); }
+    const COL = { Fish: '#8fc1d8', Corals: '#e3b3c8', Anemones: '#c8a2e0', 'Fan worms': '#e8ab84', Sponges: '#e7d48c', Urchins: '#a3b8ef', Crabs: '#e88a76', Shrimps: '#df86ad', Snails: '#a6b2b4', Worms: '#93d1a0', 'Fan worms': '#e8ab84' };
+    const mx = Math.max(1, ...groups.values());
+    const bn = sim.benthos, bt = bn ? bn.totals() : null;
+    const ccaPct = bt ? bt.ccaCover * 100 : 0;
+    let turfC = 0, matC = 0; if (bn) { let a = 0; for (let k = 0; k < bn.n; k++) { a += bn.area[k]; turfC += Math.min(1, bn.turf[k] / 220) * bn.area[k]; matC += Math.min(1, bn.mat[k] / 220) * bn.area[k]; } turfC = turfC / a * 100; matC = matC / a * 100; }
+    this.html(`<div class="row"><span class="l">Species alive</span><span class="big" id="rs"></span></div>
+      <div class="row"><span class="l">Effective species (Shannon)</span><span class="v" id="rh"></span></div>
+      <div class="row"><span class="l">Distinct body plans</span><span class="v" id="rp"></span></div>
+      <div class="note">Animals by kind, read from their anatomy</div><div id="rg"></div>
+      <div class="note">Living surfaces</div><div id="rb"></div>`);
+    $('#rs').textContent = String(bySp.size);
+    $('#rh').textContent = fmt(Math.exp(H), 1);
+    $('#rp').textContent = String(plans.size);
+    $('#rg').innerHTML = [...groups].sort((a, b) => b[1] - a[1]).map(([g, n]) => `<div class="row"><span class="l"><span class="sw" style="background:${COL[g] || '#ccc'}"></span>${g}</span><span class="v">${n}</span><span style="display:block;height:3px;margin:2px 0 4px;width:${(n / mx * 100).toFixed(0)}%;background:${COL[g] || '#ccc'};opacity:.6"></span></div>`).join('');
+    $('#rb').innerHTML = (bt ? [['Coralline algae', ccaPct, '#e3b3c8'], ['Algal turf', turfC, '#a9cc8d'], ['Cyanobacterial mat', matC, '#c9c27a']] : []).map(([l, v, c]) => `<div class="row"><span class="l"><span class="sw" style="background:${c}"></span>${l}</span><span class="v">${fmt(v, 0)}<small>% cover</small></span></div>`).join('')
+      + (colonies ? `<div class="row"><span class="l">Coral colonies bleached</span><span class="v">${bleached} / ${colonies}</span></div>` : '');
+  }
   water() {
     const an = this.sim.analytics, n = Math.min(an.t.length, 300);
     this.html(WATER.map(([k, l, u, , c]) => `<div class="row"><span class="l"><span class="sw" style="background:${c}"></span>${l}</span><span class="v" id="wv-${k}"></span><canvas id="ws-${k}"></canvas></div>`).join(''));
