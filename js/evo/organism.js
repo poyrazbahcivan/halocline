@@ -7,7 +7,7 @@ import { biomech, abilities } from './biomech.js';
 import { biomech2, organDescriptors } from './biomech2.js';
 import { organVector } from './organ.js';
 import { compileOrgan, ROLE, O, morphVectorOrgans } from './morph.js';
-import { migrateDev, addFishSenses } from './translate.js';
+import { migrateDev, addFishSenses, addGate } from './translate.js';
 import { P } from '../params.js';
 import { seedOrganTypes } from '../organ-types.js';
 import { buildBrain } from './brain.js';
@@ -110,6 +110,12 @@ export function completeFishSenses(sim) {
   const b = sim.biota; let genomes = 0;
   for (const f of [...b.fish, ...b.eggs]) if (f.g?.dev && addFishSenses(f.g.dev.a) + addFishSenses(f.g.dev.b)) genomes++;
   return { genomes };
+}
+/** P5: give every organ genome the legacy-gate gene (start 0.1). Idempotent; returns the count. */
+export function addGates(sim) {
+  let n = 0;
+  for (const f of [...sim.biota.fish, ...sim.biota.eggs]) if (f.g?.dev && f.g.dev.a.some(g => g.t === 'org') && addGate(f.g.dev.a) + addGate(f.g.dev.b)) { n++; if (f.gateG !== undefined) delete f.gateG; }
+  return n;
 }
 
 /**

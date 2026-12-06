@@ -106,7 +106,7 @@ export function migrateHaplotype(h) {
     return g;
   });
 }
-export const migrateDev = dev => { if (!dev) return dev; const m = { a: migrateHaplotype(dev.a), b: migrateHaplotype(dev.b) }; addFishSenses(m.a); addFishSenses(m.b); return m; };
+export const migrateDev = dev => { if (!dev) return dev; const m = { a: migrateHaplotype(dev.a), b: migrateHaplotype(dev.b) }; addFishSenses(m.a); addFishSenses(m.b); addGate(m.a); addGate(m.b); return m; };
 
 // ------------------------------------------------------------------ fish sense organs (founder completion, P4)
 // The named-part system had no lateral line and no nostrils, so translated fish carried neither, while every real
@@ -132,4 +132,12 @@ export function addFishSenses(h) {
   h[h.indexOf(head)] = { ...head, ch: [...head.ch, LL_ID, NARIS_ID] };   // copy: never mutate a shared gene object
   h.push(...fishSenseGenes()); h.sort((a, b) => a.id - b.id);         // meiosis merges haplotypes in id order
   return 2;
+}
+
+// P5 legacy gate (master plan C4): organ genomes carry axis.gate, the heritable share of behaviour driven by the
+// physical-input controller; it starts at 0.1. Returns 1 if added. Copies the axis gene (never mutate a shared gene).
+export const GATE0 = 0.1;
+export function addGate(h) {
+  const i = h.findIndex(g => g.t === 'axis'); if (i < 0 || h[i].gate !== undefined) return 0;
+  h[i] = { ...h[i], gate: GATE0 }; return 1;
 }

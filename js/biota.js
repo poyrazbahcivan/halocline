@@ -15,6 +15,11 @@ import { develop as devDevelop } from './evo/develop.js';
 import { express as devExpress } from './evo/genome.js';
 import { organDescriptors } from './evo/biomech2.js';
 const DEV = { develop: devDevelop, express: devExpress, organDescriptors };
+/** Expressed legacy-gate gene of an organ-genome animal (P5), cached on the animal; null if its genome has none. */
+function gateOf(f) {
+  if (f.gateG === undefined) { const ax = devExpress(f.g.dev).find(q => q.t === 'axis'); Object.defineProperty(f, 'gateG', { value: ax && ax.gate !== undefined ? ax.gate : null, writable: true, enumerable: false, configurable: true }); }
+  return f.gateG;
+}
 import { hypot2, hypot3 } from './fmath.js';
 const DRY75 = Math.pow(0.1, 0.75);   // (dry/wet mass)^¾ of soft suspension feeders, for dry-mass clearance laws
 
@@ -601,8 +606,24 @@ export class Biota {
       // evolving network (js/evo/brain.js): core inputs = the 14 classic channels; reward = recent food, punishment = pain
       const bin = this.brainIn || (this.brainIn = new Float32Array(256));
       bin.fill(0, 0, f.brain.nIn); bin.set(inp);
-      const out = think(f.brain, bin, clamp(f.ate * 50, 0, 1) - f.pain);
-      for (let o = 0; o < NO; o++) f.dr[o] = 0.5 * (out[o] + 1);
+      const mod = clamp(f.ate * 50, 0, 1) - f.pain;
+      const g = P.organGenomes && f.brain.inOwner && f.portIn ? gateOf(f) : null;
+      if (g === null) {
+        const out = think(f.brain, bin, mod);
+        for (let o = 0; o < NO; o++) f.dr[o] = 0.5 * (out[o] + 1);
+      } else {
+        // P5 stage 2 hybrid gate (master plan C4): the same network runs twice. Legacy pass: the scripted semantic
+        // inputs, organ ports silent. Physical pass: organ ports live, the four scripted inputs (prey, threat, crowd,
+        // mate) silent. Executed drives = g x physical + (1 - g) x legacy; g is a heritable gene (axis.gate). Learning
+        // follows the controller that carries most of the behaviour. Steering targets are still chosen by the legacy
+        // perception until the motor rebuild (C3).
+        const nIn = f.brain.nIn, pin = this.physIn || (this.physIn = new Float32Array(256));
+        pin.fill(0, 0, nIn); pin.set(f.portIn.subarray(0, Math.min(nIn, 256))); pin[1] = pin[2] = pin[3] = pin[4] = 0;
+        const outL = think(f.brain, bin, mod, false, g < 0.5);
+        for (let o = 0; o < NO; o++) f.dr[o] = (1 - g) * outL[o];
+        const outP = think(f.brain, pin, mod, true, g >= 0.5);
+        for (let o = 0; o < NO; o++) f.dr[o] = 0.5 * (f.dr[o] + g * outP[o] + 1);
+      }
     } else {
       const w = f.ph.nn, hid = f.hid;
       const nRec = NI * NH, nHo = nRec + NH, nBo = nHo + NH * NO;
@@ -881,10 +902,9 @@ export class Biota {
       if (f.cap && f.cap.filter > 0.3 && f.gut < gutCap) {
         const CRf = f.cap.filter * 1e-6 * m75 * DRY75 * (1 - Math.min(0.9, f.cap.sting));
         const retB = Math.min(0.9, Math.max(0.1, 0.9 * (1 - (f.cap.mesh ?? 0.5))));
-        // Bacteria and detritus straining are written but held back (2026-12-06 trial): with them, bacterioplankton fell
-        // to 0.04 µM C (~2,500 cells/mL, real reef water 1e5-1e6) because modelled bacterial net growth is only
-        // ~0.25 d⁻¹ (bacKs 40 µM DOC); they return with the microbial-loop recalibration (DEVELOPING.md section 7).
-        const CLASSES = [['PHY', 0.85, 0.8, 'phyto']];   // + ['BAC', retB, 0.8, 'bact'], ['DET', 0.6, 0.35, 'detr']
+        // bacteria + detritus straining need the recalibrated microbial loop (bacKs 10, bacMu 4.5; 2026-12-06), without it
+        // bacterioplankton collapses under suspension feeding
+        const CLASSES = [['PHY', 0.85, 0.8, 'phyto'], ['BAC', retB, 0.8, 'bact'], ['DET', 0.6, 0.35, 'detr']];
         for (const [key, ret, ae, flowKey] of CLASSES) {
           if (!(f.gut < gutCap)) break;
           const A = F[key]; let pSum = 0; for (const q of nb) pSum += A[q];

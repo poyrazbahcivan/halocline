@@ -38,8 +38,12 @@ export function buildBrain(genes) {
 }
 
 /** One tick. `input` is a Float32Array (or array) of length >= brain.nIn; `mod` the modulatory signal. Returns outputs view. */
-export function think(b, input, mod = 0) {
-  const { nIn, N, a, nx, src, dst, w, w0, eta, bias, act } = b;
+export function think(b, input, mod = 0, alt = false, learn = true) {
+  const { nIn, N, src, dst, w, w0, eta, bias, act } = b;
+  // P5 stage 2: the physical-input pass keeps its own activation state (recurrent memory of its own past), so the
+  // two controllers sharing one genome-built network do not overwrite each other. Not saved (rebuilt from zero).
+  if (alt && !b.a2) { Object.defineProperty(b, 'a2', { value: new Float32Array(N), writable: true, enumerable: false, configurable: true }); Object.defineProperty(b, 'nx2', { value: new Float32Array(N), writable: true, enumerable: false, configurable: true }); }
+  const a = alt ? b.a2 : b.a, nx = alt ? b.nx2 : b.nx;
   for (let i = 0; i < nIn; i++) a[i] = input[i] || 0;
   for (let j = nIn; j < N; j++) nx[j] = bias[j];
   for (let k = 0; k < src.length; k++) nx[dst[k]] += w[k] * a[src[k]];
@@ -50,6 +54,7 @@ export function think(b, input, mod = 0) {
   // three-factor learning on the reward PREDICTION ERROR (Schultz 1998): a steady state of reward or pain teaches
   // nothing, only surprises do. Plastic weights stay within ±PLAST_RANGE of the inherited weight, so learning
   // modulates instincts but cannot erase or invert them (a starving animal never unlearns hunger -> forage).
+  if (!learn) return a.subarray(N - b.nOut);
   b.mavg = (b.mavg || 0) * 0.995 + 0.005 * mod;
   const m = mod - b.mavg;
   if (m > 1e-4 || m < -1e-4) for (let k = 0; k < src.length; k++) {

@@ -106,6 +106,7 @@ export function express(g) {
       e.sym = ga.sym || gb.sym;
     } else if (ga.t === 'conn' || ga.t === 'hox' || ga.t === 'node' || ga.t === 'axis') {
       for (const f of NUM[ga.t]) e[f] = 0.5 * (ga[f] + gb[f]);
+      if (ga.t === 'axis' && (ga.gate !== undefined || gb.gate !== undefined)) e.gate = 0.5 * ((ga.gate ?? gb.gate) + (gb.gate ?? ga.gate));
       if (ga.t === 'node') e.act = ga.act;
       if (ga.t === 'hox') e.tgt = ga.on ? ga.tgt : gb.tgt;
     }
@@ -190,7 +191,12 @@ export function mutate(h, rng, innov, ports, mult = 1) {
       else if (u < 0.95) { const arr = rng.f() < 0.5 ? g.tb : g.tt, k = rng.int(arr.length); arr[k] = Math.max(-16, Math.min(4, arr[k] + rng.gauss() * MUT.tisSigma * big * 3)); }
       else { const k = rng.int(5); g.gp[k] = clamp01(g.gp[k] + rng.gauss() * MUT.geoSigma * big); }
     }
-    else if (g.t === 'axis') { const f = rng.pick(NUM.axis); g[f] = clamp01(nudge(g[f], rng, 1)); }
+    else if (g.t === 'axis') {
+      // the legacy-gate gene (P5, organ genomes only) takes a quarter of the axis point mutations; module genomes have
+      // no gate, so their random stream is unchanged
+      if (g.gate !== undefined && rng.f() < 0.25) g.gate = clamp01(nudge(g.gate, rng, 1));
+      else { const f = rng.pick(NUM.axis); g[f] = clamp01(nudge(g[f], rng, 1)); }
+    }
     else if (g.t === 'hox') { g.pos = clamp01(nudge(g.pos, rng, 1)); g.s = Math.max(0, nudge(g.s, rng, 2)); g.w = Math.min(0.6, Math.max(0.03, nudge(g.w, rng, 0.5))); }
     else if (g.t === 'node') g.bias = nudge(g.bias, rng, 6);
     else if (g.t === 'conn') { if (rng.f() < 0.1) g.w = rng.gauss(); else g.w = nudge(g.w, rng, 6); if (rng.f() < 0.2) g.plast = Math.max(-0.5, Math.min(0.5, nudge(g.plast, rng, 1))); }

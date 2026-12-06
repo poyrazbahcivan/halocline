@@ -84,8 +84,8 @@ const R = [
   ['pRelease', 'Nitrogen & phosphorus', 'Anoxic P release', 'd⁻¹', 0.08, 0, 1, 0.005, 'Desorption of the sediment P pool when the bed turns anoxic (internal loading).'],
 
   // ---------------------------------------------------------------- Microbial loop
-  ['bacMu', 'Microbial loop', 'Heterotroph max uptake', 'd⁻¹', 3, 0, 10, 0.1, 'Maximum DOC uptake per unit bacterial carbon at 20 °C.'],
-  ['bacKs', 'Microbial loop', 'Heterotroph half-saturation DOC', 'µM', 40, 1, 300, 1, 'Monod constant for labile DOC.'],
+  ['bacMu', 'Microbial loop', 'Heterotroph max uptake', 'd⁻¹', 4.5, 0, 10, 0.1, 'Maximum DOC uptake per unit bacterial carbon at 20 °C.'],
+  ['bacKs', 'Microbial loop', 'Heterotroph half-saturation DOC', 'µM', 10, 1, 300, 1, 'Monod constant for labile DOC.'],
   ['bacBGE', 'Microbial loop', 'Bacterial growth efficiency', '–', 0.3, 0.05, 0.7, 0.01, 'Fraction of assimilated DOC converted to biomass; the rest is respired.'],
   ['bacMort', 'Microbial loop', 'Bacterial mortality (viral lysis)', 'd⁻¹', 0.25, 0, 2, 0.01, 'Lysis returns biomass to DOC and detritus.'],
   ['hydrolysis', 'Microbial loop', 'Detritus hydrolysis', 'd⁻¹', 0.2, 0, 2, 0.01, 'Extracellular-enzyme conversion of particulate to dissolved organic carbon.'],
