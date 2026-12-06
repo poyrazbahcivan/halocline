@@ -659,6 +659,8 @@ const MAPS = [
   { name: 'Phosphate', unit: 'µM', f: (e, c) => e.f.PO4[c], dp: 3 },
   { name: 'Chlorophyll-a', unit: 'mg/m³', f: (e, c) => e.f.PHY[c] * 12 * P.chlC, dp: 2 },
   { name: 'Light (PAR)', unit: 'µmol/m²/s', f: (e, c) => e.light[c], dp: 0 },
+  { name: 'Blue light 460 nm', unit: 'µmol/m²/s', f: (e, c) => e.spec ? e.spec[N + c] : NaN, dp: 0 },
+  { name: 'Red:blue ratio (610:460)', unit: '', f: (e, c) => e.spec && e.spec[N + c] > 0.05 ? e.spec[3 * N + c] / e.spec[N + c] : NaN, dp: 3 },
   { name: 'Flow speed', unit: 'cm/s', f: (e, c) => Math.hypot(e.u[c], e.v[c]) * 100, dp: 2 },
 ];
 class MiniMap {
