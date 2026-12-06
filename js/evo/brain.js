@@ -42,7 +42,10 @@ export function think(b, input, mod = 0) {
   for (let i = 0; i < nIn; i++) a[i] = input[i] || 0;
   for (let j = nIn; j < N; j++) nx[j] = bias[j];
   for (let k = 0; k < src.length; k++) nx[dst[k]] += w[k] * a[src[k]];
-  for (let j = nIn; j < N; j++) a[j] = ACT[act[j]](nx[j]);
+  for (let j = nIn; j < N; j++) {                    // ACT inlined (same formulas; a call through the table cannot be)
+    const k = act[j], x = nx[j];
+    a[j] = k === 0 ? Math.tanh(x) : k === 1 ? (x <= 0 ? 0 : x >= 4 ? 1 : x / 4) : Math.sin(x);
+  }
   // three-factor learning on the reward PREDICTION ERROR (Schultz 1998): a steady state of reward or pain teaches
   // nothing, only surprises do. Plastic weights stay within ±PLAST_RANGE of the inherited weight, so learning
   // modulates instincts but cannot erase or invert them (a starving animal never unlearns hunger -> forage).

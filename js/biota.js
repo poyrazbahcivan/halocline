@@ -263,14 +263,38 @@ export class Biota {
       g.sp[k] = f.sp; g.L[k] = f.L; g.M[k] = f.M; g.con[k] = f.conspic;
       // canEat(pred, prey) terms: pred.ph.diet >= 0.42, pred.L vs 1.35 prey.L, prey depth vs pred gape
       g.pred[k] = ph.diet < 0.42 ? 0 : 1; g.gape[k] = ph.gape * f.L * 0.5; g.depth[k] = f.L * ph.depthR;
-      g.male[k] = f.male ? 1 : 0; g.dead[k] = f.dead ? 1 : 0; g.ready[k] = !f.dead && this.ready(f, day) ? 1 : 0;
+      g.male[k] = f.male ? 1 : 0; g.dead[k] = f.dead ? 1 : 0; g.ready[k] = 2;   // 2 = not yet evaluated (readyAt)
     }
+  }
+  /** ready(o, day) for grid slot k, evaluated on first use in this step (nothing it reads changes in perception). */
+  readyAt(g, k, day) {
+    let r = g.ready[k];
+    if (r === 2) r = g.ready[k] = !g.dead[k] && this.ready(g.ord[k], day) ? 1 : 0;
+    return r;
   }
   // plants indexed by x column (HC wide): perception only scans columns within sight
   rebuildPlantCols() {
     const pc = this.plantCols || (this.plantCols = Array.from({ length: HX }, () => []));
     for (let i = 0; i < HX; i++) pc[i].length = 0;
     for (const pl of this.plants) pc[clamp(Math.floor(pl.x / HC), 0, HX - 1)].push(pl);
+  }
+  // Per-step flat copy of the egg hash (first 40 entries per cell, as perception scans): position and death flag
+  // (eggs do not move; deaths happen outside the perception phase), so the scan touches few egg objects.
+  flatEggs() {
+    const h = this.eggHash, NC = HX * HY;
+    let n = 0; for (let c = 0; c < NC; c++) n += Math.min(40, h[c].length);
+    let q = this._eg;
+    if (!q || q.cap < n) {
+      const cap = Math.max(512, n * 2);
+      q = { cap, start: new Int32Array(NC + 1), x: new Float64Array(cap), y: new Float64Array(cap), z: new Float64Array(cap), dead: new Uint8Array(cap), ref: new Array(cap) };
+      Object.defineProperty(this, '_eg', { value: q, writable: true, enumerable: false, configurable: true });
+    }
+    let k = 0;
+    for (let c = 0; c < NC; c++) {
+      q.start[c] = k; const cell = h[c], m = Math.min(40, cell.length);
+      for (let i = 0; i < m; i++, k++) { const e = cell[i]; q.ref[k] = e; q.x[k] = e.x; q.y[k] = e.y; q.z[k] = e.z; q.dead[k] = e.dead ? 1 : 0; }
+    }
+    q.start[NC] = k;
   }
   rebuildEggHash() {
     const h = this.eggHash;
@@ -368,7 +392,7 @@ export class Biota {
             if (v > preyV) { preyV = v; prey = g.ord[k]; }
           }
         }
-        if (myReady && g.male[k] !== fMale && g.ready[k]) {
+        if (myReady && g.male[k] !== fMale && this.readyAt(g, k, day)) {
           let s;
           if (!f.male) s = this.attractiveness(f, g.ord[k]) / (1 + d * 3);
           else s = (same ? 1 : 0.35) / (d + 0.05);
@@ -387,36 +411,44 @@ export class Biota {
       if (ex * ex + ey * ey + ez * ez > R12s) return;                // clearly out of reach (margin over rounding)
       const d = hypot3(ex, ey, ez);
       if (d > R12) return;
+      const v = Math.min(energy, gutSpace + 1) * ae * suit / (d + 0.04);
+      if (!(v > bestV)) return;
       // crawlers only go for food lying on a surface they can walk to (sand, rock or a plant they can climb),
-      // not items in mid-water or on ledges out of reach
+      // not items in mid-water or on ledges out of reach (tested only for a candidate that would lead)
       if (crawl && type !== 'plant' && type !== 'turf') {
         const up = Math.min(y - ter.sandAt(x, z), env.sampleIdx(ter.sdf, x / DX - 0.5, y / DX - 0.5));
         if (up > crawl) return;
       }
-      const v = Math.min(energy, gutSpace + 1) * ae * suit / (d + 0.04);
-      if (v > bestV) { bestV = v; bT = type; bR = ref; bX = x; bY = y; bZ = z; }
+      { bestV = v; bT = type; bR = ref; bX = x; bY = y; bZ = z; }
     };
     if (gutSpace > 1) {
       const pel = this._pel, pls = this.pellets;
+      const pSuit = 0.9 + 0.2 * f.ph.bold;
       for (let i = 0; i < pel.n; i++) {                 // flat copies (pellets do not move during perception)
         if (pel.E[i] <= 0 || Math.abs(pel.x[i] - fx) > R || Math.abs(pel.y[i] - fy) > R) continue;
-        const p = pls[i];
-        consider('pellet', p, p.x, p.y, p.z, p.E, 0.78, 0.9 + 0.2 * f.ph.bold);
+        consider('pellet', pls[i], pel.x[i], pel.y[i], pel.z[i], pel.E[i], 0.78, pSuit);
       }
       // eggs
       const ei0 = clamp(Math.floor((f.x - R) / HC), 0, HX - 1), ei1 = clamp(Math.floor((f.x + R) / HC), 0, HX - 1);
       const ej0 = clamp(Math.floor((f.y - R) / HC), 0, HY - 1), ej1 = clamp(Math.floor((f.y + R) / HC), 0, HY - 1);
+      const eg = this._eg, eSuit0 = 0.25 + 0.75 * f.ph.diet;
       for (let j = ej0; j <= ej1; j++) for (let i = ei0; i <= ei1; i++) {
-        const cell = this.eggHash[i + j * HX];
-        for (let k = 0; k < cell.length && k < 40; k++) {
-          const e = cell[k]; if (e.dead) continue;
-                                                                          // outside the box consider() rejects anyway
-          if (Math.abs(e.x - fx) > R12 || Math.abs(e.y - fy) > R12 || Math.abs(e.z - fz) > R12) continue;
+        const c0 = i + j * HX;
+        for (let k = eg.start[c0], k1 = eg.start[c0 + 1]; k < k1; k++) {   // flat copies of the first 40 per cell
+          if (eg.dead[k]) continue;
+          const ex = eg.x[k], ey = eg.y[k], ez = eg.z[k];             // outside the box consider() rejects anyway
+          if (Math.abs(ex - fx) > R12 || Math.abs(ey - fy) > R12 || Math.abs(ez - fz) > R12) continue;
+          const e = eg.ref[k];
           const hidden = e.onPlant ? 0.5 : 1;
           if (e.mom === f.id || e.guard === f.id) continue;            // no filial egg cannibalism
           let guarded = 1;
-          if (e.guard) { const gd = this.sim.byId.get(e.guard); if (gd && gd.nest && Math.abs(gd.x - e.x) + Math.abs(gd.y - e.y) + Math.abs(gd.z - e.z) < 0.25) guarded = 0.1; }
-          consider('egg', e, e.x, e.y, e.z, e.E, f.aeAnimal, (0.25 + 0.75 * f.ph.diet) * hidden * guarded * (e.sp === f.sp ? 0.6 : 1));
+          if (e.guard) {
+            // a guard can only lower the value: look it up only if the egg could lead even unguarded
+            const dU = hypot3(ex - fx, ey - fy, ez - fz);
+            if (dU > R12 || !(Math.min(e.E, gutSpace + 1) * f.aeAnimal * (eSuit0 * hidden * (e.sp === f.sp ? 0.6 : 1)) / (dU + 0.04) > bestV)) continue;
+            const gd = this.sim.byId.get(e.guard); if (gd && gd.nest && Math.abs(gd.x - e.x) + Math.abs(gd.y - e.y) + Math.abs(gd.z - e.z) < 0.25) guarded = 0.1;
+          }
+          consider('egg', e, ex, ey, ez, e.E, f.aeAnimal, eSuit0 * hidden * guarded * (e.sp === f.sp ? 0.6 : 1));
         }
       }
       if (prey) consider('fish', prey, prey.x, prey.y, prey.z, prey.M * P.eDens, f.aeAnimal, 0.9 * (f.ph.diet - 0.3) * (1 - 0.7 * this.defence(prey, f)));
@@ -472,7 +504,7 @@ export class Biota {
         const g = this._g, so = g.slotOf, fs = this.fish, nf = fs.length;
         for (let n = 0; n < nf; n++) {                 // fish order, read from the flat per-step copies
           const k = so[n];
-          if (g.dead[k] || g.sp[k] !== fsp || g.male[k] === fMale || !g.ready[k]) continue;
+          if (g.dead[k] || g.sp[k] !== fsp || g.male[k] === fMale || !this.readyAt(g, k, day)) continue;
           const d2 = (g.x[k] - fx) ** 2 + (g.y[k] - fy) ** 2 + (g.z[k] - fz) ** 2;
           if (d2 < bd) { bd = d2; mate = fs[n]; }
         }
@@ -567,10 +599,11 @@ export class Biota {
     {
       const pl = this.pellets, n = pl.length;
       let q = this._pel;
-      if (!q || q.cap < n) { const cap = Math.max(256, n * 2); q = { cap, n: 0, x: new Float64Array(cap), y: new Float64Array(cap), E: new Float64Array(cap) }; Object.defineProperty(this, '_pel', { value: q, writable: true, enumerable: false, configurable: true }); }
-      q.n = n; for (let i = 0; i < n; i++) { const p = pl[i]; q.x[i] = p.x; q.y[i] = p.y; q.E[i] = p.E; }
+      if (!q || q.cap < n) { const cap = Math.max(256, n * 2); q = { cap, n: 0, x: new Float64Array(cap), y: new Float64Array(cap), z: new Float64Array(cap), E: new Float64Array(cap) }; Object.defineProperty(this, '_pel', { value: q, writable: true, enumerable: false, configurable: true }); }
+      q.n = n; for (let i = 0; i < n; i++) { const p = pl[i]; q.x[i] = p.x; q.y[i] = p.y; q.z[i] = p.z; q.E[i] = p.E; }
     }
     if ((stepIndex & 3) === 0) this.rebuildEggHash();
+    this.flatEggs();
     if ((stepIndex & 15) === 0 || !this.plantCols) this.rebuildPlantCols();
     const env = this.env, ter = this.ter, F = env.f;
     const dts = dt * P.chrono, dtd = dts / 86400;
