@@ -2,7 +2,7 @@
 // expressed as an organ recipe + tissue composition. This is the ONLY place that knows the old kinds; it exists
 // for shadow-mode calibration now and for the one-time genome migration at the P2 switch-over (persist.js).
 // Rule (master plan): if a founder's capabilities do not match, change these recipes, never the physics.
-import { K } from './genome.js';
+import { K, TAU0, TAU_MAX } from './genome.js';
 import { encode, tissues, softmax, toLogits } from './organ.js';
 import { orgGene } from './genome.js';
 
@@ -139,7 +139,11 @@ export function addFishSenses(h) {
 export const GATE0 = 0.1;
 export function addGate(h) {
   let n = 0;
-  for (let k = 0; k < h.length; k++) if (h[k].t === 'node' && h[k].tau === undefined) { h[k] = { ...h[k], tau: 1 }; n++; }   // CTRNN field (P5 C1)
+  for (let k = 0; k < h.length; k++) {                                  // CTRNN field (P5 C1), seconds
+    const g = h[k]; if (g.t !== 'node' || g.tauS !== undefined) continue;
+    const { tau, ...rest } = g;                                          // old tick-unit field (1 = instant; tick = 1/15 s)
+    h[k] = { ...rest, tauS: tau > 1 ? Math.min(TAU_MAX, tau / 15) : TAU0 }; n++;
+  }
   const i = h.findIndex(g => g.t === 'axis'); if (i < 0 || h[i].gate !== undefined) return n ? 1 : 0;
   h[i] = { ...h[i], gate: GATE0 }; return 1;
 }

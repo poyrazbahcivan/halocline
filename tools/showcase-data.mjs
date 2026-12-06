@@ -44,7 +44,7 @@ const F = cand[0];
 if (F) {
   const b = F.brain;
   out.focal = { id: F.id, sp: F.sp, name: sim.species.byId.get(F.sp)?.name, M: r3(F.M), L: r3(F.L * 1000), sex: F.sex, age: r3(F.age ?? 0), gate: F.gateG ?? null,
-    brain: { nIn: b.nIn, N: b.N, src: Array.from(b.src), dst: Array.from(b.dst), w: Array.from(b.w, r3), w0: Array.from(b.w0 ?? b.w, r3), eta: Array.from(b.eta ?? [], r3), act: Array.from(b.act), tau: b.tau ? Array.from(b.tau, r3) : null,
+    brain: { nIn: b.nIn, N: b.N, src: Array.from(b.src), dst: Array.from(b.dst), w: Array.from(b.w, r3), w0: Array.from(b.w0 ?? b.w, r3), eta: Array.from(b.eta ?? [], r3), act: Array.from(b.act), tau: b.tauS ? Array.from(b.tauS, r3) : null,
       inOwner: b.inOwner ? Array.from(b.inOwner) : null, inSlot: b.inSlot ? Array.from(b.inSlot) : null, a: Array.from(b.a, r3) },
     coreIn: CORE_IN, orgIn: ORG_IN,
     genome: ['a', 'b'].map(k => F.g.dev[k].map(g => ({ id: g.id, t: g.t, on: g.on !== false }))),

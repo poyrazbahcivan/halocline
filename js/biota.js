@@ -609,7 +609,7 @@ export class Biota {
       const mod = clamp(f.ate * 50, 0, 1) - f.pain;
       const g = P.organGenomes && f.brain.inOwner && f.portIn ? gateOf(f) : null;
       if (g === null) {
-        const out = think(f.brain, bin, mod);
+        const out = think(f.brain, bin, mod, false, true, f.sessile ? 16 / 60 : 4 / 60);
         for (let o = 0; o < NO; o++) f.dr[o] = 0.5 * (out[o] + 1);
       } else {
         // P5 stage 2 hybrid gate (master plan C4): the same network runs twice. Legacy pass: the scripted semantic
@@ -619,9 +619,10 @@ export class Biota {
         // perception until the motor rebuild (C3).
         const nIn = f.brain.nIn, pin = this.physIn || (this.physIn = new Float32Array(256));
         pin.fill(0, 0, nIn); pin.set(f.portIn.subarray(0, Math.min(nIn, 256))); pin[1] = pin[2] = pin[3] = pin[4] = 0;
-        const outL = think(f.brain, bin, mod, false, g < 0.5);
+        const tickS = f.sessile ? 16 / 60 : 4 / 60;          // behaviour seconds between this animal's decisions
+        const outL = think(f.brain, bin, mod, false, g < 0.5, tickS);
         for (let o = 0; o < NO; o++) f.dr[o] = (1 - g) * outL[o];
-        const outP = think(f.brain, pin, mod, true, g >= 0.5);
+        const outP = think(f.brain, pin, mod, true, g >= 0.5, tickS);
         for (let o = 0; o < NO; o++) f.dr[o] = 0.5 * (f.dr[o] + g * outP[o] + 1);
       }
     } else {

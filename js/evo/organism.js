@@ -1,7 +1,7 @@
 // Glue between the developmental genome (js/evo) and the ecology (biota.js).
 // A fish's genome object g = { a, b } (fixed quantitative loci: physiology, life history, pigment, MHC, neutral)
 // gains g.dev = { a: [genes], b: [genes] }: the developmental genome that grows its body and brain.
-import { express as devExpress, meiosis as devMeiosis, mutate as devMutate, distance as devDist, Innovation } from './genome.js';
+import { express as devExpress, meiosis as devMeiosis, mutate as devMutate, distance as devDist, Innovation, TAU0, TAU_MAX } from './genome.js';
 import { develop, portsOf, describe, morphVector } from './develop.js';
 import { biomech, abilities } from './biomech.js';
 import { biomech2, organDescriptors } from './biomech2.js';
@@ -114,7 +114,17 @@ export function completeFishSenses(sim) {
 /** P5: give every organ genome the legacy-gate gene (start 0.1). Idempotent; returns the count. */
 export function addGates(sim) {
   let n = 0;
-  for (const f of [...sim.biota.fish, ...sim.biota.eggs]) if (f.g?.dev && f.g.dev.a.some(g => g.t === 'org') && addGate(f.g.dev.a) + addGate(f.g.dev.b)) { n++; if (Object.hasOwn(f, 'gateG')) delete f.gateG; }
+  for (const f of [...sim.biota.fish, ...sim.biota.eggs]) {
+    const organ = f.g?.dev && f.g.dev.a.some(g => g.t === 'org');
+    if (organ && addGate(f.g.dev.a) + addGate(f.g.dev.b)) { n++; if (Object.hasOwn(f, 'gateG')) delete f.gateG; }
+    // living brains built with the old tick-unit CTRNN array (`tau`, 1 = instant, tick 1/15 s) -> seconds (`tauS`)
+    const b = f.brain;
+    if (b && b.tau && !b.tauS) {
+      b.tauS = new Float32Array(b.N); b.slow = 0;
+      if (organ) for (let j = b.nIn; j < b.nIn + b.nHid; j++) { b.tauS[j] = b.tau[j] > 1 ? Math.min(TAU_MAX, b.tau[j] / 15) : TAU0; b.slow = 1; }
+      delete b.tau;
+    }
+  }
   return n;
 }
 

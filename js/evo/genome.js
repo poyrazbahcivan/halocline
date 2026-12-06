@@ -67,6 +67,9 @@ export const orgGene = (id, o, x = {}) => ({ id, t: 'org', on: true,
   ch: x.ch ? x.ch.slice() : [], rep: x.rep ?? 1, sym: x.sym ?? true });
 export const kindName = g => g.t === 'org' ? 'organ' : KIND[g.k];
 export const hoxGene = (id, tgt, pos, w = 0.15, s = 1) => ({ id, t: 'hox', on: true, tgt, pos, w, s });
+// CTRNN neuron time constants, seconds: new neurons start at a fast membrane value (Koch 1999: ~10-30 ms); evolution can
+// slow them to behavioural integrators (seconds to minutes; e.g. goldfish oculomotor integrator ~20 s, Seung 2000).
+export const TAU0 = 0.02, TAU_MIN = 0.005, TAU_MAX = 120;
 export const nodeGene = (id, bias = 0, act = 0) => ({ id, t: 'node', on: true, bias, act });
 export const connGene = (id, from, to, w, plast = 0) => ({ id, t: 'conn', on: true, from, to, w, plast });
 
@@ -107,7 +110,7 @@ export function express(g) {
     } else if (ga.t === 'conn' || ga.t === 'hox' || ga.t === 'node' || ga.t === 'axis') {
       for (const f of NUM[ga.t]) e[f] = 0.5 * (ga[f] + gb[f]);
       if (ga.t === 'axis' && (ga.gate !== undefined || gb.gate !== undefined)) e.gate = 0.5 * ((ga.gate ?? gb.gate) + (gb.gate ?? ga.gate));
-      if (ga.t === 'node') { e.act = ga.act; if (ga.tau !== undefined || gb.tau !== undefined) e.tau = Math.sqrt((ga.tau ?? gb.tau) * (gb.tau ?? ga.tau)); }
+      if (ga.t === 'node') { e.act = ga.act; if (ga.tauS !== undefined || gb.tauS !== undefined) e.tauS = Math.sqrt((ga.tauS ?? gb.tauS) * (gb.tauS ?? ga.tauS)); }
       if (ga.t === 'hox') e.tgt = ga.on ? ga.tgt : gb.tgt;
     }
     out.push(e); i++; j++;
@@ -199,8 +202,8 @@ export function mutate(h, rng, innov, ports, mult = 1) {
     }
     else if (g.t === 'hox') { g.pos = clamp01(nudge(g.pos, rng, 1)); g.s = Math.max(0, nudge(g.s, rng, 2)); g.w = Math.min(0.6, Math.max(0.03, nudge(g.w, rng, 0.5))); }
     else if (g.t === 'node') {
-      // CTRNN time constant (P5 C1, organ genomes only): log-normal steps within 1..30 decision ticks (Beer 1995)
-      if (g.tau !== undefined && rng.f() < 0.3) g.tau = Math.min(30, Math.max(1, g.tau * Math.exp(rng.gauss() * 0.4)));
+      // CTRNN time constant in seconds (P5 C1, organ genomes only): log-normal steps within TAU_MIN..TAU_MAX
+      if (g.tauS !== undefined && rng.f() < 0.3) g.tauS = Math.min(TAU_MAX, Math.max(TAU_MIN, g.tauS * Math.exp(rng.gauss() * 0.5)));
       else g.bias = nudge(g.bias, rng, 6);
     }
     else if (g.t === 'conn') { if (rng.f() < 0.1) g.w = rng.gauss(); else g.w = nudge(g.w, rng, 6); if (rng.f() < 0.2) g.plast = Math.max(-0.5, Math.min(0.5, nudge(g.plast, rng, 1))); }
@@ -267,7 +270,7 @@ export function mutate(h, rng, innov, ports, mult = 1) {
     const cs = h.filter(g => g.t === 'conn' && g.on);
     if (cs.length) {
       const c = rng.pick(cs), n = nodeGene(innov.id(), 0, rng.int(3));
-      if (h.some(g => g.t === 'axis' && g.gate !== undefined)) n.tau = 1;    // organ genomes: CTRNN neurons
+      if (h.some(g => g.t === 'axis' && g.gate !== undefined)) n.tauS = TAU0;    // organ genomes: CTRNN neurons
       c.on = false;
       h.push(n, connGene(innov.id(), c.from, nodeRef(n.id), 1), connGene(innov.id(), nodeRef(n.id), c.to, c.w));
     }
