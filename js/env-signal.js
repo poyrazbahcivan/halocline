@@ -105,3 +105,26 @@ export function odourStep(env, dtReal, dtBio) {
     for (const c of water) f[c] *= k;
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Stage 3: mechanical channels (master plan B3). Evaluated at the receptor by the senses (P4); pure functions here.
+// Hydrodynamic near field: a body of radius a moving at U is a dipole; the flow amplitude at distance d falls as
+// u = U a³ / d³ (Kalmijn 1988; Coombs 1999), so the lateral-line range is ~1-2 body lengths for threshold
+// ~1e-5..1e-4 m/s (Coombs & Montgomery 1999: canal neuromasts detect ~1e-5 m/s at the best frequency).
+export function dipoleFlow(U, a, d) { const r = Math.max(d, a); return U * a * a * a / (r * r * r); }
+// Sound (tank is acoustically small: wavelength at 500 Hz ~3 m, so the far field is a near-uniform reverberant level).
+// Two bands, low (< 300 Hz: swimming, pumps, flow) and high (> 300 Hz: feeding crunches, stridulation, later signals).
+// Levels in dB re 1 µPa. Ambient: aquarium pumps and flow 105-120 dB (Akamatsu et al. 2002, aquarium noise spectra);
+// animals: swimming radiates mechanical power with acoustic efficiency ~1e-6 (low-frequency dipole) and a 1 W
+// omnidirectional source is 171 dB re 1 µPa at 1 m, so SL = 10 log10(P) + 111 [A]; summed incoherently with ambient.
+export function soundLevels(sim) {
+  const pump = P.pumpOn ? P.pumpVel : 0;
+  let low = 1e10 * (1 + 30 * pump), high = 1e9 * (1 + 10 * pump);          // µPa² equivalents: ~100 dB floor + pump
+  for (const f of sim.biota.fish) {
+    if (f.dead) continue;
+    const U = Math.hypot(f.vx || 0, f.vy || 0, f.vz || 0), m = f.M || 0;       // swim power ~ ½ ρ Cd A U³ with A ~ m^(2/3)
+    const pw = 0.5 * 1025 * 0.3 * Math.pow(m * 1e-3, 2 / 3) * U * U * U;
+    if (pw > 0) low += Math.pow(10, (10 * Math.log10(pw) + 111) / 10);
+  }
+  return { low: 10 * Math.log10(low), high: 10 * Math.log10(high) };
+}
