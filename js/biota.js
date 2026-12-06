@@ -24,7 +24,6 @@ export class Biota {
     this.sim = sim; this.env = sim.env; this.ter = sim.ter; this.rng = sim.rng;
     this.fish = []; this.eggs = []; this.plants = []; this.pellets = []; this.corpses = [];
     this.nextId = 1; this.nextPlant = 1;
-    this.hash = Array.from({ length: HX * HY }, () => []);
     this.eggHash = Array.from({ length: HX * HY }, () => []);
     this.flows = new Map();          // "src>sp" -> J d⁻¹ (exponential moving average)
     this.flowAcc = new Map();
@@ -218,13 +217,38 @@ export class Biota {
   }
 
   // ------------------------------------------------------------------ spatial hashing
+  // Animals sorted by grid cell (counting sort, stable: array order kept inside a cell) with their positions in
+  // contiguous typed arrays, so range checks during perception never touch the animal objects. Positions are the
+  // start-of-step snapshot; perception culls with a margin and then measures exact distances on the live object,
+  // so results are identical to scanning the objects directly. Non-enumerable: never saved.
   rebuildHash() {
-    const h = this.hash;
-    for (let i = 0; i < h.length; i++) h[i].length = 0;
-    for (const f of this.fish) {
-      const i = clamp(Math.floor(f.x / HC), 0, HX - 1), j = clamp(Math.floor(f.y / HC), 0, HY - 1);
-      h[i + j * HX].push(f);
+    const fish = this.fish, N = fish.length, NC = HX * HY;
+    let g = this._g;
+    if (!g || g.cap < N) {
+      const cap = Math.max(1024, N * 2);
+      g = { cap, start: new Int32Array(NC + 1), cellOf: new Int32Array(cap), ord: new Array(cap), x: new Float32Array(cap), y: new Float32Array(cap), z: new Float32Array(cap) };
+      Object.defineProperty(this, '_g', { value: g, writable: true, enumerable: false, configurable: true });
     }
+    const st = g.start; st.fill(0);
+    for (let n = 0; n < N; n++) {
+      const f = fish[n];
+      const c = clamp(Math.floor(f.x / HC), 0, HX - 1) + clamp(Math.floor(f.y / HC), 0, HY - 1) * HX;
+      g.cellOf[n] = c; st[c + 1]++;
+    }
+    for (let c = 0; c < NC; c++) st[c + 1] += st[c];
+    const fill = this._fill || (this._fill = new Int32Array(NC));
+    fill.set(st.subarray(0, NC));
+    Object.defineProperty(this, '_fill', { value: fill, writable: true, enumerable: false, configurable: true });
+    for (let n = 0; n < N; n++) {
+      const f = fish[n], k = fill[g.cellOf[n]]++;
+      g.ord[k] = f; g.x[k] = f.x; g.y[k] = f.y; g.z[k] = f.z;
+    }
+  }
+  // plants indexed by x column (HC wide): perception only scans columns within sight
+  rebuildPlantCols() {
+    const pc = this.plantCols || (this.plantCols = Array.from({ length: HX }, () => []));
+    for (let i = 0; i < HX; i++) pc[i].length = 0;
+    for (const pl of this.plants) pc[clamp(Math.floor(pl.x / HC), 0, HX - 1)].push(pl);
   }
   rebuildEggHash() {
     const h = this.eggHash;
@@ -282,7 +306,7 @@ export class Biota {
     // neighbours
     let thr = null, thrD = 1e9, nCon = 0, cx = 0, cy = 0, cz = 0, ax = 0, ay = 0, az = 0, sx = 0, sy = 0, sz = 0;
     let mate = null, mateS = 0, prey = null, preyV = 0;
-    const r2 = R * R;
+    const r2 = R * R, rc2 = (R + 0.06) * (R + 0.06);
     const i0 = clamp(Math.floor((f.x - R) / HC), 0, HX - 1), i1 = clamp(Math.floor((f.x + R) / HC), 0, HX - 1);
     const j0 = clamp(Math.floor((f.y - R) / HC), 0, HY - 1), j1 = clamp(Math.floor((f.y + R) / HC), 0, HY - 1);
     const sepR = Math.max(0.025, f.L * 1.6);
@@ -293,9 +317,11 @@ export class Biota {
     for (let pass = 0; pass < 2 && seen < ATTN; pass++) for (let j = j0; j <= j1 && seen < ATTN; j++) for (let i = i0; i <= i1; i++) {
       const inner = Math.abs(i - ci) <= 1 && Math.abs(j - cj) <= 1;
       if (inner !== (pass === 0)) continue;
-      const cell = this.hash[i + j * HX];
-      for (let k = 0; k < cell.length; k++) {
-        const o = cell[k]; if (o === f || o.dead) continue;
+      const g = this._g, gx = g.x, gy = g.y, gz = g.z, k1 = g.start[i + j * HX + 1];
+      for (let k = g.start[i + j * HX]; k < k1; k++) {
+        const qx = gx[k] - f.x, qy = gy[k] - f.y, qz = gz[k] - f.z;
+        if (qx * qx + qy * qy + qz * qz > rc2) continue;            // snapshot cull (margin covers this step's moves)
+        const o = g.ord[k]; if (o === f || o.dead) continue;
         const dx = o.x - f.x, dy = o.y - f.y, dz = o.z - f.z;
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > r2) continue;
@@ -355,7 +381,8 @@ export class Biota {
       }
       if (prey) consider('fish', prey, prey.x, prey.y, prey.z, prey.M * P.eDens, f.aeAnimal, 0.9 * (f.ph.diet - 0.3) * (1 - 0.7 * this.defence(prey, f)));
       if (f.ph.diet < 0.65) {
-        for (const pl of this.plants) {
+        const pc = this.plantCols, pi0 = clamp(Math.floor((f.x - R) / HC), 0, HX - 1), pi1 = clamp(Math.floor((f.x + R) / HC), 0, HX - 1);
+        for (let pi = pi0; pi <= pi1; pi++) for (const pl of pc[pi]) {
           if (Math.abs(pl.x - f.x) > R || (pl.top || 0) < 0.06) continue;   // nothing above the 4 cm stub
           const top = pl.yb + (pl.top || 0.1) * 0.7;
           consider('plant', pl, pl.x, Math.max(pl.yb + 0.05, Math.min(top, f.y + 0.1)), pl.z, (pl.epi * 0.15 + 0.05) * pl.C * JC, f.aePlant, (0.65 - f.ph.diet) * (pl.ph ? 0.2 + 0.8 * pl.ph.palat : 1));
@@ -363,12 +390,15 @@ export class Biota {
       }
       // algal turf and mats on nearby rock and sand (js/benthos.js): grazers with a scraping jaw do best
       const bn = this.sim.benthos;
-      if (bn && f.ph.diet < 0.8) {
-        const k = bn.near(f.x, f.y, R * 0.8);
+      // cropping turf needs a scraping or biting apparatus (radula, Aristotle's lantern, beak, teeth) and a mobile
+      // body: sessile suspension feeders and polyps cannot graze (Steneck 1988 grazer functional groups)
+      const gz0 = f.cap ? f.cap.graze : 0.25;
+      if (bn && f.ph.diet < 0.8 && !f.sessile && gz0 > 0.1) {
+        const k = bn.near(f.x, f.y, Math.max(R * 0.8, 0.06));
         if (k >= 0) {
-          const gz = f.cap ? f.cap.graze : 0.25;
+          const gz = gz0;
           const c2 = bn.cell[k];
-          consider('turf', k, (c2 % NX + 0.5) * DX, (Math.floor(c2 / NX) + 0.5) * DX, f.z, bn.food(k) * 0.3, f.aePlant, (0.3 + gz) * (0.8 - f.ph.diet) * 1.4);
+          consider('turf', k, (c2 % NX + 0.5) * DX, (Math.floor(c2 / NX) + 0.5) * DX, f.z, bn.food(k) * 0.3, f.aePlant, (0.1 + 1.6 * gz) * (0.8 - f.ph.diet) * 1.4);
         }
       }
       // deposit feeding on the bed
@@ -476,6 +506,7 @@ export class Biota {
     const fish = this.fish;
     this.rebuildHash();
     if ((stepIndex & 3) === 0) this.rebuildEggHash();
+    if ((stepIndex & 15) === 0 || !this.plantCols) this.rebuildPlantCols();
     const env = this.env, ter = this.ter, F = env.f;
     const dts = dt * P.chrono, dtd = dts / 86400;
     const t = this.time;
@@ -708,7 +739,7 @@ export class Biota {
         f.cool = 0.4;
         const gz = f.cap ? f.cap.graze : 0.25;
         // bite: scales with mouth size and scraping apparatus (radula, Aristotle's lantern, parrotfish beak)
-        const want = Math.min(space / Math.max(0.05, f.aePlant), this.rmax(f) * 0.01 * (0.4 + gz));
+        const want = Math.min(space / Math.max(0.05, f.aePlant), this.rmax(f) * 0.01 * 1.4 * gz);   // bite scales with the scraping apparatus
         const J = bn.graze(tg.ref, want, gz > 0.6 ? 0.5 : 0.1);
         if (J > 0) { f.gut += J * f.aePlant; f.ate += J; env.dep.DET[c] += J * (1 - f.aePlant) / JC; this.addFlow('turf', f.sp, J); }
         if (bn.food(tg.ref) < 5) f.tgt = null;
