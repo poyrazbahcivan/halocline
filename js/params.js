@@ -219,6 +219,8 @@ const R = [
   ['skimEff', 'Husbandry', 'Skimmer efficiency', 'per pass', 0.006, 0, 0.2, 0.001, 'Fraction of DOC and detritus removed from sump water per pass (plankton at 15 % of that). Also aerates the sump.'],
   ['wcAuto', 'Husbandry', 'Scheduled water changes', 'on/off', 1, 0, 1, 1, 'Automatic partial water changes.'],
   ['wcPct', 'Husbandry', 'Water change volume', '%', 10, 0, 50, 1, 'Percent of system volume replaced per change.'],
+  ['wcNO3', 'Husbandry', 'Nitrate action level', 'µM', 40, 5, 500, 5, 'Above this the keeper adds 20 % changes every 2 days (about 2.5 mg/L NO₃).'],
+  ['wcPO4', 'Husbandry', 'Phosphate action level', 'µM', 1.5, 0.1, 20, 0.1, 'Above this the keeper adds 20 % changes every 2 days.'],
   ['wcInterval', 'Husbandry', 'Water change interval', 'd', 7, 1, 30, 1, 'Days between scheduled changes.'],
 ];
 

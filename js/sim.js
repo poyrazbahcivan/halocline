@@ -157,6 +157,11 @@ export class Simulation {
     }
     if (day >= this.nextSample) { this.analytics.sample(day); this.nextSample = day + 0.1; }
     if (P.wcAuto && day - this.lastWC >= P.wcInterval) { this.waterChange(P.wcPct / 100, true); }
+    // a reef keeper tests the water and answers a nutrient spike (die-off, overfeeding) with larger, more frequent
+    // changes: 20 % every 2 days while NO3 or PO4 stays above the alarm levels
+    else if (P.wcAuto && day - this.lastWC >= 2 && this.env.diag.NO3 > P.wcNO3 || P.wcAuto && day - this.lastWC >= 2 && this.env.diag.PO4 > P.wcPO4) {
+      this.waterChange(0.2, true); this.log('keeper', `Nutrients high (NO₃ ${this.env.diag.NO3.toFixed(0)} µM, PO₄ ${this.env.diag.PO4.toFixed(1)} µM): extra 20 % change.`);
+    }
   }
 
   alarm(key, on, off, msgOn, msgOff) {

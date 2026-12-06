@@ -46,13 +46,28 @@ class Director {
   }
   cut(kind, instant = false) {
     const sim = this.sim, r = this.rng;
-    const pool = ['wide', 'follow', 'follow', 'follow', 'detail', 'glide'].filter(k => k !== this.last || k === 'follow');
+    const pool = ['wide', 'follow', 'follow', 'follow', 'reef', 'reef', 'detail', 'glide'].filter(k => k !== this.last || k === 'follow');
     kind = kind || pool[Math.floor(r() * pool.length)];
     let shot;
     if (kind === 'follow') {
       const f = this.pickFish();
       if (!f) kind = 'wide';
       else { shot = { kind, f, dur: 16 + r() * 12, zoom: 2.7 + r() * 1.1, yaw0: (r() - 0.5) * 0.5, yaw1: (r() - 0.5) * 0.7, pitch: 0.02 + r() * 0.12 }; this.lastId = f.id; }
+    }
+    if (kind === 'reef') {
+      // the bottom-dwellers: rotate through kinds (corals, anemones, crabs ...) so every group gets screen time
+      const byKind = new Map();
+      for (const f of sim.biota.fish) if (!f.dead && f.body && (f.sessile || f.benthic) && f.x > 0.3 && f.x < LX - 0.3) {
+        const k = Rail.prototype.group.call(null, f); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(f);
+      }
+      const kinds = [...byKind.keys()].filter(k => k !== this.lastKind);
+      if (!kinds.length) kind = 'wide';
+      else {
+        const k = kinds[Math.floor(r() * kinds.length)], list = byKind.get(k), f = list[Math.floor(r() * list.length)];
+        this.lastKind = k;
+        const span = Math.max(0.05, f.L * 2.5);
+        shot = { kind, f, group: k, x0: f.x - span, x1: f.x + span, y: f.y + f.L * 0.6, z: f.z, dur: 14 + r() * 8, zoom: Math.min(5.5, Math.max(3, 0.12 / Math.max(0.01, f.L))), yaw0: (r() - 0.5) * 0.4, yaw1: (r() - 0.5) * 0.4, pitch: 0.08 + r() * 0.1 };
+      }
     }
     if (kind === 'detail') {
       const pl = sim.biota.plants[Math.floor(r() * sim.biota.plants.length)];
@@ -82,6 +97,13 @@ class Director {
         const act = f.tgt && f.tgt.type === 'fish' ? 'hunting' : MODE[f.mode];
         if (act) parts.push(act);
         b = parts.join(' · ');
+      } else if (shot.kind === 'reef') {
+        const f = shot.f, sp = this.sim.species.get(f.sp);
+        a = sp ? sp.name : shot.group;
+        const parts = [shot.group.replace(/s$/, '').toLowerCase(), f.gen ? `generation ${f.gen}` : 'founder', `${(f.L * 1000).toFixed(0)} mm`];
+        if (f.photo > 1) parts.push(`symbionts feed it ${f.photo.toFixed(0)} J a day`);
+        if ((f.bleach || 0) > 0.3) parts.push('bleaching');
+        b = parts.join(' · ');
       } else if (shot.kind === 'detail') { a = 'Seagrass and macroalgae'; b = 'shoots grow on light, nitrogen and phosphate'; }
       else if (shot.kind === 'glide') { a = 'The sand bed'; b = 'microbes here turn waste into nitrate, and nitrogen gas'; }
       else { const d = this.sim.env.diag; a = `${this.sim.biota.fish.length} fish`; b = `${this.sim.species.alive().length} species · ${d.T.toFixed(1)} °C · pH ${d.pH.toFixed(2)}`; }
@@ -99,6 +121,10 @@ class Director {
       // keep the aim inside the glass so close shots never look at the side walls or the stand
       const m = 0.18 + 0.9 / s.zoom;
       g.tx = clamp(s.f.x, m, LX - m); g.ty = clamp(s.f.y, 0.42, LY - 0.3); g.tz = clamp(s.f.z, 0.15, LZ - 0.15);
+    } else if (s.kind === 'reef') {
+      if (s.f.dead) { this.cut('wide'); return; }
+      const m = 0.18 + 0.9 / s.zoom, drift = (e - 0.5) * (s.x1 - s.x0) * 0.4;
+      g.tx = clamp(s.f.x + drift, m, LX - m); g.ty = s.f.y + s.f.L * 0.6; g.tz = clamp(s.f.z, 0.1, LZ - 0.1);
     } else if (s.kind === 'detail' || s.kind === 'glide') {
       g.tx = lerp(s.x0, s.x1, e); g.ty = s.y; g.tz = s.z;
     } else { g.tx = LX / 2; g.ty = LY * 0.47; g.tz = LZ * 0.45; }

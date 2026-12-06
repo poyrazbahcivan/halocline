@@ -794,8 +794,11 @@ export class Biota {
       const J = P.symbRate * f.cap.symb * Math.pow(f.M, 0.75) * I / (I + P.symbIk) * (1 - (f.bleach || 0)) * (1 - 0.35 * (f.symTol ?? 0.2)) * dtd;   // J
       if (J > 0) {
         const mol = J / JC, Ff = this.env.f;                                  // mmol C fixed
-        const dn = mol * 16 / 106, have = Ff.NH4[c] * VC + Ff.NO3[c] * VC;
-        const fix = have > dn * 2 ? 1 : have / (dn * 2 + 1e-12);              // nitrogen-limited symbionts
+        const dn = mol * 16 / 106, dp = mol / 106, have = Ff.NH4[c] * VC + Ff.NO3[c] * VC, haveP = Ff.PO4[c] * VC;
+        // nutrient-limited symbionts: fixed carbon carries Redfield N and P taken from the water (released again
+        // when the host respires it, so the budget closes)
+        const fix = Math.min(1, have / (dn * 2 + 1e-12), haveP / (dp * 2 + 1e-12));
+        Ff.PO4[c] -= dp * fix / VC;
         Ff.DIC[c] -= mol * fix / VC; Ff.O2[c] += mol * fix / VC;
         const nh = Math.min(Ff.NH4[c] * VC, dn * fix); Ff.NH4[c] -= nh / VC; Ff.NO3[c] -= Math.max(0, dn * fix - nh) / VC;
         net += J * fix; f.photo = (f.photo || 0) * 0.99 + J * fix / dtd * 0.01;
