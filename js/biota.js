@@ -221,12 +221,18 @@ export class Biota {
   // contiguous typed arrays, so range checks during perception never touch the animal objects. Positions are the
   // start-of-step snapshot; perception culls with a margin and then measures exact distances on the live object,
   // so results are identical to scanning the objects directly. Non-enumerable: never saved.
-  rebuildHash() {
+  // Neighbour grid for perception, rebuilt each step: animals sorted by HC cell (counting sort), with the fields
+  // perception reads about OTHER animals copied into flat arrays (struct of arrays). Nothing an animal perceives
+  // changes during the perception phase, so the copies equal the live values; reading them instead of chasing
+  // each neighbour's object and phenotype keeps the hot loop in a few contiguous cache lines (M1c stage 2).
+  rebuildHash(day) {
     const fish = this.fish, N = fish.length, NC = HX * HY;
     let g = this._g;
     if (!g || g.cap < N) {
-      const cap = Math.max(1024, N * 2);
-      g = { cap, start: new Int32Array(NC + 1), cellOf: new Int32Array(cap), ord: new Array(cap), x: new Float32Array(cap), y: new Float32Array(cap), z: new Float32Array(cap) };
+      const cap = Math.max(1024, N * 2), F64 = () => new Float64Array(cap);
+      g = { cap, start: new Int32Array(NC + 1), cellOf: new Int32Array(cap), ord: new Array(cap),
+        x: F64(), y: F64(), z: F64(), vx: F64(), vy: F64(), vz: F64(), sp: F64(), L: F64(), M: F64(), con: F64(),
+        gape: F64(), depth: F64(), pred: new Uint8Array(cap), male: new Uint8Array(cap), dead: new Uint8Array(cap), ready: new Uint8Array(cap) };
       Object.defineProperty(this, '_g', { value: g, writable: true, enumerable: false, configurable: true });
     }
     const st = g.start; st.fill(0);
@@ -240,8 +246,12 @@ export class Biota {
     fill.set(st.subarray(0, NC));
     Object.defineProperty(this, '_fill', { value: fill, writable: true, enumerable: false, configurable: true });
     for (let n = 0; n < N; n++) {
-      const f = fish[n], k = fill[g.cellOf[n]]++;
-      g.ord[k] = f; g.x[k] = f.x; g.y[k] = f.y; g.z[k] = f.z;
+      const f = fish[n], k = fill[g.cellOf[n]]++, ph = f.ph;
+      g.ord[k] = f; g.x[k] = f.x; g.y[k] = f.y; g.z[k] = f.z; g.vx[k] = f.vx; g.vy[k] = f.vy; g.vz[k] = f.vz;
+      g.sp[k] = f.sp; g.L[k] = f.L; g.M[k] = f.M; g.con[k] = f.conspic;
+      // canEat(pred, prey) terms: pred.ph.diet >= 0.42, pred.L vs 1.35 prey.L, prey depth vs pred gape
+      g.pred[k] = ph.diet < 0.42 ? 0 : 1; g.gape[k] = ph.gape * f.L * 0.5; g.depth[k] = f.L * ph.depthR;
+      g.male[k] = f.male ? 1 : 0; g.dead[k] = f.dead ? 1 : 0; g.ready[k] = !f.dead && this.ready(f, day) ? 1 : 0;
     }
   }
   // plants indexed by x column (HC wide): perception only scans columns within sight
@@ -309,7 +319,9 @@ export class Biota {
     // neighbours
     let thr = null, thrD = 1e9, nCon = 0, cx = 0, cy = 0, cz = 0, ax = 0, ay = 0, az = 0, sx = 0, sy = 0, sz = 0;
     let mate = null, mateS = 0, prey = null, preyV = 0;
-    const r2 = R * R, rc2 = (R + 0.06) * (R + 0.06);
+    const r2 = R * R;
+    const fx = f.x, fy = f.y, fz = f.z, fsp = f.sp, fL = f.L, fMale = f.male ? 1 : 0;
+    const fDepth = f.L * f.ph.depthR, fGape = f.ph.gape * f.L * 0.5, fPred = f.ph.diet > 0.42;
     const i0 = clamp(Math.floor((f.x - R) / HC), 0, HX - 1), i1 = clamp(Math.floor((f.x + R) / HC), 0, HX - 1);
     const j0 = clamp(Math.floor((f.y - R) / HC), 0, HY - 1), j1 = clamp(Math.floor((f.y + R) / HC), 0, HY - 1);
     const sepR = Math.max(0.025, f.L * 1.6);
@@ -322,33 +334,32 @@ export class Biota {
       if (inner !== (pass === 0)) continue;
       const g = this._g, gx = g.x, gy = g.y, gz = g.z, k1 = g.start[i + j * HX + 1];
       for (let k = g.start[i + j * HX]; k < k1; k++) {
-        const qx = gx[k] - f.x, qy = gy[k] - f.y, qz = gz[k] - f.z;
-        if (qx * qx + qy * qy + qz * qz > rc2) continue;            // snapshot cull (margin covers this step's moves)
-        const o = g.ord[k]; if (o === f || o.dead) continue;
-        const dx = o.x - f.x, dy = o.y - f.y, dz = o.z - f.z;
+        const dx = gx[k] - fx, dy = gy[k] - fy, dz = gz[k] - fz;
         const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 > r2) continue;
+        if (d2 > r2 || g.dead[k] || g.ord[k] === f) continue;
         if (++seen > ATTN) break;
         const d = Math.sqrt(d2) + 1e-6;
-        if (d < sepR && !(f.tgt && f.tgt.ref === o)) { sx -= dx / d * (sepR - d); sy -= dy / d * (sepR - d); sz -= dz / d * (sepR - d); }
-        if (o.sp === f.sp) {
-          nCon++; cx += dx; cy += dy; cz += dz; ax += o.vx; ay += o.vy; az += o.vz;
+        if (d < sepR && !(f.tgt && f.tgt.ref === g.ord[k])) { sx -= dx / d * (sepR - d); sy -= dy / d * (sepR - d); sz -= dz / d * (sepR - d); }
+        const same = g.sp[k] === fsp;
+        if (same) {
+          nCon++; cx += dx; cy += dy; cz += dz; ax += g.vx[k]; ay += g.vy[k]; az += g.vz[k];
         }
-        if (this.canEat(o, f)) {
-          if (d < thrD) { thrD = d; thr = o; }
+        // canEat(o, f) and canEat(f, o) on the flat copies
+        if (g.pred[k] && !(g.L[k] < fL * 1.35) && fDepth < g.gape[k]) {
+          if (d < thrD) { thrD = d; thr = g.ord[k]; }
         }
-        if (f.ph.diet > 0.42 && this.canEat(f, o)) {
-          const seeR = R * (0.5 + 0.75 * o.conspic);
+        if (fPred && !(fL < g.L[k] * 1.35) && g.depth[k] < fGape) {
+          const seeR = R * (0.5 + 0.75 * g.con[k]);
           if (d < seeR) {
-            const v = (o.M * P.eDens * f.aeAnimal) / (d + 0.05) * (f.ph.diet - 0.3) * (o.sp === f.sp ? 0.35 : 1);
-            if (v > preyV) { preyV = v; prey = o; }
+            const v = (g.M[k] * P.eDens * f.aeAnimal) / (d + 0.05) * (f.ph.diet - 0.3) * (same ? 0.35 : 1);
+            if (v > preyV) { preyV = v; prey = g.ord[k]; }
           }
         }
-        if (myReady && o.male !== f.male && this.ready(o, day)) {
+        if (myReady && g.male[k] !== fMale && g.ready[k]) {
           let s;
-          if (!f.male) s = this.attractiveness(f, o) / (1 + d * 3);
-          else s = (o.sp === f.sp ? 1 : 0.35) / (d + 0.05);
-          if (s > mateS) { mateS = s; mate = o; }
+          if (!f.male) s = this.attractiveness(f, g.ord[k]) / (1 + d * 3);
+          else s = (same ? 1 : 0.35) / (d + 0.05);
+          if (s > mateS) { mateS = s; mate = g.ord[k]; }
         }
       }
     }
@@ -357,8 +368,10 @@ export class Biota {
     const gutSpace = this.gutCap(f) - f.gut;
     const consider = (type, ref, x, y, z, energy, ae, suit) => {
       if (suit <= 0 || energy <= 0) return;
-      const d = Math.hypot(x - f.x, y - f.y, z - f.z);
-      if (d > R * 1.2) return;
+      const ex = x - f.x, ey = y - f.y, ez = z - f.z, R12 = R * 1.2;
+      if (ex > R12 || -ex > R12 || ey > R12 || -ey > R12 || ez > R12 || -ez > R12) return;   // hypot >= each component
+      const d = Math.hypot(ex, ey, ez);
+      if (d > R12) return;
       const v = Math.min(energy, gutSpace + 1) * ae * suit / (d + 0.04);
       if (v > bestV) { bestV = v; best = { type, ref, x, y, z }; }
     };
@@ -521,7 +534,7 @@ export class Biota {
   step(dt, day, hour, stepIndex) {
     this.time += dt;
     const fish = this.fish;
-    this.rebuildHash();
+    this.rebuildHash(day);
     if ((stepIndex & 3) === 0) this.rebuildEggHash();
     if ((stepIndex & 15) === 0 || !this.plantCols) this.rebuildPlantCols();
     const env = this.env, ter = this.ter, F = env.f;
