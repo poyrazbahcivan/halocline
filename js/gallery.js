@@ -5,6 +5,7 @@ import { Renderer } from './render.js';
 import { LX, LY, LZ } from './terrain.js';
 import { BODY_TEMPLATES, founderDevGenome } from './evo/founders.js';
 import { express, meiosis, mutate } from './evo/genome.js';
+import { FOUNDERS, founderGenome } from './genome.js';
 import { develop, portsOf, describe } from './evo/develop.js';
 import { biomech } from './evo/biomech.js';
 const q = new URLSearchParams(location.search);
@@ -12,13 +13,15 @@ const sim = new Simulation(+(q.get('seed') || 4127));
 const b = sim.biota, rng = sim.rng;
 if (q.has('days')) { const d = +q.get('days'); while (sim.day < d) sim.advance(64); }
 const proto = b.fish.find(f => f.sp === b.fish[0].sp);
-let geno = q.has('live') ? [] : Object.keys(BODY_TEMPLATES).map(k => ({ key: k, dev: founderDevGenome(k, rng) }));
+const per = +(q.get('n') || 1);
+let geno = q.has('live') ? [] : Object.keys(BODY_TEMPLATES).flatMap(k => Array.from({ length: per }, () => ({ key: k, dev: founderDevGenome(k, rng) })));
 const only = q.get('only'); if (only) geno = geno.filter(g => only.split(',').includes(g.key));
 if (!q.has('live')) b.fish.length = 0; if (!q.has('plants')) b.plants.length = 0;
 const n = geno.length;
 geno.forEach((g, i) => {
-  const gg = { a: proto.g.a, b: proto.g.b, dev: g.dev };
-  const x = 0.5 + (LX - 1.0) * (n === 1 ? 0.5 : i / (n - 1)), z = LZ * 0.42;
+  const k = FOUNDERS.findIndex(d => d.key === g.key);
+  const gg = k >= 0 ? founderGenome(FOUNDERS[k], rng, sim.pools[k]) : { a: proto.g.a, b: proto.g.b }; gg.dev = g.dev;
+  const x = 0.5 + (LX - 1.0) * (n === 1 ? 0.5 : i / (n - 1)), z = LZ * (0.3 + 0.25 * ((i * 0.618) % 1));
   const f = b.makeFish(gg, proto.sp, x, 0, z, 1, 0, 0, 0, 0);
   f.M = f.Mmax * 0.9; f.L = b.lengthOf(f);
   const scale = +(q.get('scale') || 3); f.L *= scale;           // enlarge for inspection

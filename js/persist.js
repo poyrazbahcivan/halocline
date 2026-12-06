@@ -7,7 +7,7 @@ import { Biota } from './biota.js';
 import { SpeciesRegistry } from './species.js';
 import { Analytics } from './analytics.js';
 import { RNG } from './rng.js';
-import { P } from './params.js';
+import { P, PARAMS } from './params.js';
 import { FOUNDERS } from './genome.js';
 import { buildTerrain } from './terrain.js';
 import { Innovation } from './evo/genome.js';
@@ -73,7 +73,7 @@ async function tx(mode, fn) {
 export async function saveTank(sim, extra = {}) {
   const snap = {
     v: 1, savedAt: Date.now(), day: sim.day, fish: sim.biota.fish.length,
-    params: { ...P }, founders: FOUNDERS.map(f => f.spId), seed: sim.seed, graph: encode(sim, new Map([[sim.ter, 'terrain']])), ...extra,
+    params: changedParams(), pv: 2, founders: FOUNDERS.map(f => f.spId), seed: sim.seed, graph: encode(sim, new Map([[sim.ter, 'terrain']])), ...extra,
   };
   await tx('readwrite', s => s.put(snap, KEY));
   return snap;
@@ -82,7 +82,7 @@ export async function saveTank(sim, extra = {}) {
 export async function loadTank() {
   const snap = await tx('readonly', s => s.get(KEY));
   if (!snap || snap.v !== 1) return null;
-  Object.assign(P, snap.params);
+  applyParams(snap);
   snap.founders.forEach((id, k) => { if (FOUNDERS[k]) FOUNDERS[k].spId = id; });
   const ter = buildTerrain(snap.seed);
   const sim = decode(snap.graph, tag => tag === 'terrain' ? ter : undefined);
@@ -114,7 +114,7 @@ export function exportSnapshot(sim, extra = {}) {
     const o = {}; for (const k in r.v) o[k] = num(r.v[k]); return { t: 'o', c: r.c, v: o };
   });
   const gen = sim.biota.fish.reduce((m, f) => Math.max(m, f.gen), 0);
-  return JSON.stringify({ v: 1, savedAt: Date.now(), day: sim.day, fish: sim.biota.fish.length, gen, seed: sim.seed, params: { ...P }, founders: FOUNDERS.map(f => f.spId), graph, ...extra });
+  return JSON.stringify({ v: 1, savedAt: Date.now(), day: sim.day, fish: sim.biota.fish.length, gen, seed: sim.seed, params: changedParams(), pv: 2, founders: FOUNDERS.map(f => f.spId), graph, ...extra });
 }
 
 export function importSnapshot(text) {
@@ -126,9 +126,17 @@ export function importSnapshot(text) {
     if (r.t === 'm') return { t: 'm', v: r.v.map(([k, x]) => [unnum(k), unnum(x)]) };
     const o = {}; for (const k in r.v) o[k] = unnum(r.v[k]); return { t: 'o', c: r.c, v: o };
   });
-  Object.assign(P, snap.params);
+  applyParams(snap);
   snap.founders.forEach((id, k) => { if (FOUNDERS[k]) FOUNDERS[k].spId = id; });
   const ter = buildTerrain(snap.seed);
   const sim = decode(recs, tag => tag === 'terrain' ? ter : undefined);
   return sim instanceof Simulation ? { sim, snap } : null;
+}
+
+// Saves keep only parameters that differ from the model defaults, so improved defaults reach running tanks.
+// Older saves (pv < 2) stored every value, so a deliberate change cannot be told from an old default: they get defaults.
+function changedParams() { const o = {}; for (const p of PARAMS) if (P[p.key] !== p.def) o[p.key] = P[p.key]; return o; }
+function applyParams(snap) {
+  for (const p of PARAMS) P[p.key] = p.def;
+  if ((snap.pv || 1) >= 2) Object.assign(P, snap.params || {});
 }

@@ -64,6 +64,7 @@ void main(){
   if (vShape == 7) { float pp = smoothstep(0.55, 0.75, vnoise(vP.xy * 900.0 + vP.z * 313.0)); c = mix(c, c * 1.35 + 0.05, pp * 0.6); c = mix(c, vec3(0.92, 0.9, 0.85) * c / max(max(c.r, c.g), 0.2), smoothstep(0.85, 1.0, vS) * 0.5); }   // polyps, pale growing tips
   vec3 col = shade(vP, n, c, vShape == 1 ? 0.25 : 0.55, 1.0);
   if (vShape == 3 || vShape == 0) col += c * downwell(vP) * 0.12;                             // translucent soft tissue
+  if (vShape == 6 || vShape == 7) col += c * (0.18 + 0.5 * downwell(vP).b) * 0.55;              // coral fluorescent proteins re-emit blue light
   o = vec4(col, 1.0);
 }`;
 
@@ -212,8 +213,8 @@ export function packParts(I, n, f, pos, yaw, pitch, roll, time) {
     // approximate tip (straight-chord) for children
     const dl = norm(dirL);
     tips[i] = { tip: [baseL[0] + dl[0] * len, baseL[1] + dl[1] * len, baseL[2] + dl[2] * len], dir: dirL };
-    const hue = (baseHue + (q[6] - 0.5) * 0.25 + 1) % 1;
-    const col = k === K.EYE ? [0.03, 0.03, 0.04] : k === K.SHELL ? hsl((hue + 0.05) % 1, 0.35, 0.55) : hsl(hue, 0.35 + 0.4 * (ph.sat ?? 0.5), 0.3 + 0.3 * (ph.lum ?? 0.5));
+    const hue = ((baseHue + (q[6] - 0.5) * 0.15 + 1) % 1) * 0.92 % 1;
+    const col = k === K.EYE ? [0.03, 0.03, 0.04] : k === K.SHELL ? hsl((hue + 0.05) % 1, 0.35, 0.55) : hsl(hue, 0.5 + 0.5 * (ph.sat ?? 0.5), 0.3 + 0.35 * (ph.lum ?? 0.5));
     const o = n * W;
     I[o] = bW0[0]; I[o + 1] = bW0[1]; I[o + 2] = bW0[2]; I[o + 3] = len;
     I[o + 4] = dW[0]; I[o + 5] = dW[1]; I[o + 6] = dW[2]; I[o + 7] = r0;
@@ -248,7 +249,9 @@ export function packColony(I, n, f, kind, time) {
   const bl = f.bleach || 0;
   const tint = (rgb) => [rgb[0] + (0.93 - rgb[0]) * bl, rgb[1] + (0.92 - rgb[1]) * bl, rgb[2] + (0.88 - rgb[2]) * bl];
   // coral tissue colour: symbiont browns/greens mixed with host fluorescent pigments (hue gene)
-  const hue = ph.hue ?? 0.3, col = tint(hsl(hue, 0.35 + 0.35 * (ph.sat ?? 0.5), 0.34 + 0.22 * (ph.lum ?? 0.5)));
+  const hA = h => (h * 0.92) % 1;                    // same hue mapping as the fish shader (genetic hue spans red -> violet)
+  const hue = hA(ph.hue ?? 0.3), col = tint(hsl(hue, 0.55 + 0.45 * (ph.sat ?? 0.5), 0.3 + 0.35 * (ph.lum ?? 0.5)));
+  const tipC = tint(hsl(hA(ph.hue2 ?? hue), 0.75 + 0.25 * (ph.sat ?? 0.5), 0.55 + 0.2 * (ph.lum ?? 0.5)));
   const emit = (base, dir, len, r0, r1, shape, flat, c, bend = 0, bn = [1, 0, 0], wave = 0) => {
     if (n >= MAX_PARTS_INST) return;
     const o = n * W, d = norm(dir);
@@ -264,7 +267,7 @@ export function packColony(I, n, f, kind, time) {
     const shell = f.body.parts.find(p => p.k === K.SHELL).p, spread = 0.35 + 0.6 * (1 - shell[3]), thick = 0.035 + 0.04 * shell[1];
     const grow = (b, d, len, r, depth) => {
       d = norm(d);
-      emit(b, d, len, r, r * 0.72, 7, 1, depth === 0 ? [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8] : col);
+      emit(b, d, len, r, r * 0.72, 7, 1, depth === 0 ? [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8] : depth === 3 ? tipC : col);
       if (depth >= 3 || n >= MAX_PARTS_INST - 4) return;
       const tip = [b[0] + d[0] * len * 0.97, b[1] + d[1] * len * 0.97, b[2] + d[2] * len * 0.97], k = 2 + (rnd() < 0.45 ? 1 : 0);
       for (let i = 0; i < k; i++) {
@@ -278,7 +281,7 @@ export function packColony(I, n, f, kind, time) {
   } else if (kind === 2) {                            // massive (brain / boulder): a dome, half its height buried
     emit([x, y - H * 0.2, z], [0, 1, 0], H * 0.62, L * 0.5, L * 0.5, 6, 1, col);
   } else {                                            // sponge: a cluster of vases / tubes
-    const sc = tint(hsl(hue, 0.55 + 0.3 * (ph.sat ?? 0.5), 0.45 + 0.15 * (ph.lum ?? 0.5)));
+    const sc = tint(hsl(hue, 0.65 + 0.35 * (ph.sat ?? 0.5), 0.4 + 0.25 * (ph.lum ?? 0.5)));
     const k = 2 + Math.floor(rnd() * 3);
     for (let i = 0; i < k; i++) { const a = rnd() * 6.283, l = H * (0.5 + 0.5 * rnd()); emit([x + Math.cos(a) * L * 0.2, y, z + Math.sin(a) * L * 0.2], [Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3], l, L * 0.16, L * 0.3, 0, 1, sc); }
   }

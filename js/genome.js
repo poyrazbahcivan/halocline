@@ -270,19 +270,20 @@ export const FOUNDERS = [
   },
   // ---- invertebrate founders (v2, M1). Bodies come from js/evo/founders.js (key = body template); these loci set
   //      physiology, life history, colour and behaviour. Diet and morphology are overwritten by the grown body.
-  inv('crab', 'Petrocarcinus', 'rubens', 8, { logMmax: 1.0, hue: 0.02, sat: 0.7, lum: 0.45, hue2: 0.08, spots: 0.4, Topt: 25, Tbreadth: 7, pcrit: 40, nh3Tol: 1.3, metab: 0.8, depthPref: 0.0, ageMat: 22, eggE: 6, kappa: 0.7, senesc: 0.7, aggr: 0.6, bold: 0.7, vision: 0.8, spawnSite: 0.1 }),
-  inv('shrimp', 'Lysmatella', 'pellucida', 14, { logMmax: 0.2, hue: 0.98, sat: 0.75, lum: 0.62, hue2: 0.0, stripes: 0.7, Topt: 25.5, Tbreadth: 5, pcrit: 50, nh3Tol: 1.0, metab: 1.0, depthPref: 0.1, ageMat: 14, eggE: 2, kappa: 0.65, senesc: 1.0, aggr: 0.1, bold: 0.4, school: 0.1, vision: 0.9, spawnSite: 0.2 }),
-  inv('snail', 'Cerithella', 'fusca', 14, { logMmax: 0.6, hue: 0.08, sat: 0.3, lum: 0.42, hue2: 0.12, bars: 0.4, Topt: 24.5, Tbreadth: 8, pcrit: 35, nh3Tol: 1.5, metab: 0.7, depthPref: 0.0, ageMat: 20, eggE: 1.5, kappa: 0.7, senesc: 0.6, aggr: 0.0, bold: 0.5, vision: 0.4, spawnSite: 0.1 }),
-  inv('worm', 'Nereidella', 'flammea', 16, { logMmax: -0.3, hue: 0.95, sat: 0.6, lum: 0.5, hue2: 0.9, stripes: 0.3, Topt: 25, Tbreadth: 8, pcrit: 30, nh3Tol: 1.6, metab: 0.9, depthPref: 0.0, ageMat: 12, eggE: 0.8, kappa: 0.6, senesc: 1.1, aggr: 0.2, bold: 0.3, vision: 0.3, spawnSite: 0.0 }),
-  inv('anemone', 'Actinella', 'viridis', 6, { logMmax: 1.2, hue: 0.33, sat: 0.6, lum: 0.5, hue2: 0.85, Topt: 26, Tbreadth: 6, pcrit: 45, nh3Tol: 1.2, metab: 0.6, depthPref: 0.0, ageMat: 30, eggE: 4, kappa: 0.75, senesc: 0.4, aggr: 0.3, bold: 0.9, vision: 0.2, spawnSite: 0.0 }),
-  inv('urchin', 'Diadematella', 'nigra', 6, { logMmax: 1.5, hue: 0.78, sat: 0.4, lum: 0.25, hue2: 0.7, Topt: 25.5, Tbreadth: 5, pcrit: 55, nh3Tol: 0.9, metab: 0.7, depthPref: 0.0, ageMat: 35, eggE: 3, kappa: 0.75, senesc: 0.4, aggr: 0.1, bold: 0.8, vision: 0.3, spawnSite: 0.0 }),
-  inv('acropora', 'Acroporella', 'ramosa', 10, { logMmax: 2.2, hue: 0.62, sat: 0.55, lum: 0.55, hue2: 0.75, Topt: 26.5, Tbreadth: 3.5, pcrit: 60, nh3Tol: 0.8, metab: 0.5, depthPref: 0.0, ageMat: 60, eggE: 2, kappa: 0.8, senesc: 0.15, aggr: 0.4, bold: 1, vision: 0.1, spawnSite: 0.0, sessileSp: 1 }),
-  inv('platygyra', 'Platygyrella', 'cerebra', 8, { logMmax: 2.6, hue: 0.22, sat: 0.45, lum: 0.45, hue2: 0.08, Topt: 27, Tbreadth: 4.5, pcrit: 55, nh3Tol: 1.0, metab: 0.45, depthPref: 0.0, ageMat: 80, eggE: 2.5, kappa: 0.82, senesc: 0.12, aggr: 0.6, bold: 1, vision: 0.1, spawnSite: 0.0, sessileSp: 1 }),
-  inv('sponge', 'Spongiella', 'aurantia', 8, { logMmax: 1.6, hue: 0.07, sat: 0.75, lum: 0.55, hue2: 0.1, Topt: 25.5, Tbreadth: 7, pcrit: 40, nh3Tol: 1.4, metab: 0.4, depthPref: 0.0, ageMat: 40, eggE: 1.5, kappa: 0.8, senesc: 0.2, aggr: 0, bold: 1, vision: 0.05, spawnSite: 0.0, sessileSp: 1 }),
-  inv('fanworm', 'Sabellina', 'pavonia', 12, { logMmax: 0.3, hue: 0.85, sat: 0.65, lum: 0.6, hue2: 0.95, stripes: 0.6, Topt: 25.5, Tbreadth: 6, pcrit: 45, nh3Tol: 1.2, metab: 0.7, depthPref: 0.0, ageMat: 20, eggE: 0.8, kappa: 0.7, senesc: 0.6, aggr: 0, bold: 0.2, vision: 0.2, spawnSite: 0.0, sessileSp: 1 }),
+  inv('crab', 'Petrocarcinus', 'rubens', 8, { logMmax: 1.0, hue: 0.02, sat: 0.7, lum: 0.45, hue2: 0.08, spots: 0.4, Topt: 25, Tbreadth: 7, pcrit: 40, nh3Tol: 1.3, metab: 0.8, depthPref: 0.0, ageMat: 22, eggE: 6, kappa: 0.7, senesc: 0.7, aggr: 0.6, bold: 0.7, vision: 0.8, spawnSite: 0.1 , morphs: [[0.02,0.08,0.8,0.45],[0.06,0.12,0.85,0.5],[0.78,0.9,0.6,0.4],[0.98,0.14,0.75,0.5],[0.12,0.02,0.7,0.55]]}),
+  inv('shrimp', 'Lysmatella', 'pellucida', 14, { logMmax: 0.2, hue: 0.98, sat: 0.75, lum: 0.62, hue2: 0.0, stripes: 0.7, Topt: 25.5, Tbreadth: 5, pcrit: 50, nh3Tol: 1.0, metab: 1.0, depthPref: 0.1, ageMat: 14, eggE: 2, kappa: 0.65, senesc: 1.0, aggr: 0.1, bold: 0.4, school: 0.1, vision: 0.9, spawnSite: 0.2 , morphs: [[0.98,0.0,0.85,0.6],[0.02,0.55,0.8,0.65],[0.12,0.98,0.8,0.6],[0.55,0.02,0.6,0.7],[0.9,0.14,0.7,0.6]]}),
+  inv('snail', 'Cerithella', 'fusca', 14, { logMmax: 0.6, hue: 0.08, sat: 0.3, lum: 0.42, hue2: 0.12, bars: 0.4, Topt: 24.5, Tbreadth: 8, pcrit: 35, nh3Tol: 1.5, metab: 0.7, depthPref: 0.0, ageMat: 20, eggE: 1.5, kappa: 0.7, senesc: 0.6, aggr: 0.0, bold: 0.5, vision: 0.4, spawnSite: 0.1 , morphs: [[0.08,0.12,0.35,0.42],[0.12,0.3,0.4,0.5],[0.04,0.1,0.5,0.35],[0.25,0.1,0.3,0.45],[0.95,0.08,0.4,0.55]]}),
+  inv('worm', 'Nereidella', 'flammea', 16, { logMmax: -0.3, hue: 0.95, sat: 0.6, lum: 0.5, hue2: 0.9, stripes: 0.3, Topt: 25, Tbreadth: 8, pcrit: 30, nh3Tol: 1.6, metab: 0.9, depthPref: 0.0, ageMat: 12, eggE: 0.8, kappa: 0.6, senesc: 1.1, aggr: 0.2, bold: 0.3, vision: 0.3, spawnSite: 0.0 , morphs: [[0.95,0.9,0.7,0.5],[0.02,0.12,0.8,0.5],[0.3,0.4,0.6,0.5],[0.12,0.98,0.75,0.55],[0.62,0.85,0.6,0.55]]}),
+  inv('anemone', 'Actinella', 'viridis', 6, { logMmax: 1.2, hue: 0.33, sat: 0.6, lum: 0.5, hue2: 0.85, Topt: 26, Tbreadth: 6, pcrit: 45, nh3Tol: 1.2, metab: 0.6, depthPref: 0.0, ageMat: 30, eggE: 4, kappa: 0.75, senesc: 0.4, aggr: 0.3, bold: 0.9, vision: 0.2, spawnSite: 0.0 , morphs: [[0.33,0.85,0.7,0.5],[0.9,0.33,0.75,0.6],[0.78,0.12,0.7,0.5],[0.08,0.95,0.8,0.55],[0.5,0.9,0.65,0.55],[0.15,0.33,0.75,0.6]]}),
+  inv('urchin', 'Diadematella', 'nigra', 6, { logMmax: 1.5, hue: 0.78, sat: 0.4, lum: 0.25, hue2: 0.7, Topt: 25.5, Tbreadth: 5, pcrit: 55, nh3Tol: 0.9, metab: 0.7, depthPref: 0.0, ageMat: 35, eggE: 3, kappa: 0.75, senesc: 0.4, aggr: 0.1, bold: 0.8, vision: 0.3, spawnSite: 0.0 , morphs: [[0.78,0.7,0.5,0.25],[0.98,0.02,0.7,0.35],[0.85,0.6,0.4,0.18],[0.08,0.98,0.6,0.4],[0.3,0.78,0.4,0.35]]}),
+  inv('acropora', 'Acroporella', 'ramosa', 10, { logMmax: 2.2, hue: 0.62, sat: 0.55, lum: 0.55, hue2: 0.75, Topt: 26.5, Tbreadth: 3.5, pcrit: 60, nh3Tol: 0.8, metab: 0.5, depthPref: 0.0, ageMat: 60, eggE: 2, kappa: 0.8, senesc: 0.15, aggr: 0.4, bold: 1, vision: 0.1, spawnSite: 0.0, sessileSp: 1 , morphs: [[0.78,0.92,0.8,0.55],[0.62,0.5,0.85,0.55],[0.33,0.15,0.85,0.5],[0.9,0.78,0.85,0.62],[0.15,0.33,0.85,0.55],[0.5,0.62,0.8,0.55],[0.05,0.15,0.8,0.55]]}),
+  inv('platygyra', 'Platygyrella', 'cerebra', 8, { logMmax: 2.6, hue: 0.22, sat: 0.45, lum: 0.45, hue2: 0.08, Topt: 27, Tbreadth: 4.5, pcrit: 55, nh3Tol: 1.0, metab: 0.45, depthPref: 0.0, ageMat: 80, eggE: 2.5, kappa: 0.82, senesc: 0.12, aggr: 0.6, bold: 1, vision: 0.1, spawnSite: 0.0, sessileSp: 1 , morphs: [[0.3,0.08,0.75,0.45],[0.08,0.3,0.85,0.5],[0.0,0.33,0.8,0.45],[0.75,0.33,0.7,0.45],[0.45,0.9,0.75,0.5],[0.14,0.62,0.8,0.55]]}),
+  inv('sponge', 'Spongiella', 'aurantia', 8, { logMmax: 1.6, hue: 0.07, sat: 0.75, lum: 0.55, hue2: 0.1, Topt: 25.5, Tbreadth: 7, pcrit: 40, nh3Tol: 1.4, metab: 0.4, depthPref: 0.0, ageMat: 40, eggE: 1.5, kappa: 0.8, senesc: 0.2, aggr: 0, bold: 1, vision: 0.05, spawnSite: 0.0, sessileSp: 1 , morphs: [[0.07,0.1,0.9,0.55],[0.98,0.05,0.85,0.45],[0.14,0.08,0.9,0.6],[0.8,0.85,0.7,0.45],[0.6,0.55,0.75,0.5],[0.9,0.98,0.85,0.55]]}),
+  inv('fanworm', 'Sabellina', 'pavonia', 12, { logMmax: 0.3, hue: 0.85, sat: 0.65, lum: 0.6, hue2: 0.95, stripes: 0.6, Topt: 25.5, Tbreadth: 6, pcrit: 45, nh3Tol: 1.2, metab: 0.7, depthPref: 0.0, ageMat: 20, eggE: 0.8, kappa: 0.7, senesc: 0.6, aggr: 0, bold: 0.2, vision: 0.2, spawnSite: 0.0, sessileSp: 1 , morphs: [[0.85,0.95,0.75,0.6],[0.02,0.14,0.85,0.55],[0.14,0.98,0.85,0.6],[0.62,0.78,0.7,0.6],[0.33,0.85,0.6,0.65],[0.5,0.02,0.2,0.85]]}),
 ];
 function inv(key, genus, epithet, count, t) {
-  return { key, genus, epithet, count, invert: true, t: { depthR: 0.3, widthR: 0.3, head: 0.4, depthPos: 0.35, peduncle: 0.5, fork: 0, caudal: 0.05, dorsalH: 0, dorsalL: 0.1, analS: 0, pectS: 0.05, eye: 0.04, gape: 0.2,
+  const morphs = t.morphs; delete t.morphs;
+  return { key, genus, epithet, count, invert: true, morphs, t: { depthR: 0.3, widthR: 0.3, head: 0.4, depthPos: 0.35, peduncle: 0.5, fork: 0, caudal: 0.05, dorsalH: 0, dorsalL: 0.1, analS: 0, pectS: 0.05, eye: 0.04, gape: 0.2,
     bars: 0, stripes: 0, spots: 0, patFreq: 5, contrast: 0.3, counter: 0.2, irid: 0, finHue: t.hue, ornament: 0.1, choosy: 0.2, school: 0, prefHue: t.hue, growth: 1.0, ...t } };
 }
 
@@ -303,6 +304,16 @@ export function founderGenome(f, rng, pools) {
     for (let k = 0; k < N_MS; k++) h[MS_START + k] = rng.pick(pools.ms[k]);
     h[L.mhc1] = rng.pick(pools.mhc1);
     h[L.mhc2] = rng.pick(pools.mhc2);
+  }
+  // colour morphs (fluorescent proteins and carotenoid pigments are polymorphic within species: Dove et al. 2001,
+  // Alieva et al. 2008): each founder draws one morph, inherited and free to evolve from there
+  if (f.morphs) {
+    const m = rng.pick(f.morphs);
+    for (const h of [g.a, g.b]) {
+      h[L.hue] = (m[0] + rng.gauss() * 0.015 + 1) % 1; h[L.hue2] = (m[1] + rng.gauss() * 0.02 + 1) % 1;
+      h[L.sat] = Math.min(1, Math.max(0.03, m[2] + rng.gauss() * 0.04)); h[L.lum] = Math.min(0.88, Math.max(0.12, m[3] + rng.gauss() * 0.03));
+      h[L.finHue] = h[L.hue2];
+    }
   }
   g.a[L.sex] = 0;
   g.b[L.sex] = rng.f() < 0.5 ? 1 : 0;
