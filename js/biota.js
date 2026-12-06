@@ -293,7 +293,10 @@ export class Biota {
   }
 
   // ------------------------------------------------------------------ sensing + neural control
-  sense(f, day, hour) {
+  // Perception is PURE with respect to shared state: it reads the world and writes only f's own perception fields
+  // (threat, mate, prey, schooling sums, separation, target, gradients) and this animal's slot in the scratch store.
+  // Random numbers come in pre-drawn (u1, u2), so perception can run in any order or on any thread (M1c).
+  perceive(f, day, hour, u1, u2, slot) {
     const env = this.env, ter = this.ter, F = env.f;
     const c = env.cellAt(f.x, f.y);
     const I = env.light[c];
@@ -404,7 +407,7 @@ export class Biota {
       // deposit feeding on the bed
       if (f.ph.diet < 0.7 && f.ph.depthPref < 0.6 && f.y - sand < 0.35) {
         const col = clamp(Math.floor(f.x / DX), 0, NX - 1);
-        consider('det', null, f.x + (this.rng.f() - 0.5) * 0.05, sand + 0.012 + f.L * f.ph.depthR * 0.4, f.z, env.SOC[col] * 0.02 * JC, f.aeDet, (0.75 - f.ph.diet) * (1 - f.ph.depthPref) ** 2 * 1.3);
+        consider('det', null, f.x + (u1 - 0.5) * 0.05, sand + 0.012 + f.L * f.ph.depthR * 0.4, f.z, env.SOC[col] * 0.02 * JC, f.aeDet, (0.75 - f.ph.diet) * (1 - f.ph.depthPref) ** 2 * 1.3);
       }
       for (const co of this.corpses) consider('corpse', co, co.x, co.y, co.z, co.E, f.aeAnimal * 0.8, 0.3 + 0.6 * f.ph.diet);
     }
@@ -426,7 +429,7 @@ export class Biota {
     if (myReady && !mate) {
       const mem = f.mate;
       if (mem && !mem.dead && mem.sp === f.sp && this.ready(mem, day)) { mate = mem; mateS = 0.15; }
-      else if (this.rng.f() < 0.25) {
+      else if (u2 < 0.25) {
         let bd = P.mateCueR * P.mateCueR;
         for (const o of this.fish) {
           if (o.dead || o.sp !== f.sp || o.male === f.male || !this.ready(o, day)) continue;
@@ -440,7 +443,16 @@ export class Biota {
     f.sch[0] = nCon; f.sch[1] = cx; f.sch[2] = cy; f.sch[3] = cz;
     f.sch[4] = ax; f.sch[5] = ay; f.sch[6] = az;
     f.sepx = sx; f.sepy = sy; f.sepz = sz;
+    slot.best = best; slot.thrD = thrD; slot.mateS = mateS; slot.myReady = myReady; slot.R = R; slot.thr = thr; slot.mate = mate;
+  }
 
+  /** Decision from perception: build the 14 sensory channels and run the nervous system. */
+  decide(f, day, hour, slot) {
+    const env = this.env, F = env.f;
+    const c = env.cellAt(f.x, f.y), I = env.light[c];
+    const sand = this.ter.sandAt(f.x, f.z);
+    const { best, thrD, mateS, myReady, R, thr, mate } = slot;
+    const nCon = f.sch[0];
     // neural network inputs
     const inp = this.inbuf;
     const T = F.T[c], O2 = F.O2[c];
@@ -494,6 +506,11 @@ export class Biota {
     f.mode = labels[bi];
   }
 
+  /** Run perception for the due animals (serial here; js/perceive-pool.mjs swaps in a parallel version). */
+  perceiveAll(slots, nd, day, hour) {
+    for (let k = 0; k < nd; k++) { const sl = slots[k]; this.perceive(sl.f, day, hour, sl.u1, sl.u2, sl); }
+  }
+
   gutCap(f) { return this.rmax(f) * 0.3; }
   rmax(f) {
     const juv = Math.max(0, 1 - f.M / (0.25 * f.Mmax));
@@ -510,10 +527,28 @@ export class Biota {
     const env = this.env, ter = this.ter, F = env.f;
     const dts = dt * P.chrono, dtd = dts / 86400;
     const t = this.time;
+    // perception phase: every animal due to look around sees the same start-of-step world (synchronous update),
+    // with its random draws made here in a fixed order; this phase is order-free and can run in parallel (M1c)
+    if (!this._due || this._due.length < fish.length) {
+      Object.defineProperty(this, '_due', { value: new Int32Array(fish.length * 2 + 64), writable: true, enumerable: false, configurable: true });
+      if (!this._slots) Object.defineProperty(this, '_slots', { value: [], writable: true, enumerable: false, configurable: true });
+    }
+    const due = this._due, slots = this._slots;
+    let nd = 0;
+    for (let n = 0; n < fish.length; n++) {
+      const f = fish[n];
+      if (f.dead || ((stepIndex + f.sense) & (f.sessile ? 15 : 3)) !== 0) continue;   // sessile bodies rescan less often
+      due[nd] = n;
+      const sl = slots[nd] || (slots[nd] = {});
+      sl.f = f; sl.u1 = this.rng.f(); sl.u2 = this.rng.f();
+      nd++;
+    }
+    this.perceiveAll(slots, nd, day, hour);
+    let di = 0;
     for (let n = 0; n < fish.length; n++) {
       const f = fish[n];
       if (f.dead) continue;
-      if (((stepIndex + f.sense) & (f.sessile ? 15 : 3)) === 0) this.sense(f, day, hour);   // sessile bodies rescan less often
+      if (di < nd && due[di] === n) { if (slots[di].f === f) this.decide(f, day, hour, slots[di]); di++; }
       const dr = f.dr, ph = f.ph;
       const c = env.cellAt(f.x, f.y);
       const T = F.T[c];

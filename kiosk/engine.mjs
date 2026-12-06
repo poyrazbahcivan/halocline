@@ -25,6 +25,18 @@ else if (existsSync(TANK)) {
 }
 if (!sim) { sim = new Simulation((Date.now() % 100000) | 0, 0); while (sim.day < 9.5 / 24) sim.advance(64); sim.log('system', 'Engine founded a new tank.'); log(`new tank, seed ${sim.seed}`); }
 
+// M1c: parallel perception by lockstep replicas (kiosk/perceive-pool.mjs). HALO_WORKERS = total replicas incl. this
+// thread; 1 or unset = single-threaded. Every replica must start from the same snapshot text, so this thread
+// re-imports it too.
+const W = Math.max(1, +(process.env.HALO_WORKERS || 1));
+let pool = null;
+if (W > 1) {
+  const text = exportSnapshot(sim);
+  sim = importSnapshot(text).sim;
+  const { startPool } = await import('./perceive-pool.mjs');
+  pool = startPool(sim, text, W, sim.day, log);
+  log(`perception on ${W} replicas`);
+}
 let rate = 0, lastSave = Date.now(), lastDay = sim.day, lastArch = Math.floor(sim.day / 10), keepDay = sim.day;
 const gen = () => sim.biota.fish.reduce((m, f) => Math.max(m, f.gen), 0);
 function save() {
