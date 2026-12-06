@@ -1043,7 +1043,7 @@ export class Renderer {
       c.tx += (f.x - c.tx) * 0.06; c.ty += (f.y - c.ty) * 0.06; c.tz += (f.z - c.tz) * 0.06;
     }
     const fitW = (LX * 0.5 + 0.06) / (Math.tan(fov / 2) * a), fitH = (LY * 0.5 + 0.2) / Math.tan(fov / 2);
-    const dist = Math.max(fitW, fitH) / c.zoom + (c.tz);
+    const dist = c.dist != null ? c.dist : Math.max(fitW, fitH) / c.zoom + (c.tz);   // c.dist: camera inside the water (diver view)
     const e = [c.tx + Math.sin(c.yaw) * Math.cos(c.pitch) * dist, c.ty + Math.sin(c.pitch) * dist, c.tz - Math.cos(c.yaw) * Math.cos(c.pitch) * dist];
     this.eye = e;
     const V = m4.look(e, [c.tx, c.ty, c.tz], [0, 1, 0]), Pm = m4.persp(fov, a, 0.03, 30);

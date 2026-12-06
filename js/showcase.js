@@ -5,7 +5,7 @@ import { Renderer } from './render.js';
 import { P } from './params.js';
 import { FOUNDERS } from './genome.js';
 import { rgbCss } from './species.js';
-import { LX, LY, LZ } from './terrain.js';
+import { LX, LY, LZ, ROCK_Z } from './terrain.js';
 import { Rail } from './showcase-rail.js';
 import { saveTank, loadTank, clearTank, importSnapshot } from './persist.js';
 import { keeper } from './keeper.js';
@@ -39,6 +39,29 @@ class Director {
     if (f.x < 0.35 || f.x > LX - 0.35) s *= 0.3;  // avoid the glass corners
     return s * (0.6 + 0.8 * this.rng());
   }
+  /** Diver view: the camera enters the water and circles the subject (any direction, 360°) to find the clearest line
+   *  of sight past seagrass shoots and rock; null if every direction is blocked. Camera only: nothing in the tank moves. */
+  view(f) {
+    const sim = this.sim, ter = sim.ter, T = [f.x, f.y + f.L * 0.5, f.z];
+    const dist = Math.min(0.4, Math.max(0.14, f.L * 7));
+    const inRock = (x, y, z) => { const h = ter.rockAt(x, y); return h > 0 && z > ROCK_Z - 0.3 * Math.sqrt(h) - 0.015 && z < ROCK_Z + 0.12 * Math.pow(h, 0.6) + 0.015; };
+    const plants = sim.biota.plants.filter(p => Math.abs(p.x - f.x) < dist + 0.1 && Math.abs(p.z - f.z) < dist + 0.1);
+    let best = null, bs = 1e9;
+    for (let a = 0; a < 16; a++) for (const pitch of [0.12, 0.3, 0.5]) {
+      const yaw = a / 16 * Math.PI * 2 - Math.PI;
+      const e = [T[0] + Math.sin(yaw) * Math.cos(pitch) * dist, T[1] + Math.sin(pitch) * dist, T[2] - Math.cos(yaw) * Math.cos(pitch) * dist];
+      if (e[0] < 0.06 || e[0] > LX - 0.06 || e[2] < 0.04 || e[2] > LZ - 0.04 || e[1] > LY - 0.14 || e[1] < ter.sandAt(e[0], e[2]) + 0.03) continue;
+      let occ = 0;
+      for (let k = 0; k < 12; k++) {
+        const u = k / 12 * 0.88, x = e[0] + (T[0] - e[0]) * u, y = e[1] + (T[1] - e[1]) * u, z = e[2] + (T[2] - e[2]) * u;
+        if (inRock(x, y, z)) occ += 6;
+        for (const p of plants) if (y < p.yb + (p.top || 0.1) && Math.hypot(p.x - x, p.z - z) < 0.035) occ += 1;
+      }
+      const sc = occ + 0.15 * Math.abs(yaw) + 0.3 * Math.abs(pitch - 0.25);   // mild preference for a front-ish, slightly raised view
+      if (sc < bs) { bs = sc; best = { yaw, pitch, dist, occ }; }
+    }
+    return best && best.occ < 3 ? best : null;
+  }
   pickFish() {
     let best = null, bs = 0;
     for (const f of this.sim.biota.fish) { const s = this.interest(f); if (s > bs && f.id !== this.lastId) { bs = s; best = f; } }
@@ -57,7 +80,7 @@ class Director {
     if (kind === 'reef') {
       // the bottom-dwellers: rotate through kinds (corals, anemones, crabs ...) so every group gets screen time
       const byKind = new Map();
-      for (const f of sim.biota.fish) if (!f.dead && f.body && (f.sessile || f.benthic) && f.x > 0.3 && f.x < LX - 0.3 && f.z < 0.55) {   // in clear view
+      for (const f of sim.biota.fish) if (!f.dead && f.body && (f.sessile || f.benthic) && f.x > 0.3 && f.x < LX - 0.3 && this.view(f)) {
         const k = Rail.prototype.group.call(null, f); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(f);
       }
       const kinds = [...byKind.keys()].filter(k => k !== this.lastKind);
@@ -65,8 +88,8 @@ class Director {
       else {
         const k = kinds[Math.floor(r() * kinds.length)], list = byKind.get(k), f = list[Math.floor(r() * list.length)];
         this.lastKind = k;
-        const span = Math.max(0.05, f.L * 2.5);
-        shot = { kind, f, group: k, x0: f.x - span, x1: f.x + span, y: f.y + f.L * 0.6, z: f.z, dur: 14 + r() * 8, zoom: Math.min(5.5, Math.max(3, 0.12 / Math.max(0.01, f.L))), yaw0: (r() - 0.5) * 0.4, yaw1: (r() - 0.5) * 0.4, pitch: 0.08 + r() * 0.1 };
+        const v = this.view(f);
+        shot = { kind, f, group: k, dist: v.dist, dur: 14 + r() * 8, zoom: 1, yaw0: v.yaw - 0.15, yaw1: v.yaw + 0.15, pitch: v.pitch };
       }
     }
     if (kind === 'detail') {
@@ -80,7 +103,8 @@ class Director {
     }
     if (kind === 'wide') shot = { kind, dur: 16 + r() * 8, zoom: 1.22 + r() * 0.12, yaw0: (r() - 0.5) * 0.3, yaw1: (r() - 0.5) * 0.3, pitch: 0.02 + r() * 0.05 };
     this.shot = shot; this.t = 0; this.last = kind;
-    const dissolve = !instant && r() < 0.45;
+    const dissolve = !instant && (r() < 0.45 || kind === 'reef' || this.prevKind === 'reef');
+    this.prevKind = kind;
     if (dissolve) { $('#veil').classList.add('on'); this.snapAt = 0.9; } else this.snapAt = instant ? 0 : -1;
     this.caption(shot);
   }
@@ -123,17 +147,17 @@ class Director {
       g.tx = clamp(s.f.x, m, LX - m); g.ty = clamp(s.f.y, 0.42, LY - 0.3); g.tz = clamp(s.f.z, 0.15, LZ - 0.15);
     } else if (s.kind === 'reef') {
       if (s.f.dead) { this.cut('wide'); return; }
-      const m = 0.18 + 0.9 / s.zoom, drift = (e - 0.5) * (s.x1 - s.x0) * 0.4;
-      g.tx = clamp(s.f.x + drift, m, LX - m); g.ty = s.f.y + s.f.L * 0.6; g.tz = clamp(s.f.z, 0.1, LZ - 0.1);
+      g.tx = s.f.x; g.ty = s.f.y + s.f.L * 0.5; g.tz = s.f.z;
     } else if (s.kind === 'detail' || s.kind === 'glide') {
       g.tx = lerp(s.x0, s.x1, e); g.ty = s.y; g.tz = s.z;
     } else { g.tx = LX / 2; g.ty = LY * 0.47; g.tz = LZ * 0.45; }
-    g.zoom = s.zoom; g.yaw = lerp(s.yaw0, s.yaw1, e); g.pitch = s.pitch;
+    g.zoom = s.zoom; g.yaw = lerp(s.yaw0, s.yaw1, e); g.pitch = s.pitch; g.dist = s.kind === 'reef' ? s.dist : null;
     // critically damped approach: slow, weighted camera
     const kPos = 1 - Math.exp(-dt / (s.kind === 'follow' ? 0.9 : 1.6)), kRot = 1 - Math.exp(-dt / 2.2);
     if (this.snapAt >= 0 && this.t >= this.snapAt) { Object.assign(c, g); this.snapAt = -1; $('#veil').classList.remove('on'); }
     for (const k of ['tx', 'ty', 'tz']) c[k] += (g[k] - c[k]) * kPos;
     for (const k of ['yaw', 'pitch', 'zoom']) c[k] += (g[k] - c[k]) * kRot;
+    if (c.dist != null && g.dist != null) c.dist += (g.dist - c.dist) * kRot;
     c.follow = null;
     if (this.t > s.dur) this.cut();
   }

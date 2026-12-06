@@ -156,7 +156,6 @@ export class Simulation {
       if (e && this.biota.fish.length === 0 && !this.flags.dead) { this.flags.dead = true; this.log('extinction', 'All fish are dead. The microbial and plant loops continue.'); }
     }
     if (day >= this.nextSample) { this.analytics.sample(day); this.nextSample = day + 0.1; }
-    if (day - (this.lastPrune ?? -1) >= 7) { this.lastPrune = day; const n = this.biota.prune(); if (n) this.log('keeper', `Keeper trimmed ${n} seagrass shoots at the front glass.`); }
     if (P.wcAuto && day - this.lastWC >= P.wcInterval) { this.waterChange(P.wcPct / 100, true); }
     // a reef keeper tests the water and answers a nutrient spike (die-off, overfeeding) with larger, more frequent
     // changes: 20 % every 2 days while NO3 or PO4 stays above the alarm levels

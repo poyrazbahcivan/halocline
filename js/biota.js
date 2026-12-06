@@ -184,14 +184,13 @@ export class Biota {
     const meadows = [[1.42, 0.3, 14, 0], [1.72, 0.5, 12, 0], [1.3, 0.12, 8, 0], [0.3, 0.35, 10, 0], [2.7, 0.4, 9, 0], [1.6, 0.18, 6, 0], [1.15, 0.45, 5, 1], [1.95, 0.4, 5, 1], [0.5, 0.2, 4, 1], [2.55, 0.15, 4, 1]];
     for (const [mx, mz, n, type] of meadows) {
       for (let k = 0; k < n; k++) {
-        const x = clamp(mx + (r.f() - 0.5) * 0.3, 0.08, LX - 0.08), z = clamp(Math.max(mz, P.frontClear + 0.05) + (r.f() - 0.5) * 0.22, P.frontClear, LZ - 0.06);
+        const x = clamp(mx + (r.f() - 0.5) * 0.3, 0.08, LX - 0.08), z = clamp(mz + (r.f() - 0.5) * 0.22, 0.06, LZ - 0.06);
         this.addPlant(type, x, z, 0.5 + 0.5 * r.f());
       }
     }
   }
 
   addPlant(type, x, z, fill) {
-    if (z < P.frontClear) return null;                   // the keeper keeps the strip behind the front glass open
     const ter = this.ter;
     const yb = ter.sandAt(x, z);
     if (z > ROCK_Z - 0.12 && ter.rockAt(x, yb + 0.03) > 0) return null;
@@ -1154,14 +1153,6 @@ export class Biota {
     }
   }
 
-  /** Keeper pruning: shoots that spread into the front strip are cut out and removed (clippings leave the system). */
-  prune() {
-    let w = 0, cut = 0;
-    for (const pl of this.plants) { if (pl.z < P.frontClear) { cut += pl.C; continue; } this.plants[w++] = pl; }
-    const n = this.plants.length - w; this.plants.length = w;
-    if (n) this.sim.env.flux.prune = (this.sim.env.flux.prune || 0) + cut;
-    return n;
-  }
   updatePellets(dtd) {
     const env = this.env;
     let w = 0;
