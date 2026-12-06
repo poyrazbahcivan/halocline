@@ -242,7 +242,7 @@ export class Biota {
     let g = this._g;
     if (!g || g.cap < N) {
       const cap = Math.max(1024, N * 2), F64 = () => new Float64Array(cap);
-      g = { cap, start: new Int32Array(NC + 1), cellOf: new Int32Array(cap), ord: new Array(cap),
+      g = { cap, start: new Int32Array(NC + 1), cellOf: new Int32Array(cap), slotOf: new Int32Array(cap), ord: new Array(cap),
         x: F64(), y: F64(), z: F64(), vx: F64(), vy: F64(), vz: F64(), sp: F64(), L: F64(), M: F64(), con: F64(),
         gape: F64(), depth: F64(), pred: new Uint8Array(cap), male: new Uint8Array(cap), dead: new Uint8Array(cap), ready: new Uint8Array(cap) };
       Object.defineProperty(this, '_g', { value: g, writable: true, enumerable: false, configurable: true });
@@ -259,7 +259,7 @@ export class Biota {
     Object.defineProperty(this, '_fill', { value: fill, writable: true, enumerable: false, configurable: true });
     for (let n = 0; n < N; n++) {
       const f = fish[n], k = fill[g.cellOf[n]]++, ph = f.ph;
-      g.ord[k] = f; g.x[k] = f.x; g.y[k] = f.y; g.z[k] = f.z; g.vx[k] = f.vx; g.vy[k] = f.vy; g.vz[k] = f.vz;
+      g.slotOf[n] = k; g.ord[k] = f; g.x[k] = f.x; g.y[k] = f.y; g.z[k] = f.z; g.vx[k] = f.vx; g.vy[k] = f.vy; g.vz[k] = f.vz;
       g.sp[k] = f.sp; g.L[k] = f.L; g.M[k] = f.M; g.con[k] = f.conspic;
       // canEat(pred, prey) terms: pred.ph.diet >= 0.42, pred.L vs 1.35 prey.L, prey depth vs pred gape
       g.pred[k] = ph.diet < 0.42 ? 0 : 1; g.gape[k] = ph.gape * f.L * 0.5; g.depth[k] = f.L * ph.depthR;
@@ -469,10 +469,12 @@ export class Biota {
       if (mem && !mem.dead && mem.sp === f.sp && this.ready(mem, day)) { mate = mem; mateS = 0.15; }
       else if (u2 < 0.25) {
         let bd = P.mateCueR * P.mateCueR;
-        for (const o of this.fish) {
-          if (o.dead || o.sp !== f.sp || o.male === f.male || !this.ready(o, day)) continue;
-          const d2 = (o.x - f.x) ** 2 + (o.y - f.y) ** 2 + (o.z - f.z) ** 2;
-          if (d2 < bd) { bd = d2; mate = o; }
+        const g = this._g, so = g.slotOf, fs = this.fish, nf = fs.length;
+        for (let n = 0; n < nf; n++) {                 // fish order, read from the flat per-step copies
+          const k = so[n];
+          if (g.dead[k] || g.sp[k] !== fsp || g.male[k] === fMale || !g.ready[k]) continue;
+          const d2 = (g.x[k] - fx) ** 2 + (g.y[k] - fy) ** 2 + (g.z[k] - fz) ** 2;
+          if (d2 < bd) { bd = d2; mate = fs[n]; }
         }
         if (mate) mateS = 0.15;
       }
@@ -608,6 +610,12 @@ export class Biota {
       if (tg) {
         if (tg.type === 'fish' || tg.type === 'egg' || tg.type === 'pellet' || tg.type === 'corpse') { if (tg.ref.dead || (tg.ref.E !== undefined && tg.ref.E <= 0)) f.tgt = null; else { tg.x = tg.ref.x; tg.y = tg.ref.y; tg.z = tg.ref.z; } }
       }
+      const halfD = f.L * ph.depthR * 0.5;
+      // sessile bodies do not steer (their velocity is zeroed below): skip the pure steering arithmetic but keep
+      // its one side effect, the nest bookkeeping
+      if (f.sessile) {
+        if (f.nest) { if (day > f.nest.until || f.E < 0.25 * this.reserveCap(f)) f.nest = null; else f.mode = 'guarding'; }
+      } else {
       if (f.tgt) {
         const ex = f.tgt.x - f.x, ey = f.tgt.y - f.y, ez = f.tgt.z - f.z, d = hypot3(ex, ey, ez) + 1e-6;
         const w = dr[0] * 1.6;
@@ -667,7 +675,6 @@ export class Biota {
       // obstacles
       const fi = f.x / DX - 0.5, fj = f.y / DX - 0.5;
       const sd = env.sampleIdx(ter.sdf, fi, fj);
-      const halfD = f.L * ph.depthR * 0.5;
       // swimmers keep clear of rock; crawlers walk right up to it (they climb it, below)
       const margin = f.benthic ? 0.006 + halfD * 0.5 : 0.035 + f.L * 0.5;
       if (sd < margin * 2) {
@@ -694,6 +701,7 @@ export class Biota {
       const ax = dx / dm * spd - f.vx, ay = dy / dm * spd * 0.7 - f.vy, az = dz / dm * spd - f.vz;
       const k = Math.min(1, f.agility * dt);
       f.vx += ax * k; f.vy += ay * k; f.vz += az * k;
+      }
       // water current drags the fish (partially compensated)
       const uw = env.sample(env.u, f.x, f.y), vw = env.sample(env.v, f.x, f.y);
       if (f.sessile) { if (!f.anchored) this.settle(f); f.vx = f.vy = f.vz = 0; f.U = 0; }
