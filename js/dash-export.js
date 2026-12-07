@@ -46,12 +46,20 @@ export function dashExport(sim, extra = {}) {
       gate: r(fs.reduce((a, f) => a + (f.gateG ?? 0), 0) / n, 3), cns: r(fs.reduce((a, f) => a + (f.cnsF || 0), 0) / n, 5), bMult: r(fs.reduce((a, f) => a + (f.brainMult ?? 1), 0) / n, 4),
       hid: qs(hid, [0.1, 0.5, 0.9]), hCap: qs(br.map(f => f.brain.hCap ?? NaN), [0.5])[0], syn: r(br.reduce((a, f) => a + f.brain.src.length, 0) / Math.max(1, br.length), 1),
       par: r(m('par'), 3), parMax: r(Math.max(0, ...fs.map(f => f.par || 0)), 1), cleaned: r(m('cleaned'), 2), avers: r(fs.reduce((a, f) => a + (f.avers ? Math.max(...f.avers) : 0), 0) / n, 3),
+      lh: { batch: r(fs.reduce((a, f) => a + (f.ph.batch ?? 2.5), 0) / n, 2), pld: r(fs.reduce((a, f) => a + (f.ph.pld ?? 4), 0) / n, 2), settle: r(fs.reduce((a, f) => a + (f.ph.settle ?? 0.4), 0) / n, 3),
+        clonal: r(fs.reduce((a, f) => a + (f.ph.clonal ?? 0), 0) / n, 3), aggr: r(fs.reduce((a, f) => a + (f.ph.aggr ?? 0), 0) / n, 3), care: r(fs.reduce((a, f) => a + (f.ph.care ?? 1), 0) / n, 3),
+        members: fs.reduce((a, f) => a + (f.nInd || 1), 0), si: fs.filter(f => (f.nInd || 1) > 1).length, homes: fs.filter(f => f.homeX != null).length, genets: new Set(fs.map(f => f.genet).filter(g => g != null)).size },
       tis: tis.map(v => r(v / ts, 4)), organs: nb ? r(orgs / nb, 1) : null, modes: kinds, tl: r(s?.tl, 2),
       mean: s?.mean ? Object.fromEntries(Object.entries(s.mean).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, r(v, 3)])) : {},
     });
   }
   out.species.sort((a, b) => b.n - a.n);
   out.tissues = TISSUES;
+  // ---- life history (P8): super-individuals, territory, clonal fragments, realised larval durations
+  { const pl = B._pldLog || [], mem = live.reduce((a, f) => a + (f.nInd || 1), 0);
+    out.lh = { agents: live.length, members: mem, si: live.filter(f => (f.nInd || 1) > 1).length, siMerged: B.siMerged || 0, contests: B.terrN || 0, clones: B.clones || 0,
+      homes: live.filter(f => f.homeX != null).length, pld: qs(pl, [0.1, 0.5, 0.9]).map(v => r(v, 2)), pldN: pl.length,
+      pldHist: (() => { const h = new Array(16).fill(0); for (const v of pl) h[Math.min(15, Math.floor(v / 2))]++; return h; })() }; }
   // trait trajectories (evolution through trait space), thinned, per living species
   out.traits = {}; for (const [id, v] of A.traits) if (bySp.has(id)) out.traits[id] = thin(v, 70).map(o => ({ t: r(o.t, 2), n: o.n, ...Object.fromEntries(SEL_TRAITS.map(k => [k, r(o[k], 3)])) }));
   out.selTraits = SEL_TRAITS;

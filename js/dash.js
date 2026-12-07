@@ -418,7 +418,7 @@ function balance() {
   const jumps = [...act, ...Bl.ended].filter(s => s.how === 'jump' && s.peak >= 3);
   $('#balS').innerHTML = `<h4>Pathogens · evolving lineages, by host</h4>` +
     (hosts.length ? hosts.slice(0, 7).map(h => `<div class="row"><span class="nm" data-sp="${h.sp}" style="cursor:pointer">${em(esc(spName(h.sp)))}</span><span class="bar" data-tip="${h.n} infected now · ${plural(h.strains, 'strain', 'strains')} from ${plural(h.roots.size, 'lineage', 'lineages')} · mean virulence ${fmt(h.vir / Math.max(1, h.n), 2)} health/day${h.jump ? ` · ${h.jump} arrived by host jump` : ''}"><i style="width:${h.n / hm * 100}%;background:${spCol(h.sp)}"></i></span><span class="num">${h.n}</span></div>`).join('') : '<p class="note">No pathogen is circulating right now.</p>') +
-    `<p class="note">${plural(Bl.nStrains ?? act.length, 'strain', 'strains')} circulating${ended.length ? `; ${plural(ended.length, 'outbreak', 'outbreaks')} have burned out, the largest reaching ${Math.max(...ended.map(s => s.peak))} animals` : ''}. ${jumps.length ? `${plural(jumps.length, 'host jump', 'host jumps')} so far, most recently into ${em(esc(spName(jumps.sort((a, b) => b.born - a.born)[0].sp)))}. ` : ''}Deaths from these pathogens: ${dead}.${Bl.pool != null ? ` Free-living parasite larvae: ${fmt(Bl.pool, 0)}.` : ''}</p>`;
+    `<p class="note">${plural(Bl.nStrains ?? act.length, 'strain', 'strains')} circulating${ended.length ? `; ${plural(ended.length, 'outbreak', 'outbreaks')} have burned out, the largest reaching ${Math.max(...ended.map(s => s.peak))} animals` : ''}. ${jumps.length ? `${plural(jumps.length, 'host jump', 'host jumps')} so far, most recently into ${em(esc(spName(jumps.sort((a, b) => b.born - a.born)[0].sp)))}. ` : ''}Deaths from these pathogens: ${dead}.${(() => { const P = D.series?.s?.PATH, T = D.series?.t; if (!P || !T) return ''; const n = P.length - 1, i = T.findIndex(t => t >= D.day - 10); return P[n] != null ? ` Free-floating pathogens in the water: ${fmt(P[n], 0)} units${i >= 0 && P[i] != null ? ` (${fmt(P[i], 0)} ten days ago)` : ''}.` : ''; })()}${Bl.pool != null ? ` Free-living parasite larvae: ${fmt(Bl.pool, 0)}.` : ''}</p>`;
   // plant bed
   const pm = Math.max(1, ...Bl.plants.map(p => p.n));
   $('#balP').innerHTML = `<h4>Plant bed · ${sum(Bl.plants.map(p => p.n))} shoots · ${plural(Bl.varieties, 'variety', 'varieties')}</h4>` +
@@ -569,6 +569,12 @@ const READ = {
   'p-sel': { how: 'For each trait, β says how strongly lifetime reproductive success rises (right) or falls (left) as the trait increases, in standard deviations. The bar is ± one standard error. Filled dots clear two standard errors: selection is measurably acting on that trait right now.',
     now: () => { const rows = D.genetics.flatMap(x => x.sel.map(r => ({ ...r, id: x.id }))).filter(r => Math.abs(r.b) > 2 * r.se).sort((a, b) => Math.abs(b.b) / b.se - Math.abs(a.b) / a.se);
       return rows.length ? `Clearest selection: in ${sp$(rows[0].id)}, animals with ${rows[0].b > 0 ? 'higher' : 'lower'} ${rows[0].k} leave more offspring (β ${fmt(rows[0].b, 3)} ± ${fmt(rows[0].se, 3)}).` : 'No gradient clears two standard errors yet: selection is either weak or the samples are still small.'; } },
+  'p-lh': { how: 'Each row is one heritable life-history gene; each dot is a species\' average, sized by how many animals it has. Spawning interval trades many small clutches against fewer big ones. Larval drift sets how far offspring travel before they can settle, and choosiness how hard they search for a good spot. Aggression pays only for animals that hold a nest or grazing patch; egg guarding pays where eggs are eaten. Colonies can bud off clones. None of these values is set by hand after the founders: they evolve. When the tank nears its agent ceiling, siblings born together share one agent (a super-individual) so no one is silently lost.',
+    now: () => NOW.lh || '' },
+  'p-emerge': { how: 'Each card is a pre-registered experiment: does a behaviour or adaptation evolve on its own when the conditions for it exist? Every test runs 150 simulated days from the same starting tank twice, once as the test and once as a control with one ingredient removed, on 5 random seeds. Coloured line: the test run (green if that seed passed, red if it failed, yellow while running). Dashed line: its control. A test is accepted only if at least 3 of 5 seeds pass. The rules were fixed before the runs.',
+    now: () => NOW.emerge || '' },
+  'p-nb': { how: 'Every experiment, trial and fix attempt in order, including the ones that failed. Nothing is deleted or rewritten: when an entry turns out wrong, a later entry says so. Open an entry for its question, method, numbers and verdict. Updates to an earlier entry are marked with a prime (47′).',
+    now: () => NOW.nb || '' },
   'p-table': { how: 'Every living species with its averages. Diet runs from 0 (plants) to 1 (meat). Swim speed is in body lengths per second. CNS % is the share of body mass that is nerve tissue. Click a column to sort, a row to inspect a real individual.' },
 };
 function readings() {
@@ -869,6 +875,10 @@ function portName(n) { if (!n) return ''; if (PORT[n]) return PORT[n]; const [a,
 
 // ================================================================ field guide
 const GUIDE = [['Species', 'A population whose members breed with each other. The simulation splits a species in two when the genomes of two groups have drifted far enough apart. Names are invented Latin-style labels.'],
+  ['Super-individual', 'One simulated agent standing for several siblings born together. Used only when the tank nears its agent ceiling, so that offspring are not silently lost; every cost, gain and death is multiplied by the number of members.'],
+  ['Larval drift (PLD)', 'Pelagic larval duration: how long a larva lives in the plankton before it can settle on the reef. Longer drift spreads offspring further but more of them die on the way.'],
+  ['Emergence test', 'An experiment that asks whether a behaviour evolves on its own. The test tank has the ingredient (parasites, predators, stinging hosts...), the control does not; both start from the same tank and seed. Accepted only if at least 3 of 5 seeds pass.'],
+  ['Lab notebook', 'The written record of every experiment and fix attempt, failures included, in docs/LAB-NOTEBOOK.md and in the Lab view.'],
   ['Founder', 'One of the species released into the tank on day 0. Everything else descends from them.'], ['Generation', 'Parent to offspring is one generation. The generation number counts them from the founders.'],
   ['Genome', 'The full set of an animal\'s genes. Here there are two parts: quantitative genes on fixed chromosomes, and developmental genes that can be duplicated, mutated or lost.'],
   ['Haplotype, maternal and paternal copy', 'Every animal carries two copies of each gene, one from each parent. When the two differ it is heterozygous at that gene.'],
@@ -891,9 +901,92 @@ $('#gbody').innerHTML = `<p class="note" style="font-size:13px">Terms used acros
 $('#guideBtn').onclick = () => { $('#guide').hidden = !$('#guide').hidden; };
 $('#guideX').onclick = () => { $('#guide').hidden = true; };
 
+// ---------------------------------------------------------------- life history (P8): heritable timing, larvae, territory, colonies
+const LH = [['batch', 'Days between spawnings', 'heritable batch interval: short means many small clutches, long means rare big ones', 0, 15, 'd'],
+  ['pld', 'Larval drift, days', 'how long larvae must drift in the plankton before they can settle', 0, 30, 'd'],
+  ['settle', 'Settlement choosiness', 'how picky a larva is about where it settles: 0 lands anywhere, 1 searches hard for a good spot', 0, 1, ''],
+  ['aggr', 'Aggression', 'how hard an animal defends a nest or grazing patch against rivals', 0, 1, ''],
+  ['care', 'Egg guarding', 'how much a parent guards its eggs', 0, 1.5, ''],
+  ['clonal', 'Clonal budding', 'for corals, anemones, sponges and other colonies: how readily they break off fragments that grow into clones', 0, 1, '']];
+function lifehist() {
+  const S = D.species.filter(s => s.lh), L = D.lh;
+  if (!S.length) { $('#lhS').innerHTML = '<p class="note">Waiting for the engine to export life-history data (it starts with the next engine restart).</p>'; return; }
+  const { g, w, h, cv } = cvs('#p-lh canvas'), pad = 168, rows = LH.length, rh = (h - 18) / rows, nm = Math.max(...S.map(s => s.n));
+  g.font = SANS;
+  LH.forEach(([k, l, t, lo, hi, u], i) => {
+    const y = 10 + rh * i + rh / 2, X = v => pad + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (w - pad - 16);
+    g.fillStyle = MUTE; g.font = SANS; g.fillText(l, 0, y + 4);
+    g.strokeStyle = HAIR; g.beginPath(); g.moveTo(pad, y); g.lineTo(w - 16, y); g.stroke();
+    g.font = MONO; g.fillStyle = FAINT; g.fillText(String(lo), pad - 4 - g.measureText(String(lo)).width, y + 14); g.fillText(hi + u, w - 16 - g.measureText(hi + u).width, y + 14);
+    hit(cv, 60, y, 60, `<b>${l}</b><br>${t}`);
+    for (const s of S) {
+      const v = s.lh[k]; if (v == null || (k === 'clonal' && !s.sessile) || (k === 'aggr' && s.sessile)) continue;
+      const x = X(v), r = 2.5 + 5 * Math.sqrt(s.n / nm);
+      g.globalAlpha = spAlpha(s.id) * 0.85; g.fillStyle = spCol(s.id); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      hit(cv, x, y, r + 2, `${em(spName(s.id))}<br>${l.toLowerCase()}: ${fmt(v, k === 'batch' || k === 'pld' ? 1 : 2)}${u ? ' ' + u : ''}<br>${s.n} agents`, s.id);
+    }
+  });
+  if (!L) return;
+  const pm = Math.max(1, ...L.pldHist);
+  $('#lhS').innerHTML = `<h4>Crowds as super-individuals</h4>
+    <div class="row"><span class="nm" data-tip="Living animals, counting every member of a super-individual">Animals</span><span class="num w">${L.members.toLocaleString()}</span></div>
+    <div class="row"><span class="nm" data-tip="Simulated agents. Near the agent ceiling, siblings born together share one agent that stands for up to 8 of them, with all costs and gains multiplied">Agents</span><span class="num w">${L.agents.toLocaleString()}</span></div>
+    <div class="row"><span class="nm" data-tip="Agents standing for more than one animal">Super-individuals</span><span class="num w">${L.si.toLocaleString()}</span></div>
+    <div class="row"><span class="nm" data-tip="Hatchlings that joined a sibling's agent instead of being lost to the ceiling, since the engine started">Siblings merged</span><span class="num w">${L.siMerged.toLocaleString()}</span></div>
+    <h4 style="margin-top:16px">Territory and colonies</h4>
+    <div class="row"><span class="nm" data-tip="Animals with a home: a guarded nest or a grazed patch they return to">Animals with a home</span><span class="num w">${L.homes.toLocaleString()}</span></div>
+    <div class="row"><span class="nm" data-tip="Chases that ended in contact, since the engine started. The larger animal usually wins; the resident has an edge">Territorial contests</span><span class="num w">${L.contests.toLocaleString()}</span></div>
+    <div class="row"><span class="nm" data-tip="Colony fragments that broke off and settled as clones of their parent, since the engine started">Clonal fragments</span><span class="num w">${L.clones.toLocaleString()}</span></div>`;
+  $('#lhP').innerHTML = `<h4>Larvae: realised drift time</h4><div class="hist">${L.pldHist.map((v, i) => `<i style="height:${v / pm * 100}%" data-tip="${i * 2}${i === 15 ? '+' : '–' + (i * 2 + 2)} days: ${v} larvae"></i>`).join('')}</div><div class="haxis"><span>0</span><span>10</span><span>20</span><span>30+ d</span></div>
+    <p class="note">${L.pldN ? `Median ${fmt(L.pld[1], 1)} days in the plankton (10–90 %: ${fmt(L.pld[0], 1)}–${fmt(L.pld[2], 1)}), from the last ${L.pldN.toLocaleString()} larvae to settle. Real reef fish larvae drift about 9 to 100 days, invertebrate larvae from hours to weeks.` : 'No larva has settled since the engine started.'}</p>`;
+  const k = (key) => S.filter(s => s.lh[key] != null && (key !== 'clonal' || s.sessile)).sort((a, b) => b.lh[key] - a.lh[key]);
+  const pl = k('pld'), bt = k('batch'), ag = S.filter(s => !s.sessile).sort((a, b) => b.lh.aggr - a.lh.aggr);
+  NOW.lh = `Longest-drifting larvae: ${sp$(pl[0].id)} (${fmt(pl[0].lh.pld, 1)} d); shortest: ${sp$(pl[pl.length - 1].id)} (${fmt(pl[pl.length - 1].lh.pld, 1)} d). ${sp$(bt[bt.length - 1].id)} spawns most often (every ${fmt(bt[bt.length - 1].lh.batch, 1)} d)${ag.length ? `; the most aggressive is ${sp$(ag[0].id)} (${fmt(ag[0].lh.aggr, 2)})` : ''}. ${L.si ? `${L.si.toLocaleString()} agents currently stand for more than one animal.` : 'No super-individuals: the tank is below the crowding threshold.'}`;
+}
+
+// ---------------------------------------------------------------- lab: emergence suite and lab notebook
+let LAB = null, NBF = 'all', NBQ = '';
+const VCOL = { ACCEPTED: '#a9cc8d', 'NOT SHOWN': '#e88a76', RUNNING: '#e7d48c', QUEUED: 'rgba(223,232,230,.46)' };
+const KCOL = { pass: '#a9cc8d', fail: '#e88a76', bug: '#e8ab84', partial: '#e7d48c', abandoned: '#a6b2b4', finding: '#8fc1d8', open: '#c8a2e0' };
+const KNAME = { pass: 'pass', fail: 'fail', bug: 'bug found', partial: 'partial', abandoned: 'abandoned', finding: 'finding', open: 'open' };
+async function loadLab() { try { const r = await fetch('data/lab.json', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); const l = await r.json(); if (!LAB || l.at !== LAB.at) { LAB = l; if (VIEW === 'lab') render(); } } catch (e) { console.warn('lab', e); } }
+function emerge() {
+  const el = $('#emerge'); if (!LAB) { el.innerHTML = '<p class="note">Loading the lab record…</p>'; return; }
+  el.innerHTML = LAB.tests.map(t => `<div class="etest"><div class="ehead"><b>${t.T} · ${esc(t.name)}</b><span class="vb" style="color:${VCOL[t.verdict]};border-color:${VCOL[t.verdict]}">${t.verdict.toLowerCase()}</span></div>
+    <p class="eq">${esc(t.q)}</p><canvas></canvas>
+    <div class="seeds">${[1, 2, 3, 4, 5].map(sd => { const s = t.seeds.find(x => x.seed === sd); const c = !s ? 'sq' : !s.finished ? 'sr' : s.pass ? 'sp' : 'sf';
+      return `<i class="${c}" data-tip="seed ${sd}: ${!s ? 'queued' : !s.finished ? 'running' : `${s.pass ? 'PASS' : 'fail'} · test ${fmt(s.a, 3)} vs control ${fmt(s.b, 3)}`}"></i>`; }).join('')}<span>${t.pass}/${t.done} pass · needs 3 of 5</span></div>
+    <small>measures: ${esc(t.stat)}<br>control: ${esc(t.ctrl)}</small></div>`).join('');
+  LAB.tests.forEach((t, i) => {
+    const { g, w, h, cv } = cvs(el.children[i].querySelector('canvas')), all = t.seeds.flatMap(s => [...s.test, ...s.ctl]);
+    if (!all.length) { g.font = MONO; g.fillStyle = FAINT; g.fillText('no runs yet', 6, h / 2); return; }
+    const vs = all.map(p => p[1]).filter(Number.isFinite), lo = Math.min(0, ...vs), hi = Math.max(lo + 1e-6, ...vs);
+    const d0 = Math.min(...all.map(p => p[0])), d1 = Math.max(d0 + 1e-6, ...all.map(p => p[0])), X = d => 4 + (d - d0) / (d1 - d0) * (w - 8), Y = v => h - 6 - (v - lo) / (hi - lo) * (h - 14);
+    g.strokeStyle = HAIR; g.beginPath(); g.moveTo(4, Y(lo)); g.lineTo(w - 4, Y(lo)); g.stroke();
+    for (const s of t.seeds) for (const [arr, col, dash] of [[s.ctl, 'rgba(223,232,230,.5)', [3, 3]], [s.test, s.finished ? (s.pass ? '#a9cc8d' : '#e88a76') : '#e7d48c', []]]) {
+      if (arr.length < 2) continue; g.strokeStyle = col; g.setLineDash(dash); g.lineWidth = 1.4; g.beginPath(); arr.forEach(([d, v], j) => j ? g.lineTo(X(d), Y(v)) : g.moveTo(X(d), Y(v))); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+      const [d, v] = arr[arr.length - 1]; hit(cv, X(d), Y(v), 6, `seed ${s.seed} ${dash.length ? 'control' : 'test'}<br>${esc(t.stat)}: ${fmt(v, 3)} at day ${fmt(d, 0)}`);
+    }
+    g.font = MONO; g.fillStyle = FAINT; g.fillText(fmt(hi, 2), 6, 10);
+  });
+  const acc = LAB.tests.filter(t => t.verdict === 'ACCEPTED'), run = LAB.tests.filter(t => t.verdict === 'RUNNING'), fin = sum(LAB.tests.map(t => t.done)), ps = sum(LAB.tests.map(t => t.pass));
+  NOW.emerge = `${fin} of ${LAB.tests.length * 5} seed pairs finished, ${ps} passed. ${acc.length ? `Accepted: ${acc.map(t => t.name).join(', ')}.` : 'No test has reached its 5 seeds yet, so none is accepted or rejected.'} ${run.length ? `Under way: ${run.map(t => t.name).join(', ')}.` : ''}`;
+}
+function notebookView() {
+  const el = $('#nb'); if (!LAB) { el.innerHTML = ''; return; }
+  const N = LAB.notebook, cnt = {}; for (const e of N) cnt[e.kind] = (cnt[e.kind] || 0) + 1;
+  $('#nbchips').innerHTML = [['all', `all ${N.length}`], ...Object.keys(KNAME).filter(k => cnt[k]).map(k => [k, `${KNAME[k]} ${cnt[k]}`])].map(([k, l]) => `<button class="${NBF === k ? 'on' : ''}" data-nb="${k}">${l}</button>`).join('') + `<input id="nbq" placeholder="search the notebook" value="${esc(NBQ)}">`;
+  const q = NBQ.toLowerCase(), E = N.filter(e => (NBF === 'all' || e.kind === NBF) && (!q || (e.title + ' ' + e.text).toLowerCase().includes(q))).slice().reverse();
+  let day = null;
+  el.innerHTML = E.map(e => { const hd = e.date !== day ? `<h4>${e.date}</h4>` : ''; day = e.date;
+    return `${hd}<details class="nbe"><summary><span class="nbn">${e.n}${e.upd ? '′' : ''}</span><span class="nbt">${esc(e.title)}</span><span class="vb" style="color:${KCOL[e.kind]};border-color:${KCOL[e.kind]}">${KNAME[e.kind]}</span></summary><p>${esc(e.text).replace(/\*\*/g, '')}</p></details>`; }).join('') || '<p class="note">No entry matches.</p>';
+  const fails = (cnt.fail || 0) + (cnt.bug || 0) + (cnt.abandoned || 0) + (cnt.partial || 0);
+  NOW.nb = `${N.length} entries. ${cnt.pass || 0} passed outright; ${fails} failed, were abandoned, partly worked or turned up a bug, and every one of those is kept here with its numbers.`;
+}
+
 // ================================================================ views, routing, events
-const VIEWS = { overview: [story, vitals, cast, stream], specimens: [specimens], evolution: [tree, traits, tissue, organs], ecosystem: [balance, field, web, chem, deaths, lifespans, parasites],
-  minds: [brain, brains, behav, info], genetics: [genetics, selection], ledger: [table] };
+const VIEWS = { overview: [story, vitals, cast, stream], specimens: [specimens], evolution: [tree, traits, lifehist, tissue, organs], ecosystem: [balance, field, web, chem, deaths, lifespans, parasites],
+  minds: [brain, brains, behav, info], genetics: [genetics, selection], ledger: [table], lab: [emerge, notebookView] };
 let VIEW = 'overview';
 function route() {
   const [v, a] = location.hash.replace(/^#\/?/, '').split('/');
@@ -903,6 +996,7 @@ function route() {
   document.querySelectorAll('#nav a').forEach(e => e.classList.toggle('on', e.dataset.v === VIEW));
   if (VIEW === 'overview') { if (!streamOn) connect(); } else disconnect();
   if (VIEW === 'specimens' && !SPEC) loadSpec();
+  if (VIEW === 'lab' && !LAB) loadLab();
   render();
 }
 function openSpecies(id) { SPID = id; CUR = null; ROLE = 'typical'; ORG = -1; if (location.hash === `#/specimens/${id}`) route(); else location.hash = `#/specimens/${id}`; scrollTo({ top: 0 }); }
@@ -911,7 +1005,8 @@ addEventListener('hashchange', route);
 $('#mode').onclick = e => { const m = e.target.dataset.m; if (!m) return; document.body.className = m; document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); localStorage.setItem('obsMode', m); render(); };
 { const m = localStorage.getItem('obsMode'); if (m) { document.body.className = m; document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); } }
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-sp],[data-pick],[data-role],[data-t],[data-o],[data-c],[data-bw]'); if (!t) return;
+  const t = e.target.closest('[data-sp],[data-pick],[data-role],[data-t],[data-o],[data-c],[data-bw],[data-nb]'); if (!t) return;
+  if (t.dataset.nb) { NBF = t.dataset.nb; notebookView(); readings(); return; }
   if (t.dataset.pick) { SPID = +t.dataset.pick; CUR = null; ROLE = 'typical'; history.replaceState(null, '', `#/specimens/${SPID}`); specimens(); return; }
   if (t.dataset.sp && !t.closest('#spc')) { openSpecies(+t.dataset.sp); return; }
   if (t.dataset.role) { ROLE = t.dataset.role; specimens(); return; }
@@ -938,7 +1033,7 @@ setInterval(() => {
 function header() {
   const extinct = D.phylo.filter(s => s.x !== null).length, alive = D.phylo.filter(s => s.n > 0).length;
   const k = [['Day', Math.floor(D.day), 'Days since the founders were released.'], ['Tank time', `${String(Math.floor(D.hour)).padStart(2, '0')}:${String(Math.floor(D.hour % 1 * 60)).padStart(2, '0')}`, 'The tank has its own day and night, with lights following a reef day.'],
-    ['Animals', D.animals.length.toLocaleString(), 'Living animals of every species.'], ['Species alive', alive, ''], ['Lineages extinct', extinct, 'Species that existed and died out.'], ['Generation', D.gen ?? '–', 'The deepest generation alive.'],
+    ['Animals', (D.lh?.members ?? D.animals.length).toLocaleString(), D.lh && D.lh.si ? `Living animals of every species, as ${D.lh.agents.toLocaleString()} simulated agents (${D.lh.si} of them stand for several siblings).` : 'Living animals of every species.'], ['Species alive', alive, ''], ['Lineages extinct', extinct, 'Species that existed and died out.'], ['Generation', D.gen ?? '–', 'The deepest generation alive.'],
     ['Speed', fmt(D.daysPerHour, 1) + ' d/h', 'Simulated days per real hour.']];
   $('#kpis').innerHTML = k.map(([a, b, t]) => `<div class="kpi"${t ? ` data-tip="${esc(t)}"` : ''}><b>${b}</b><small>${a}</small></div>`).join('');
 }
@@ -966,4 +1061,5 @@ async function loadSpec() {
 setInterval(() => { if (!D) return; const s = (Date.now() - D.at) / 1000; $('#ago').textContent = `updated ${s < 90 ? Math.round(s) + ' s' : Math.round(s / 60) + ' min'} ago`; $('#live').classList.toggle('ok', s < 180); }, 1000);
 let rt = 0, lastW = 0; new ResizeObserver(() => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rt); rt = setTimeout(render, 150); }).observe(document.body);
 (async () => { await load(); await loadSpec(); route(); })();
-setInterval(load, 20000); setInterval(() => { if (VIEW === 'specimens' || VIEW === 'overview') loadSpec(); }, 60000);
+setInterval(load, 20000); setInterval(() => { if (VIEW === 'lab') loadLab(); }, 30000);
+document.addEventListener('input', e => { if (e.target.id !== 'nbq') return; NBQ = e.target.value; const pos = e.target.selectionStart; notebookView(); const q = $('#nbq'); q.focus(); q.setSelectionRange(pos, pos); }); setInterval(() => { if (VIEW === 'specimens' || VIEW === 'overview') loadSpec(); }, 60000);

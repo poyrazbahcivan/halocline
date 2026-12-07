@@ -13,7 +13,7 @@
 <header id="top">
   <div class="brand"><h1>Halocline</h1><span>Observatory</span></div>
   <nav id="nav">
-    <a data-v="overview">Overview</a><a data-v="specimens">Specimens</a><a data-v="evolution">Evolution</a><a data-v="ecosystem">Ecosystem</a><a data-v="minds">Minds</a><a data-v="genetics">Genetics</a><a data-v="ledger">Ledger</a>
+    <a data-v="overview">Overview</a><a data-v="specimens">Specimens</a><a data-v="evolution">Evolution</a><a data-v="ecosystem">Ecosystem</a><a data-v="minds">Minds</a><a data-v="genetics">Genetics</a><a data-v="ledger">Ledger</a><a data-v="lab">Lab</a>
   </nav>
   <div class="tools">
     <div class="seg" id="mode" title="How much explanation to show"><button data-m="guided" class="on">Guided</button><button data-m="expert">Expert</button></div>
@@ -66,6 +66,7 @@
   <div class="grid">
     <section class="p wide2 tall2" id="p-tree"><h2>Tree of life <em>every lineage since day 0 · distance from the centre is time</em></h2><canvas></canvas><div class="read"></div></section>
     <section class="p wide2" id="p-traits"><h2>Evolution through trait space <em>each trail is a species changing over time</em></h2><canvas></canvas><div class="read"></div></section>
+    <section class="p wide4" id="p-lh"><h2>Life histories <em>how each species times its spawning, sends out larvae, defends ground and clones itself · all heritable</em></h2><div class="bal"><div class="balc"><canvas></canvas></div><div id="lhS" class="balcol"></div><div id="lhP" class="balcol"></div></div><div class="read"></div></section>
     <section class="p wide2" id="p-tissue"><h2>Bodies from twelve tissues <em>what each species is built from</em></h2><div id="tissue" class="donuts"></div><div class="read"></div></section>
     <section class="p wide4" id="p-organs"><h2>Organ types <em>organ forms discovered by evolution · grouped by shape and tissue</em></h2><div id="organs" class="cards"></div><div class="read"></div></section>
   </div>
@@ -109,6 +110,15 @@
 <section class="view" id="v-ledger">
   <div class="grid">
     <section class="p wide4" id="p-table"><h2>Species ledger <em>every living species · click a column to sort, a row to inspect</em></h2><div id="table"></div><div class="read"></div></section>
+  </div>
+</section>
+
+<!-- ============================================================ LAB -->
+<section class="view" id="v-lab">
+  <div class="intro"><h2>The lab</h2><p>The tank is also an experiment. Each claim that something evolves on its own is tested against a control on five seeds, and every attempt to build or fix the simulation is written down with its numbers, failures included. This is that record.</p></div>
+  <div class="grid">
+    <section class="p wide4" id="p-emerge"><h2>Emergence tests <em>does it evolve without being programmed? · test against control, 5 seeds each</em></h2><div id="emerge" class="etests"></div><div class="read"></div></section>
+    <section class="p wide4" id="p-nb"><h2>Lab notebook <em>every attempt in order · nothing deleted · newest first</em></h2><div class="chips" id="nbchips"></div><div id="nb" class="nb"></div><div class="read"></div></section>
   </div>
 </section>
 
