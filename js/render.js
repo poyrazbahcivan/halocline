@@ -10,7 +10,7 @@ import { P } from './params.js';
 import { VS_PART, FS_PART, partTemplate, packParts, packColony, packPlant, colonyKind, PART_W, PART_ROW, MAX_PARTS_INST } from './render-parts.js';
 import { plantColour } from './flora.js';
 
-const FISH_TEX_W = 18, MAX_INST = 4096;   // texels 10-17: segment trunk profile (P1 S2), 16 half-depths + 16 half-widths
+const FISH_TEX_W = 18, MAX_INST = 4096, LOD_PX = 14;   // texels 10-17: segment trunk profile (P1 S2), 16 half-depths + 16 half-widths
 const SNOW = 2600, ZOOP = 1400, BUB = 260, TRACERS = 1800;
 
 // ---------------------------------------------------------------- math
@@ -1189,7 +1189,20 @@ export class Renderer {
       n++;
     };
     let np = 0;
+    // level of detail: animals off screen are skipped; organ parts (fins, limbs, tentacles) are packed only for animals
+    // at least LOD_PX pixels long on screen (smaller ones draw their gene-shaped trunk alone). Packing every organ of
+    // ~3000 animals on the CPU each frame was what made the monitor slow (2026-12-06).
+    const M = this.VP, ps = this.pxScale || 500, sel0 = sim.selected, follow = this.cam && this.cam.follow;
+    const pxLen = (x, y, z, L) => {
+      if (!M) return 1e9;
+      const w = M[3] * x + M[7] * y + M[11] * z + M[15]; if (w <= 0.02) return -1;
+      const cx = (M[0] * x + M[4] * y + M[8] * z + M[12]) / w, cy = (M[1] * x + M[5] * y + M[9] * z + M[13]) / w;
+      const r = L * ps / w, m = 1 + 2 * r / Math.max(1, this.H * 0.5);
+      return cx < -m || cx > m || cy < -m || cy > m ? -1 : r;
+    };
     for (const f of sim.biota.fish) {
+      const px = f === sel0 || f === follow ? 1e9 : pxLen(f.x, f.y, f.z, Math.max(0.006, f.L));
+      if (px < 0) continue;
       let amp = 0.06 + Math.min(0.12, f.U / Math.max(0.01, f.L) * 0.03);
       let roll = Math.max(-0.5, Math.min(0.5, -f.turn * 0.12)), pitch = f.pitch;
       if (f.body) {
@@ -1199,9 +1212,9 @@ export class Renderer {
         else if (f.benthic) { pitch = 0; roll = 0; }
       }
       const ck = f.body ? (f.colony ?? (f.colony = colonyKind(f))) : 0;
-      if (ck) { np = packColony(this.partInst, np, f, ck, this.time || 0); continue; }   // coral / sponge colony
+      if (ck) { if (px >= 3) np = packColony(this.partInst, np, f, ck, this.time || 0); continue; }   // coral / sponge colony
       put(f, false, f.phase, [f.x, f.y, f.z], f.yaw, pitch, roll, amp, Math.max(-3, Math.min(3, f.turn)), f === sim.selected);
-      if (f.body) np = packParts(this.partInst, np, f, [f.x, f.y, f.z], f.yaw, pitch, roll, this.time || 0, amp, Math.max(-3, Math.min(3, f.turn)));
+      if (f.body && px >= LOD_PX) np = packParts(this.partInst, np, f, [f.x, f.y, f.z], f.yaw, pitch, roll, this.time || 0, amp, Math.max(-3, Math.min(3, f.turn)));
     }
     for (const pl of sim.biota.plants) if (pl.type >= 2) np = packPlant(this.partInst, np, pl, this.time || 0);
     this.nParts = np;
