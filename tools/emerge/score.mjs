@@ -5,6 +5,7 @@ const dir = new URL('../../data/emerge/', import.meta.url), runs = {};
 for (const f of readdirSync(dir)) if (f.endsWith('.json')) { const r = JSON.parse(readFileSync(new URL(f, dir))); (runs[r.TEST] ||= {})[r.SEED] ||= {}; runs[r.TEST][r.SEED][r.COND] = r; }
 const tail = (r, k) => { const rows = r.rows.filter(o => o.day >= r.rows[r.rows.length - 1].day - 30 && o[k] != null); return rows.length ? rows.reduce((s, o) => s + o[k], 0) / rows.length : null; };
 const RULE = {
+  E2: (t, c) => [tail(t, 'rcvEx'), tail(c, 'rcvEx'), (a, b) => tail(t, 'sndEx') > 0 && a > 0 && a > b],
   E3: (t, c) => [tail(t, 'grouped'), tail(c, 'grouped'), (a, b) => a > b + 0.05],
   E4: (t, c) => [tail(t, 'rSpecies'), tail(c, 'rSpecies'), (a, b) => a > 0.3 && a > b + 0.2],
   E5: (t, c) => [tail(t, 'cleaners'), tail(c, 'cleaners'), (a, b) => a >= 3 && a > b],

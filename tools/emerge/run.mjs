@@ -1,5 +1,5 @@
-// Emergence tests E3-E7, E9 (master plan K): one run = one test x condition x seed from a tank snapshot.
-// usage: node tools/emerge/run.mjs <E3|E4|E5|E6|E7|E9|E10> <test|ctrl> <seed> <days> <snapshot> <out.json>
+// Emergence tests E2-E7, E9, E10 (master plan K): one run = one test x condition x seed from a tank snapshot.
+// usage: node tools/emerge/run.mjs <E2|E3|E4|E5|E6|E7|E9|E10> <test|ctrl> <seed> <days> <snapshot> <out.json>
 // Controls: E3 removes all mobile predators; E4 turns off learned aversion; E5 removes ectoparasites; E6 removes stings;
 // E7 scatters hatchlings (no kin neighbourhoods); E10's TEST is tinted water (CDOM x 8), its ctrl clear water; E9 removes egg predation and the clutch's oxygen boundary layer (nothing for a guarding father to protect).
 // Every 5 days it records the test's statistic; the verdict compares test and control runs (tools/emerge/score.mjs).
@@ -30,6 +30,7 @@ if (ctrl && TEST === 'E5') { P.parOn = 0; for (const f of B.fish) f.par = 0; }
 if (ctrl && TEST === 'E6') P.stingOn = 0;
 if (ctrl && TEST === 'E9') { P.eggPredOn = 0; P.eggBL = 0; }
 if (ctrl && TEST === 'E7') P.birthScatter = 1;
+if (ctrl && TEST === 'E2') P.dispShuffle = 1;   // receivers see scrambled displays: same cost, no information
 if (!ctrl && TEST === 'E10') P.kCDOM = 0.01;   // tea-coloured water: dissolved organics absorb the blue end (sensory drive)
 const tox = f => !f.cap ? 0 : f.cap.toxic ?? (f.cap.toxic = f.g?.dev ? toxicOf(devDevelop(devExpress(f.g.dev))) : 0);
 const corr = (a, b) => { const n = a.length; if (n < 3) return null; const ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n; let c = 0, va = 0, vb = 0; for (let i = 0; i < n; i++) { c += (a[i] - ma) * (b[i] - mb); va += (a[i] - ma) ** 2; vb += (b[i] - mb) ** 2; } return va && vb ? c / Math.sqrt(va * vb) : null; };
@@ -54,6 +55,11 @@ function stat() {
     const d = mob.map(f => { const m = B.mucOf(f); return m === null || !hosts.length ? null : Math.min(...hosts.map(h => Math.abs(h - m))); }).filter(v => v !== null);
     o.sheltered = mob.filter(f => f.shelterDay != null && sim.day - f.shelterDay < 1).length; o.stung = mob.filter(f => f.stungDay != null && sim.day - f.stungDay < 1).length;
     o.mucDist = d.length ? d.reduce((s, v) => s + v, 0) / d.length : null; o.tolerantFrac = d.length ? d.filter(v => v < P.stingTol).length / d.length : 0;
+  } else if (TEST === 'E2') {   // communication: a display tells about the sender (best context) and changes the receiver
+    const I = infoSummary(sim), best = I?.snd?.filter(x => x.I != null).sort((a, b) => (b.I - b.I0) - (a.I - a.I0))[0];
+    o.sndEx = best ? best.I - best.I0 : null; o.sndCtx = best?.k ?? null;
+    o.rcvEx = I?.rcv?.I != null ? I.rcv.I - I.rcv.I0 : null; o.established = I?.established ? 1 : 0;
+    o.displaying = mob.filter(f => (f.disp || 0) > 0.05).length;
   } else if (TEST === 'E7') {   // alarm signalling: information a display carries about a threat, above the shuffled 95th percentile
     const I = infoSummary(sim), t = I?.snd?.find(x => x.k === 'threat');
     o.alarm = t && t.I != null ? t.I - t.I0 : null; o.displaying = mob.filter(f => (f.disp || 0) > 0.05).length;

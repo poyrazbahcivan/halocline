@@ -347,6 +347,16 @@ export class Biota {
       g.pred[k] = ph.diet < P.predMin ? 0 : 1; g.gape[k] = ph.gape * f.L * 0.5; g.depth[k] = f.L * ph.depthR;
       g.male[k] = f.male ? 1 : 0; g.dead[k] = f.dead ? 1 : 0; g.ready[k] = 2;   // 2 = not yet evaluated (readyAt)
     }
+    // E2 control (P.dispShuffle): receivers see the display levels of the population in a fixed scrambled pairing, so
+    // the signal keeps its distribution and its cost to the sender (conspicuousness above stays real) but carries no
+    // information about who shows it. Deterministic per step and draws nothing from the sim rng.
+    if (P.dispShuffle && N > 1) {
+      if (!this._dsh || this._dsh.buf.length < N) Object.defineProperty(this, '_dsh', { value: { buf: new Float64Array(N * 2), n: 0 }, writable: true, enumerable: false, configurable: true });
+      const buf = this._dsh.buf;
+      for (let k = 0; k < N; k++) buf[k] = g.disp[k];
+      const off = 1 + ((this._dsh.n++ * 7919) % (N - 1));
+      for (let k = 0; k < N; k++) g.disp[k] = buf[(k + off) % N];
+    }
   }
   /** ready(o, day) for grid slot k, evaluated on first use in this step (nothing it reads changes in perception). */
   readyAt(g, k, day) {
