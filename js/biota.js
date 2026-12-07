@@ -14,19 +14,30 @@ import { fillPorts } from './evo/sense.js';
 import { develop as devDevelop } from './evo/develop.js';
 import { express as devExpress } from './evo/genome.js';
 import { organDescriptors } from './evo/biomech2.js';
+import { T as TIS_IDX, GP as GP_IDX } from './evo/organ.js';
+const T_GLA = TIS_IDX.GLA, GP_ODO = GP_IDX.ODO;
 const DEV = { develop: devDevelop, express: devExpress, organDescriptors };
 /** Expressed legacy-gate gene of an organ-genome animal (P5), cached on the animal; null if its genome has none. */
 // P5 C3 motor model: commanded rates act over a reaction horizon (s); pitch capacity (rad/s) at full command
 export const MOTOR_H = 0.25, PITCH_RATE = 2;
 /** True if the brain's motor outputs receive synapses (an output neuron with no inputs is not a controller). Cached. */
 /** Output indices (into the brain's outputs) of CHR.display effectors that receive at least one synapse (P7). */
-function dispIdx(b) {
-  if (b._di === undefined) {
+function wiredOuts(b, name, key) {
+  if (b[key] === undefined) {
     const o0 = b.N - b.nOut, d = [];
-    if (b.outNames) b.outNames.forEach((n, j) => { if (n === 'CHR.display') { for (let k = 0; k < b.dst.length; k++) if (b.dst[k] === o0 + j) { d.push(j); break; } } });
-    Object.defineProperty(b, '_di', { value: d, writable: true, enumerable: false, configurable: true });
+    if (b.outNames) b.outNames.forEach((n, j) => { if (n === name) { for (let k = 0; k < b.dst.length; k++) if (b.dst[k] === o0 + j) { d.push(j); break; } } });
+    Object.defineProperty(b, key, { value: d, writable: true, enumerable: false, configurable: true });
   }
-  return b._di;
+  return b[key];
+}
+const dispIdx = b => wiredOuts(b, 'CHR.display', '_di'), secIdx = b => wiredOuts(b, 'GLA.secrete', '_si');
+/** Odour signature (0..1) of the animal's most glandular organ (gene gp[ODO]); null without gland tissue. */
+function glandSig(f) {
+  if (f._gs !== undefined) return f._gs;
+  let s = null;
+  if (f.g?.dev) { let best = 0; for (const d of organDescriptors(devDevelop(devExpress(f.g.dev)))) if (d.Vt[T_GLA] > best) { best = d.Vt[T_GLA]; s = d.gp[GP_ODO]; } }
+  Object.defineProperty(f, '_gs', { value: s, writable: true, enumerable: false, configurable: true });
+  return s;
 }
 function motorWired(b) {
   if (b._mw === undefined) { const o = b.N - b.nOut + NO; let w = false; for (let k = 0; k < b.dst.length; k++) if (b.dst[k] >= o && b.dst[k] < o + 3) { w = true; break; } Object.defineProperty(b, '_mw', { value: w, enumerable: false }); }
@@ -58,7 +69,7 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
-export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0, disp: 0 };
+export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0, disp: 0, sec: 0 };
 const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
@@ -680,6 +691,10 @@ export class Biota {
         const di = dispIdx(f.brain);
         if (di.length) { let t = 0; for (const j of di) t += outP[j]; t = clamp(t / di.length, 0, 1); f.disp += (t - f.disp) * Math.min(1, tickS); observeSignal(this.sim, f, this, day, slot); }
         else if (f.disp) f.disp = 0;
+        // P7 chemical signal: wired GLA.secrete outputs release odour at the gland's own signature (gp[ODO])
+        const si = secIdx(f.brain);
+        if (si.length) { let t = 0; for (const j of si) t += outP[j]; t = clamp(t / si.length, 0, 1); f.sec += (t - f.sec) * Math.min(1, tickS); }
+        else if (f.sec) f.sec = 0;
         if (f.brain.outNames && f.brain.outNames[NO] === 'thrust' && motorWired(f.brain)) { const m = f.mot || (f.mot = new Float32Array(3)); m[0] = outP[NO]; m[1] = outP[NO + 1]; m[2] = outP[NO + 2]; }
       }
     } else {
@@ -1261,7 +1276,7 @@ export class Biota {
     // metabolic theory of ecology: B = b₀ M^¾ e^{−E/kT}
     const Tk = T + 273.15;
     const arr = Math.exp(P.Ea / KB * (1 / 293.15 - 1 / Tk));
-    const smr = P.b0 * m75 * arr * f.costMult * (f.brainMult ?? 1) * (1 + P.dispCost * (f.disp || 0)) * P.oxyCal / 3600;   // W (brainMult: P5 brain cost)
+    const smr = P.b0 * m75 * arr * f.costMult * (f.brainMult ?? 1) * (1 + P.dispCost * (f.disp || 0) + P.secK * (f.sec || 0)) * P.oxyCal / 3600;   // W (brainMult: P5 brain cost)
     // hydromechanical swimming power (×4 for undulatory drag augmentation)
     const S = 1.1 * f.L * f.L * (ph.depthR + ph.widthR);
     const Cd = P.dragCd * (1 + 3 * (ph.depthR - 0.22) ** 2);
@@ -1363,6 +1378,7 @@ export class Biota {
     dep.O2[c] -= mmolO2; dep.DIC[c] += Cb;
     dep.NH4[c] += Cb * NCR; dep.TA[c] += Cb * NCR; dep.PO4[c] += Cb * PCR;
     emitOdour(env, c, f.sig ?? (f.sig = signatureOf(ph)), Cb * OD_LEAK);   // P3 shadow: metabolite odour at the lineage signature
+    if (f.sec > 0.01) { const s = glandSig(f); if (s !== null) emitOdour(env, c, s, P.secK * f.sec * smr * dts / JC); }   // P7 secretion: its carbon is the extra metabolic cost above
     // ---- toxicology and environmental stress
     let dmg = 0, cause = null, big = 0;
     const pH = env.pH[c];
