@@ -115,5 +115,16 @@ export function dashExport(sim, extra = {}) {
       src: Array.from(b.src), dst: Array.from(b.dst), w: Array.from(b.w, v => r(v, 3)), a: Array.from(b.a, v => r(v, 3)), tau: b.tauS ? Array.from(b.tauS, v => r(v, 3)) : null,
       inOwner: b.inOwner ? Array.from(b.inOwner) : null };
   }
+  // ---- M9 water sections (lagoon, crest, back reef): chemistry, flow, habitat and who lives where
+  if (sim.envs) {
+    const S = sim.envs.length, names = S === 3 ? ['Lagoon', 'Crest', 'Back reef'] : sim.envs.map((_, s) => 'Section ' + (s + 1));
+    const sec = sim.envs.map((e, s) => ({ name: names[s], z0: r(e.ter.z0, 2), z1: r(e.ter.z1, 2), vol: r(e.volume * 1000, 0), equip: !!e.equip, n: 0, ses: 0, sp: {}, plants: 0, turf: 0, cca: 0, area: 0,
+      d: Object.fromEntries(['T', 'O2', 'bedO2', 'NO3', 'PO4', 'PHY', 'pH', 'bedPAR', 'meanSpeed', 'H2S'].map(k => [k, r((e.secDiag || e.diag)[k] ?? 0, 4)])) }));
+    for (const f of live) { const q = sec[B.envOf(f).sec || 0], k = f.nInd || 1; q.n += k; if (f.sessile) q.ses += k; q.sp[f.sp] = (q.sp[f.sp] || 0) + k; }
+    for (const p of B.plants) sec[B.envOf(p).sec || 0].plants += p.C;
+    const bn = sim.benthos; if (bn && bn.psec) for (let k = 0; k < bn.n; k++) { const q = sec[bn.psec[k]]; q.turf += bn.turf[k] * bn.area[k]; q.cca += bn.cca[k] * bn.area[k]; q.area += bn.area[k]; }
+    for (const q of sec) { q.turf = r(q.turf / Math.max(1e-9, q.area), 1); q.cca = r(q.cca / Math.max(1e-9, q.area), 3); q.plants = r(q.plants, 0); q.nsp = Object.keys(q.sp).length; q.top = Object.entries(q.sp).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, n]) => ({ name: sim.species.byId.get(+id)?.name || id, n })); delete q.sp; delete q.area; }
+    out.sections = sec;
+  }
   return out;
 }

@@ -162,7 +162,7 @@ class Science {
       this.mk('Physics', this.pWater), this.mk('Carbonate', this.pCarb), this.mk('Nitrogen & P', this.pNP),
       this.mk('Plankton', this.pPlankton), this.mk('Microbes', this.pMicro), this.mk('Sediment', this.pSed),
       this.mk('Budgets', this.pBudget), this.mk('Light', this.pLight), this.mk('Benthos', this.pBenthos),
-      this.mk('Corals', this.pCoral), this.mk('Demography', this.pDemo), this.mk('Life history', this.pLife), this.mk('Species traits', this.pTraits),
+      this.mk('Corals', this.pCoral), this.mk('Demography', this.pDemo), this.mk('Life history', this.pLife), ...(this.sim.envs ? [this.mk('Habitats', this.pSections)] : []), this.mk('Species traits', this.pTraits),
     ];
   }
   genPanels() {
@@ -426,6 +426,21 @@ class Science {
     };
     return html;
   }
+  pSections() {   // M9: the three coupled water sections, front to back
+    const sim = this.sim, b = sim.biota, es = sim.envs || [], names = es.length === 3 ? ['Lagoon', 'Crest', 'Back reef'] : es.map((_, s) => 'Section ' + (s + 1));
+    const n = es.map(() => 0), ses = es.map(() => 0), sp = es.map(() => new Set());
+    for (const f of b.fish) { if (f.dead) continue; const s = b.envOf(f).sec || 0; n[s] += f.nInd || 1; if (f.sessile) ses[s] += f.nInd || 1; sp[s].add(f.sp); }
+    return es.map((e, s) => { const d = e.secDiag || e.diag;
+      return this.head(names[s]) +
+        this.row('Flow', d.meanSpeed * 100, 2, 'cm/s', { col: C.neu }) +
+        this.row('Light at the bed', d.bedPAR, 0, 'µmol/m²/s', { col: C.PAR }) +
+        this.row('Oxygen', d.O2, 0, 'µM', { col: C.O2 }) +
+        this.row('Nitrate', d.NO3, 1, 'µM', { col: C.NO3 }) +
+        this.row('Animals', n[s], 0, '', { col: C.neu }) +
+        this.row('Sessile', ses[s], 0, '', { col: C.neu }) +
+        this.row('Species', sp[s].size, 0, '', { col: C.neu }); }).join('');
+  }
+
   pLife() {   // P8: heritable life history, super-individuals, colonies and territory
     const b = this.sim.biota, live = b.fish.filter(f => !f.dead), mob = live.filter(f => !f.sessile), col = live.filter(f => f.sessile);
     const avg = (a, g) => a.length ? a.reduce((s, f) => s + g(f), 0) / a.length : NaN;

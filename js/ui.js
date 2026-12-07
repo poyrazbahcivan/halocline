@@ -108,7 +108,7 @@ export class UI {
   updateLens(force) {
     const l = this.lens, key = $('#lenskey');
     if (l.id === 'none') { key.hidden = true; return; }
-    const env = this.sim.env, data = this.r.lensData;
+    const env = this.sim.viewEnv, data = this.r.lensData;
     let mn = Infinity, mx = -Infinity;
     const vals = new Float32Array(NX * NY);
     for (let c = 0; c < NX * NY; c++) { if (env.solid[c]) continue; const v = l.f(env, c); vals[c] = v; if (v < mn) mn = v; if (v > mx) mx = v; }
@@ -200,7 +200,7 @@ export class UI {
       this.drawKaryogram($('#s-kar'), f);
     }
     $('#s-mode').textContent = f.mode;
-    const T = sim.env.f.T[sim.env.cellAt(f.x, f.y)], O = sim.env.f.O2[sim.env.cellAt(f.x, f.y)];
+    const fe = sim.biota.envOf(f), T = fe.f.T[fe.cellAt(f.x, f.y)], O = fe.f.O2[fe.cellAt(f.x, f.y)];
     const cap = b.reserveCap(f), gut = b.gutCap(f);
     const kv = [
       ['Age', fmt(f.age, 1) + ' d'], ['Mass', fmt(f.M, f.M < 1 ? 3 : 2) + ' g'], ['Length', (f.L * 1000).toFixed(0) + ' mm'],

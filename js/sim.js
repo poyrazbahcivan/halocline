@@ -57,6 +57,7 @@ export class Simulation {
   }
 
   get allEnvs() { return this.envs || [this.env]; }
+  get viewEnv() { return this.envs ? this.envs[this.envs.length >> 1] : this.env; }   // the crest: shown by field overlays
   computeDiag() { for (const e of this.allEnvs) e.computeDiag(); if (this.envs) aggregateDiag(this.envs); return this.env.diag; }
 
   get hour() { return ((this.day % 1) + 1) % 1 * 24; }

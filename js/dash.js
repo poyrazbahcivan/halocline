@@ -569,6 +569,8 @@ const READ = {
   'p-sel': { how: 'For each trait, β says how strongly lifetime reproductive success rises (right) or falls (left) as the trait increases, in standard deviations. The bar is ± one standard error. Filled dots clear two standard errors: selection is measurably acting on that trait right now.',
     now: () => { const rows = D.genetics.flatMap(x => x.sel.map(r => ({ ...r, id: x.id }))).filter(r => Math.abs(r.b) > 2 * r.se).sort((a, b) => Math.abs(b.b) / b.se - Math.abs(a.b) / a.se);
       return rows.length ? `Clearest selection: in ${sp$(rows[0].id)}, animals with ${rows[0].b > 0 ? 'higher' : 'lower'} ${rows[0].k} leave more offspring (β ${fmt(rows[0].b, 3)} ± ${fmt(rows[0].se, 3)}).` : 'No gradient clears two standard errors yet: selection is either weak or the samples are still small.'; } },
+  'p-sec': { how: 'The model water is not one slice but three, front to back: an open-sand lagoon, the rock crest and the back reef behind it, where the pumps sit. Each has its own flow, light, chemistry, sediment and surfaces; they exchange water by mixing. Animals, larvae and plants live in the section at their depth and move between them through open water.',
+    now: () => D.sections ? D.sections.map(q => `${q.name}: ${q.n} animals, ${q.nsp} species`).join(' · ') : '' },
   'p-lh': { how: 'Each row is one heritable life-history gene; each dot is a species\' average, sized by how many animals it has. Spawning interval trades many small clutches against fewer big ones. Larval drift sets how far offspring travel before they can settle, and choosiness how hard they search for a good spot. Aggression pays only for animals that hold a nest or grazing patch; egg guarding pays where eggs are eaten. Colonies can bud off clones. None of these values is set by hand after the founders: they evolve. When the tank nears its agent ceiling, siblings born together share one agent (a super-individual) so no one is silently lost.',
     now: () => NOW.lh || '' },
   'p-emerge': { how: 'Each card is a pre-registered experiment: does a behaviour or adaptation evolve on its own when the conditions for it exist? Every test runs 150 simulated days from the same starting tank twice, once as the test and once as a control with one ingredient removed, on 5 random seeds. Coloured line: the test run (green if that seed passed, red if it failed, yellow while running). Dashed line: its control. A test is accepted only if at least 3 of 5 seeds pass. The rules were fixed before the runs.',
@@ -908,6 +910,17 @@ const LH = [['batch', 'Days between spawnings', 'heritable batch interval: short
   ['aggr', 'Aggression', 'how hard an animal defends a nest or grazing patch against rivals', 0, 1, ''],
   ['care', 'Egg guarding', 'how much a parent guards its eggs', 0, 1.5, ''],
   ['clonal', 'Clonal budding', 'for corals, anemones, sponges and other colonies: how readily they break off fragments that grow into clones', 0, 1, '']];
+function sections() {
+  const el = $('#secS'), P0 = $('#p-sec'), S = D.sections;
+  if (!S) { P0.style.display = 'none'; return; }        // single-section tank: one water slice, nothing to compare
+  P0.style.display = '';
+  const row = (l, v) => `<div class="kv"><span>${l}</span><b>${v}</b></div>`;
+  el.innerHTML = S.map(q => `<div class="etest"><div class="ehead"><b>${esc(q.name)}</b><small>z ${fmt(q.z0, 2)}-${fmt(q.z1, 2)} m · ${fmt(q.vol, 0)} L${q.equip ? ' · pumps, heater' : ''}</small></div>
+    ${row('Flow', fmt(q.d.meanSpeed * 100, 2) + ' cm/s')}${row('Light at the bed', fmt(q.d.bedPAR, 0) + ' µmol m⁻² s⁻¹')}${row('Oxygen (bed)', fmt(q.d.O2, 0) + ' (' + fmt(q.d.bedO2, 0) + ') µM')}
+    ${row('Nitrate · phosphate', fmt(q.d.NO3, 1) + ' · ' + fmt(q.d.PO4, 2) + ' µM')}${row('Animals (sessile)', q.n + ' (' + q.ses + ')')}${row('Species', q.nsp)}
+    ${row('Plants', fmt(q.plants, 0) + ' mmol C')}${row('Turf · coralline', fmt(q.turf, 0) + ' mmol C m⁻² · ' + fmt(q.cca * 100, 0) + ' %')}
+    <small>most common: ${q.top.map(t => esc(t.name) + ' ' + t.n).join(', ') || 'none'}</small></div>`).join('');
+}
 function lifehist() {
   const S = D.species.filter(s => s.lh), L = D.lh;
   if (!S.length) { $('#lhS').innerHTML = '<p class="note">Waiting for the engine to export life-history data (it starts with the next engine restart).</p>'; return; }
@@ -985,7 +998,7 @@ function notebookView() {
 }
 
 // ================================================================ views, routing, events
-const VIEWS = { overview: [story, vitals, cast, stream], specimens: [specimens], evolution: [tree, traits, lifehist, tissue, organs], ecosystem: [balance, field, web, chem, deaths, lifespans, parasites],
+const VIEWS = { overview: [story, vitals, cast, stream], specimens: [specimens], evolution: [tree, traits, lifehist, tissue, organs], ecosystem: [balance, sections, field, web, chem, deaths, lifespans, parasites],
   minds: [brain, brains, behav, info], genetics: [genetics, selection], ledger: [table], lab: [emerge, notebookView] };
 let VIEW = 'overview';
 function route() {

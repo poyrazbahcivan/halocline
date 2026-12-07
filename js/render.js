@@ -1127,7 +1127,7 @@ export class Renderer {
 
   // ---------------------------------------------------------------- per-frame uploads
   uploadFields() {
-    const gl = this.gl, env = this.sim.env;
+    const gl = this.gl, env = this.sim.viewEnv;              // M9: field overlays show the crest section
     env.packRender(this.fA, this.fB);
     gl.bindTexture(gl.TEXTURE_2D, this.texA); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NX, NY, gl.RGBA, gl.FLOAT, this.fA);
     gl.bindTexture(gl.TEXTURE_2D, this.texB); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NX, NY, gl.RGBA, gl.FLOAT, this.fB);
@@ -1135,11 +1135,11 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.sedTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NX, 1, gl.RGBA, gl.FLOAT, this.sed);
     // living surface: every cell takes the state of the benthic patch nearest to it (rock interiors included, so the
     // linear filter has the right value at the rock face)
-    const bn = this.sim.benthos, envB = this.sim.env;
+    const bn = this.sim.benthos, envB = this.sim.viewEnv, vs = envB.sec || 0;
     if (bn && envB.nearWater) {
       if (!this.patchOf || this.patchOf.length !== NX * NY) {
         this.patchOf = new Int32Array(NX * NY).fill(-1);
-        const own = new Int32Array(NX * NY).fill(-1); for (let k = 0; k < bn.n; k++) own[bn.cell[k]] = k;
+        const own = new Int32Array(NX * NY).fill(-1); for (let k = 0; k < bn.n; k++) if (!bn.psec || bn.psec[k] === vs) own[bn.cell[k]] = k;
         for (let c = 0; c < NX * NY; c++) { const w = envB.nearWater[c]; this.patchOf[c] = w >= 0 ? own[w] : -1; }
         // water cells away from any surface: nearest patch by search along the column below
         for (let c = 0; c < NX * NY; c++) if (this.patchOf[c] < 0) { for (let d = c; d >= 0; d -= NX) if (own[d] >= 0) { this.patchOf[c] = own[d]; break; } }
@@ -1241,7 +1241,7 @@ export class Renderer {
     // ribbon-bladed forms (0 seagrass, 1 Dictyota): each blade is a centreline bent by the local flow, swept with a
     // three-vertex cupped cross-section (so blades have a midline and catch light like real leaves), twisted by the
     // curl gene; Dictyota forks dichotomously (branch gene). Colour comes from the shoot's pigment genes.
-    const sim = this.sim, env = sim.env, V = this.plantV, idx = [], cap = V.length / 14;
+    const sim = this.sim, env = sim.viewEnv, V = this.plantV, idx = [], cap = V.length / 14;
     let nv = 0;
     const ribbon = (pl, b, x, y, z, ang, angZ, len, w, s0, s1, segs, depth, age, tipFlag) => {
       const sg = pl.type === 0, g = pl.g || {};
@@ -1311,19 +1311,19 @@ export class Renderer {
   }
 
   particles(dt) {
-    const sim = this.sim, env = sim.env, F = env.f, B = this.pts;
+    const sim = this.sim, env = sim.viewEnv, F = env.f, B = this.pts, envAt = o => sim.biota.envOf(o);
     let n = 0;
     const push = (x, y, z, s, r, g, b, a, k) => { if (n >= this.ptsMax) return; const o = n * 9; B[o] = x; B[o + 1] = y; B[o + 2] = z; B[o + 3] = s; B[o + 4] = r; B[o + 5] = g; B[o + 6] = b; B[o + 7] = a; B[o + 8] = k; n++; };
     const rnd = Math.random;
     const vis = (x, y) => { const c = env.cellAt(x, y); return !env.solid[c]; };
     // marine snow: advected by the resolved flow, sinking at ~5 m d⁻¹ (scaled to view)
     for (const p of this.snow) {
-      const u = env.sample(env.u, p.x, p.y), v = env.sample(env.v, p.x, p.y);
+      const e = envAt(p), u = e.sample(e.u, p.x, p.y), v = e.sample(e.v, p.x, p.y);
       p.x += (u + (rnd() - 0.5) * 0.004) * dt; p.y += (v - 0.0016) * dt; p.z += (rnd() - 0.5) * 0.004 * dt;
-      if (p.y < 0 || p.y > LY || p.x < 0 || p.x > LX || p.z < 0 || p.z > LZ || !vis(p.x, p.y) || p.y < sim.ter.sandAt(p.x, p.z)) {
+      if (p.y < 0 || p.y > LY || p.x < 0 || p.x > LX || p.z < 0 || p.z > LZ || e.solid[e.cellAt(p.x, p.y)] || p.y < sim.ter.sandAt(p.x, p.z)) {
         p.x = rnd() * LX; p.y = 0.15 + rnd() * (LY - 0.17); p.z = rnd() * LZ; continue;
       }
-      const det = F.DET[env.cellAt(p.x, p.y)] + F.BAC[env.cellAt(p.x, p.y)];
+      const det = e.f.DET[e.cellAt(p.x, p.y)] + e.f.BAC[e.cellAt(p.x, p.y)];
       const a = Math.min(0.9, 0.12 + det * 0.04) * (p.b < 0.5 ? 0.6 : 1);
       push(p.x, p.y, p.z, p.s, 0.75, 0.72, 0.62, a, 0);
     }
