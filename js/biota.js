@@ -69,7 +69,7 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
-export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0, disp: 0, sec: 0, ageD: null, strain: 0, immKey: null, srchSp: -1, srchW: 0 };
+export const ANIMAL_EXTRA = { fightD: null, homeX: null, homeY: null, homeZ: null, homeD: null, chaseId: null, chaseUntil: 0, par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0, disp: 0, sec: 0, ageD: null, strain: 0, immKey: null, srchSp: -1, srchW: 0 };
 const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
@@ -829,6 +829,50 @@ export class Biota {
       }
     }
   }
+  /** Territoriality (P7/E8; Brown 1964, Parker 1974). A resident (guarding a nest, or grazed its home patch within the
+   *  last day, and within 0.2 m of it) with heritable aggression chases resource competitors (diet within 0.35) that come within its
+   *  defence radius (L (1 + 4 aggr) + 3 cm). At contact the contest is settled by size with a residency advantage:
+   *  P(owner wins) = sigmoid(4 ln(L_owner / L_intruder) + 0.5). The loser is displaced (the winner becomes its threat,
+   *  pain raises its flight drive); evenly matched fights cost both health. Chasing costs through swimming speed. Pays
+   *  only where food is patchy and contested, which is the E8 test. Off (P.terrOn = 0): nothing here runs. */
+  territoryPass(day) {
+    const g = this._g; if (!g) return;
+    const fish = this.fish, r = this.rng;
+    for (let n = 0; n < fish.length; n++) {
+      const f = fish[n];
+      if (f.dead || f.sessile) continue;
+      // home: a guarded nest (any egg predator is a rival; Manica 2002) or a grazed patch (diet competitors are rivals)
+      const nest = f.nest && day <= f.nest.until ? f.nest : null;
+      if (!nest && (f.homeD == null || day - f.homeD > 1)) continue;
+      const ag = f.ph.aggr ?? 0; if (ag < 0.05) continue;
+      const hx = nest ? nest.x : f.homeX, hy = nest ? nest.y : f.homeY, hz = nest ? nest.z : f.homeZ;
+      if (hypot3(f.x - hx, f.y - hy, f.z - hz) > 0.2) continue;
+      const rd = f.L * (1 + 4 * ag) + 0.03, reach = Math.ceil(rd / HC);
+      const cx = clamp(Math.floor(f.x / HC), 0, HX - 1), cy = clamp(Math.floor(f.y / HC), 0, HY - 1);
+      let best = null, bd = rd;
+      for (let yy = Math.max(0, cy - reach); yy <= Math.min(HY - 1, cy + reach); yy++) for (let xx = Math.max(0, cx - reach); xx <= Math.min(HX - 1, cx + reach); xx++) {
+        const c = xx + yy * HX;
+        for (let k = g.start[c]; k < g.start[c + 1]; k++) {
+          const o = g.ord[k];
+          if (!o || o === f || o.dead || o.sessile || (!nest && Math.abs(o.ph.diet - f.ph.diet) > 0.35)) continue;
+          if (this.canEat(o, f) || this.canEat(f, o)) continue;              // a predator or prey is not a rival
+          const d = hypot3(o.x - f.x, o.y - f.y, o.z - f.z);
+          if (d < bd) { bd = d; best = o; }
+        }
+      }
+      if (!best) { if (f.chaseId != null && day >= f.chaseUntil) f.chaseId = null; continue; }
+      if (f.chaseId !== best.id) { f.chaseId = best.id; f.chaseUntil = day + 0.002; }   // ~3 min pursuit
+      if (bd > 0.5 * (f.L + best.L) + 0.01) continue;                        // not in contact yet
+      if ((f.fightD != null && day - f.fightD < 0.001) || (best.fightD != null && day - best.fightD < 0.001)) continue;   // one contest per bout (~1.5 min)
+      f.fightD = day; best.fightD = day;
+      const lr = Math.log(f.L / Math.max(1e-4, best.L)), pWin = 1 / (1 + Math.exp(-(4 * lr + 0.5)));
+      if (Math.abs(lr) < 0.2) { f.health -= P.terrDmg; best.health -= P.terrDmg; }   // escalated fight between equals
+      const [win, lose] = r.f() < pWin ? [f, best] : [best, f];
+      lose.threat = win; lose.pain = Math.min(1, lose.pain + 0.4); win.chaseId = null;
+      if (lose === f && !nest) f.homeD = null;                               // an evicted resident gives up the patch (a father keeps his clutch)
+      this.terrN = (this.terrN || 0) + 1;
+    }
+  }
   /** CNS size gene (P5): neuron capacity from the adult nerve mass (b.hCap), set before the brain's first decision. */
   cnsInit(f) {
     const def = v => ({ value: v, writable: true, enumerable: false, configurable: true });
@@ -929,6 +973,15 @@ export class Biota {
         dx += ex / d * w; dy += ey / d * w; dz += ez / d * w;
       } else {
         dx += f.foodDir[0] * dr[0] * 0.5; dy += f.foodDir[1] * dr[0] * 0.5;
+      }
+      if (P.terrOn && f.chaseId != null) {
+        const o = day < f.chaseUntil ? this.sim.byId.get(f.chaseId) : null;
+        if (!o || o.dead) f.chaseId = null;
+        else { const ex = o.x - f.x, ey = o.y - f.y, ez = o.z - f.z, d = hypot3(ex, ey, ez) + 1e-6, w = 1.5 + 2 * (ph.aggr ?? 0); dx += ex / d * w; dy += ey / d * w; dz += ez / d * w; }
+      } else if (P.terrOn && f.homeD != null && day - f.homeD < 1 && !(f.tgt && f.tgt.type === 'fish')) {
+        // a resident drifts back toward its patch in proportion to its aggression (site fidelity)
+        const ex = f.homeX - f.x, ey = f.homeY - f.y, ez = f.homeZ - f.z, d = hypot3(ex, ey, ez);
+        if (d > 0.05 && d < 0.6) { const w = 0.8 * (ph.aggr ?? 0); dx += ex / d * w; dy += ey / d * w; dz += ez / d * w; }
       }
       if (f.threat && !f.threat.dead) {
         const ex = f.x - f.threat.x, ey = f.y - f.threat.y, ez = f.z - f.threat.z, d = hypot3(ex, ey, ez) + 1e-6;
@@ -1089,6 +1142,7 @@ export class Biota {
     // changes) at parImm d^-1; offspring of fed parasites were added when they dropped off their hosts (physiology)
     if (P.parOn) { const ps = this.sim.parasites || (this.sim.parasites = { pool: P.parImm }); const dd = dts0 / 86400; ps.pool += (P.parImm - P.parMort * ps.pool) * dd; }
     if (P.stingOn || P.spaceOn) this.stingPass(dts0, day);
+    if (P.terrOn) this.territoryPass(day);
     // remove the dead
     let w = 0;
     for (let n = 0; n < fish.length; n++) { const f = fish[n]; if (!f.dead) fish[w++] = f; }
@@ -1223,7 +1277,16 @@ export class Biota {
         // bite: scales with mouth size and scraping apparatus (radula, Aristotle's lantern, parrotfish beak)
         const want = Math.min(space / Math.max(0.05, f.aePlant), rm * 0.01 * 1.4 * gz);   // bite scales with the scraping apparatus
         const J = bn.graze(tg.ref, want, gz > 0.6 ? 0.5 : 0.1);
-        if (J > 0) { f.gut += J * f.aePlant; f.ate += J; env.dep.DET[c] += J * (1 - f.aePlant) / JC; this.addFlow('turf', f.sp, J); }
+        if (J > 0) {
+          f.gut += J * f.aePlant; f.ate += J; env.dep.DET[c] += J * (1 - f.aePlant) / JC; this.addFlow('turf', f.sp, J);
+          // site fidelity (P7/E8): the patch an animal grazes becomes its home; a far patch replaces a lapsed home
+          if (P.terrOn) {
+            const fresh = f.homeD != null && day - f.homeD < 1, dH = fresh ? hypot3(f.x - f.homeX, f.y - f.homeY, f.z - f.homeZ) : 1e9;
+            if (dH < 0.3) { f.homeX += 0.05 * (f.x - f.homeX); f.homeY += 0.05 * (f.y - f.homeY); f.homeZ += 0.05 * (f.z - f.homeZ); }
+            else if (!fresh) { f.homeX = f.x; f.homeY = f.y; f.homeZ = f.z; }
+            if (dH < 0.3 || !fresh) f.homeD = day;
+          }
+        }
         if (bn.food(tg.ref) < 5) f.tgt = null;
         break;
       }

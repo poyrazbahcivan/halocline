@@ -11,6 +11,7 @@ const RULE = {
   E5: (t, c) => [tail(t, 'cleaners'), tail(c, 'cleaners'), (a, b) => a >= 3 && a > b],
   E6: (t, c) => [tail(t, 'tolerantFrac'), tail(c, 'tolerantFrac'), (a, b) => a > 0.02 && a > b],
   E7: (t, c) => [tail(t, 'alarm'), tail(c, 'alarm'), (a, b) => a > 0 && a > b],
+  E8: (t, c) => [tail(t, 'aggr') - t.rows[0].aggr, tail(c, 'aggr') - c.rows[0].aggr, (a, b) => tail(t, 'contests') > 0 && a > b + 0.02],
   E9: (t, c) => [tail(t, 'care'), tail(c, 'care'), (a, b) => a > b + 0.1],
 };
 for (const T of Object.keys(RULE)) {
