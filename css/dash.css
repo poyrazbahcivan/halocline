@@ -101,6 +101,7 @@ tbody tr{cursor:pointer}tr:hover td{background:rgba(223,232,230,.04)}
 .stage-bot{position:absolute;left:20px;right:20px;bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;z-index:2;pointer-events:none;font:11px var(--mono);color:var(--faint)}
 .scalebar{display:flex;flex-direction:column;gap:5px}.scalebar i{display:block;height:6px;border:1px solid var(--mute);border-top:0}
 .fail{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);padding:40px;text-align:center;z-index:3}
+[hidden]{display:none!important}
 .inspector{display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:14px;background:linear-gradient(180deg,rgba(13,26,32,.72),rgba(7,14,17,.72));overflow:hidden}
 .tabs{display:flex;flex-wrap:wrap;gap:2px;padding:8px 10px 0;border-bottom:1px solid var(--hair)}
 .tabs{flex-wrap:nowrap;overflow-x:auto}.tabs button{background:none;border:0;padding:8px 8px 9px;font-size:12px;white-space:nowrap;color:var(--mute);cursor:pointer;position:relative}.tabs button:hover{color:var(--ink)}
