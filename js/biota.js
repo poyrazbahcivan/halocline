@@ -1568,8 +1568,10 @@ export class Biota {
       if (u < hz * dtd) { this.kill(f, 'senescence', day, true); return; }
       if (u < (hz + hs) * dtd) { this.kill(f, 'background', day, true); return; }
     }
-    if (P.clonalOn && f.sessile && f.M > P.fragMin && f.E > 0.5 * this.reserveCap(f) && (f.nInd || 1) === 1 && CLONAL_KEYS.has(templateOf(this.founderKey(f.sp)))
-      && this.rng.f() < 1 - Math.exp(-P.fragRate * (ph.clonal ?? 0.3) * dtd)) this.fragment(f, day);
+    // clonal fragmentation: budding by a well-fed colony, and breakage in storms (M9 forcing), both scaled by the clonal gene
+    const storm = this.sim.storm ? P.stormBreak : 0, fed = f.E > 0.5 * this.reserveCap(f);
+    if (P.clonalOn && f.sessile && f.M > P.fragMin && (fed || storm > 0) && (f.nInd || 1) === 1 && CLONAL_KEYS.has(templateOf(this.founderKey(f.sp)))
+      && this.rng.f() < 1 - Math.exp(-((fed ? P.fragRate : 0) + storm) * (ph.clonal ?? 0.3) * dtd)) { if (!fed) this.stormFrags = (this.stormFrags || 0) + 1; this.fragment(f, day); }
     // ---- broadcast spawning (sessile animals): synchronised a few nights after full moon (Harrison et al. 1984);
     //      sperm from any ready conspecific in the tank, weighted by proximity
     if (f.sessile && !f.male && this.ready(f, day)) {

@@ -178,6 +178,12 @@ const R = [
   ['heatEvery', 'Forcing', 'Marine heatwave interval', 'days', 150, 0, 1000, 5, 'Mean days between heatwaves (0 = none). The thermostat targets drift up by the amplitude for the duration; bleaching and thermal selection follow.'],
   ['heatAmp', 'Forcing', 'Heatwave amplitude', '°C', 2.2, 0, 6, 0.1, 'Mean temperature rise during a heatwave.'],
   ['heatDur', 'Forcing', 'Heatwave duration', 'days', 14, 1, 60, 1, 'Mean duration.'],
+  ['lunarLight', 'Forcing', 'Lunar cycle in the night light', 'on/off', 0, 0, 1, 1, 'Moonlight follows a 29.5-day cycle, full at day 14.8 (corals spawn a few nights later). Off: constant moonlight.'],
+  ['stormEvery', 'Forcing', 'Storm interval', 'days', 0, 0, 1000, 5, 'Mean days between storms (0 = none). A storm surges the flow, resuspends fresh sediment and breaks branching colonies into fragments (the main source of coral fragments on reefs; Highsmith 1982).'],
+  ['stormDur', 'Forcing', 'Storm duration', 'days', 1, 0.1, 10, 0.1, 'Mean length of a storm.'],
+  ['stormSurge', 'Forcing', 'Storm surge', 'x flow', 2.5, 1, 6, 0.1, 'Water motion during a storm, as a multiple of the pump jet.'],
+  ['stormResusp', 'Forcing', 'Storm resuspension', 'd⁻¹', 1.5, 0, 10, 0.1, 'Daily fraction of the fresh (labile) sediment lifted back into the water as detritus during a storm.'],
+  ['stormBreak', 'Forcing', 'Storm breakage', 'd⁻¹', 0.5, 0, 5, 0.05, 'Daily chance a clonal colony above the minimum size breaks during a storm, times its clonal gene (fragments may reattach and grow).'],
   // ---------------------------------------------------------------- Photosymbiosis
   ['symbRate', 'Photosymbiosis', 'Symbiont translocation at saturation', 'J d⁻¹ g⁻¾ per unit', 60, 0, 300, 1, 'Energy symbionts pass to the host per unit of symbiont capacity (tentacle area × density) per g^¾ of host at saturating light. Symbiotic cnidarians receive most of their daily energy this way (Muscatine 1990).'],
   ['symbIk', 'Photosymbiosis', 'Symbiont light saturation', 'µmol m⁻² s⁻¹', 200, 20, 800, 5, 'Half-saturation irradiance of symbiont photosynthesis (hyperbolic P–I).'],

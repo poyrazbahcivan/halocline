@@ -4,7 +4,7 @@ import { P, PRESETS, resetParams } from './params.js';
 import { RNG } from './rng.js';
 import { Innovation } from './evo/genome.js';
 import { Benthos } from './benthos.js';
-import { buildTerrain, LX, LY, LZ } from './terrain.js';
+import { buildTerrain, LX, LY, LZ, DX } from './terrain.js';
 import { Environment } from './env.js';
 import { secCount, buildSections, exchangeScalars, exchangeMomentum, aggregateDiag } from './sections.js';
 import { Biota } from './biota.js';
@@ -66,6 +66,7 @@ export class Simulation {
   // Marine heatwaves (ROADMAP M4): every ~P.heatEvery days the room heats and the chiller set-point drifts up by
   // P.heatAmp °C for P.heatDur days (exponential waiting times). They drive bleaching and thermal selection.
   forcing() {
+    this.weather();
     if (!(P.heatEvery > 0)) { this.heat = null; return; }
     if (this.nextHeat == null) this.nextHeat = this.day + P.heatEvery * (0.5 + this.rng.f());
     if (this.heat && this.day > this.heat.until) { this.heat = null; for (const e of this.allEnvs) e.heatOffset = 0; this.log('system', 'The heatwave has passed.'); }
@@ -75,6 +76,36 @@ export class Simulation {
       for (const e of this.allEnvs) e.heatOffset = amp;
       this.nextHeat = this.day + dur - Math.log(1 - this.rng.f() * 0.999) * P.heatEvery;
       this.log('alarm', `Marine heatwave: +${amp.toFixed(1)} °C for ${dur.toFixed(0)} days.`);
+    }
+  }
+
+  // M9 forcing cycles: lunar moonlight and storms (surge, sediment resuspension, colony breakage). Off by default.
+  weather() {
+    const envs = this.allEnvs;
+    if (P.lunarLight) { const ph = ((this.day % 29.53) + 29.53) % 29.53, mf = (1 - Math.cos(2 * Math.PI * ph / 29.53)) / 2; for (const e of envs) e.moonF = mf; }
+    else if (envs[0].moonF != null) for (const e of envs) delete e.moonF;
+    if (!(P.stormEvery > 0)) { if (this.storm) { this.storm = null; for (const e of envs) e.surge = 1; } return; }
+    if (this.nextStorm == null) this.nextStorm = this.day + P.stormEvery * (0.5 + this.rng.f());
+    if (this.storm && this.day > this.storm.until) { this.storm = null; for (const e of envs) e.surge = 1; this.log('system', 'The storm has passed.'); }
+    if (!this.storm && this.day >= this.nextStorm) {
+      const dur = P.stormDur * (0.6 + 0.8 * this.rng.f());
+      this.storm = { until: this.day + dur, last: this.day };
+      for (const e of envs) e.surge = P.stormSurge;
+      this.nextStorm = this.day + dur - Math.log(1 - this.rng.f() * 0.999) * P.stormEvery;
+      this.log('alarm', `Storm: surge x${P.stormSurge.toFixed(1)} for ${(dur * 24).toFixed(0)} h; sediment lifts and branching colonies break.`);
+    }
+    if (this.storm) {                                     // resuspension: fresh (labile) sediment back to the bed water as detritus
+      const dtd = this.day - this.storm.last; this.storm.last = this.day;
+      const fr = 1 - Math.exp(-P.stormResusp * dtd);
+      if (fr > 0) for (const e of envs) {
+        const L = e.labile();
+        for (let i = 0; i < L.length; i++) {
+          const c = e.ter.bedCell[i]; if (c < 0) continue;
+          const m = Math.min(L[i], e.SOC[i]) * fr;           // mmol C m⁻² of bed
+          if (!(m > 0)) continue;
+          L[i] -= m; e.SOC[i] -= m; e.dep.DET[c] += m * DX * e.LZs;   // deposits are mmol: bed area DX x section depth
+        }
+      }
     }
   }
 

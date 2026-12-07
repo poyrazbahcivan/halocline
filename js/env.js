@@ -213,7 +213,7 @@ export class Environment {
     // momentum sources
     const js = this.jetScale ?? 1;                       // M9: the return jet spreads across the depth, weaker away from the back
     if (js > 0 && P.pumpOn && P.pumpVel > 0) {
-      const a = P.pumpAngle * Math.PI / 180, ju = Math.cos(a) * P.pumpVel * js, jv = Math.sin(a) * P.pumpVel * js;
+      const a = P.pumpAngle * Math.PI / 180, ju = Math.cos(a) * P.pumpVel * js * (this.surge || 1), jv = Math.sin(a) * P.pumpVel * js * (this.surge || 1);
       const nx = EQUIP.nozzle.x, ny = EQUIP.nozzle.y;
       for (let j = 0; j < NY; j++) for (let i = 0; i < 8; i++) {
         const c = i + j * NX; if (solid[c]) continue;
@@ -495,7 +495,7 @@ export class Environment {
   computeLight(hour) {
     const lvl = this.lampLevel(hour);
     this.lightLevel = lvl;
-    const I0 = P.lampPAR * lvl + P.moonPAR * (1 - lvl);
+    const I0 = P.lampPAR * lvl + P.moonPAR * (this.moonF ?? 1) * (1 - lvl);   // moonF: lunar phase (sim.forcing)
     this.surfacePAR = I0;
     const F = this.f;
     for (let i = 0; i < NX; i++) {
