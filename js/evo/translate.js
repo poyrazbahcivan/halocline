@@ -164,6 +164,17 @@ export const NEURON_A = 6.25, NEURON_EXP = 0.6;   // calibrated: 7 g goby founde
 export const hiddenCap = (cf, Mg) => Math.round(NEURON_A * Math.pow(Math.max(0, cf * Mg * 1000), NEURON_EXP));
 export const cnsGene = f => f <= 0 ? 0 : Math.max(0.02, Math.min(1, Math.log10(f / 1e-4) / 3));
 export const cnsFrac = c => !(c >= 0.02) ? 0 : 1e-4 * Math.pow(10, 3 * c);
+// Mucus signature (P6 sting tolerance): axis field `muc` in [0,1], the chemistry of the animal's surface mucus. A
+// stinging host does not fire at a toucher whose signature lies within P.stingTol of its own; anemonefish are protected
+// by mucus that mimics or lacks the host's discharge cue (Mebs 2009). Founders start evenly spread, so at the start
+// only conspecifics are tolerated; a guest lineage gains shelter only by evolving toward a host's signature.
+const MUC_KEYS = Object.keys(CNS_FRAC);
+export const mucFounder = key => { const i = MUC_KEYS.indexOf(key); return i < 0 ? null : (i + 0.5) / MUC_KEYS.length; };
+export function addMuc(h, key) {
+  const i = h.findIndex(g => g.t === 'axis'), v = mucFounder(key);
+  if (i < 0 || h[i].muc !== undefined || v === null) return 0;
+  h[i] = { ...h[i], muc: v }; return 1;
+}
 export function addCNS(h, key) {
   const i = h.findIndex(g => g.t === 'axis'), v = CNS_FRAC[key];
   if (i < 0 || h[i].cns !== undefined || v === undefined) return 0;

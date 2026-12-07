@@ -111,6 +111,7 @@ export function express(g) {
       for (const f of NUM[ga.t]) e[f] = 0.5 * (ga[f] + gb[f]);
       if (ga.t === 'axis' && (ga.gate !== undefined || gb.gate !== undefined)) e.gate = 0.5 * ((ga.gate ?? gb.gate) + (gb.gate ?? ga.gate));
       if (ga.t === 'axis' && (ga.cns !== undefined || gb.cns !== undefined)) e.cns = 0.5 * ((ga.cns ?? gb.cns) + (gb.cns ?? ga.cns));
+      if (ga.t === 'axis' && (ga.muc !== undefined || gb.muc !== undefined)) e.muc = 0.5 * ((ga.muc ?? gb.muc) + (gb.muc ?? ga.muc));
       if (ga.t === 'node') { e.act = ga.act; if (ga.tauS !== undefined || gb.tauS !== undefined) e.tauS = Math.sqrt((ga.tauS ?? gb.tauS) * (gb.tauS ?? ga.tauS)); }
       if (ga.t === 'hox') e.tgt = ga.on ? ga.tgt : gb.tgt;
     }
@@ -212,6 +213,7 @@ export function mutate(h, rng, innov, ports, mult = 1) {
       // the legacy-gate gene (P5, organ genomes only) takes a quarter of the axis point mutations; module genomes have
       // no gate, so their random stream is unchanged
       if (g.gate !== undefined && rng.f() < 0.25) g.gate = clamp01(nudge(g.gate, rng, 1));
+      else if (g.muc !== undefined && rng.f() < 0.15) g.muc = clamp01(nudge(g.muc, rng, 1));   // mucus signature (P6 sting tolerance)
       else if (g.cns !== undefined && g.cns >= 0.02 && rng.f() < 0.2) g.cns = Math.max(0.02, clamp01(nudge(g.cns, rng, 1)));   // CNS size (P5); a lost nervous system does not re-evolve by drift
       else { const f = rng.pick(NUM.axis); g[f] = clamp01(nudge(g[f], rng, 1)); }
     }

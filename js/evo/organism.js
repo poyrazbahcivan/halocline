@@ -7,7 +7,7 @@ import { biomech, abilities } from './biomech.js';
 import { biomech2, organDescriptors } from './biomech2.js';
 import { organVector } from './organ.js';
 import { compileOrgan, ROLE, O, morphVectorOrgans } from './morph.js';
-import { migrateDev, addFishSenses, addGate, placeFins, addCNS } from './translate.js';
+import { migrateDev, addFishSenses, addGate, placeFins, addCNS, addMuc } from './translate.js';
 import { P } from '../params.js';
 import { seedOrganTypes } from '../organ-types.js';
 import { buildBrain } from './brain.js';
@@ -17,7 +17,7 @@ export { Innovation };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 /** Founder: give genome g the developmental genome of body template `key` (if one exists). */
-export function attachFounderDev(g, key, rng) { if (BODY_TEMPLATES[key]) { g.dev = P.organGenomes ? migrateDev(founderDevGenome(key, rng)) : founderDevGenome(key, rng); if (P.organGenomes) { addCNS(g.dev.a, key); addCNS(g.dev.b, key); } } return g; }
+export function attachFounderDev(g, key, rng) { if (BODY_TEMPLATES[key]) { g.dev = P.organGenomes ? migrateDev(founderDevGenome(key, rng)) : founderDevGenome(key, rng); if (P.organGenomes) { addCNS(g.dev.a, key); addCNS(g.dev.b, key); addMuc(g.dev.a, key); addMuc(g.dev.b, key); } } return g; }
 const hasModules = dev => dev.a.some(g => g.t === 'mod' && g.k !== 0) || dev.b.some(g => g.t === 'mod' && g.k !== 0);
 
 /** Offspring developmental genome from two parent genomes (either may lack g.dev: older saved fish). */
@@ -165,7 +165,7 @@ export function addCNSTank(sim, FOUNDERS) {
     const F = s && FOUNDERS.find(F => F.genus === s.genus && F.epithet === s.epithet); const k = F ? F.key : null; keyOf.set(id, k); return k; };
   for (const f of [...sim.biota.fish, ...sim.biota.eggs]) {
     if (!f.g?.dev || !f.g.dev.a.some(g => g.t === 'org')) continue;
-    const k = key(f.sp); if (k && addCNS(f.g.dev.a, k) + addCNS(f.g.dev.b, k)) n++;
+    const k = key(f.sp); if (k && addCNS(f.g.dev.a, k) + addCNS(f.g.dev.b, k) + addMuc(f.g.dev.a, k) + addMuc(f.g.dev.b, k)) n++;
   }
   return n;
 }

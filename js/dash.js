@@ -9,7 +9,7 @@ const VAR = { T: '#e8ab84', pH: '#a3b8ef', O2: '#7fcfc4', O2sat: '#7fcfc4', NH4:
 const TIS = { MUS: '#e88a76', MIN: '#dfe8e6', EPI: '#c9b08a', CHR: '#e3b3c8', PHO: '#e7d48c', CHE: '#a9cc8d', MEC: '#8fc1d8', CIL: '#7fcfc4', GLA: '#c8a2e0', SYM: '#93d1a0', LIN: '#a3b8ef', NRV: '#f2d59b' };
 const SRC = { zoo: '#8fc1d8', plant: '#93d1a0', turf: '#a9cc8d', det: '#c9b08a', pellet: '#e7d48c', corpse: '#a6b2b4', parasite: '#c8a2e0' };
 const SRC_TL = { plant: 1, turf: 1, det: 1, pellet: 1.4, zoo: 2.3, corpse: 2.6, parasite: 3 };
-const CAUSE = { predation: '#e88a76', starvation: '#d6c48a', senescence: '#a6b2b4', background: '#8fc1d8', hypoxia: '#7fcfc4', disease: '#c8a2e0', poisoned: '#a9cc8d', ammonia: '#e3b3c8', thermal: '#e8ab84' };
+const CAUSE = { predation: '#e88a76', starvation: '#d6c48a', senescence: '#a6b2b4', background: '#8fc1d8', hypoxia: '#7fcfc4', disease: '#c8a2e0', poisoned: '#a9cc8d', stung: '#e7d48c', ammonia: '#e3b3c8', thermal: '#e8ab84' };
 const CLU = ['#e8ab84', '#7fcfc4', '#a3b8ef', '#e7d48c', '#c8a2e0', '#a9cc8d', '#e3b3c8', '#8fc1d8'];
 const BEH_F = ['speed', 'turning', 'climb', 'height', 'neighbours', 'near object', 'looming', 'feeding', 'light', 'touch'];
 let D = null, SP = new Map();
@@ -349,9 +349,11 @@ function lifespans() {
 function parasites() {
   const { g, w, h, cv } = cvs('#p-par canvas'), P = D.parasites, pad = 34;
   g.font = MONO; g.fillStyle = MUTE; g.fillText(`free larvae in the tank: ${fmt(P.pool, 0)}`, pad, 14);
-  if (!P.loads.length) { g.fillStyle = FAINT; g.fillText('no host currently carries parasites', pad, 34); return; }
+  if (D.sting) { const st = Object.entries(D.sting.stung).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([sp, n]) => `${spName(+sp).split(' ')[0]} ${n}`).join(' · '), sh = Object.values(D.sting.shelter).reduce((a, b) => a + b, 0);
+    g.fillStyle = FAINT; g.fillText(`stung by hosts, last 6 h: ${st || 'none'}  ·  sheltering guests: ${sh}`, pad, 30); }
+  if (!P.loads.length) { g.fillStyle = FAINT; g.fillText('no host currently carries parasites', pad, 48); return; }
   const xm = Math.max(...P.loads.map(l => l[2])), ym = Math.max(...P.loads.map(l => l[1]));
-  const X = v => pad + v / xm * (w - pad - 10), Y = v => h - pad - Math.sqrt(v / ym) * (h - pad - 26);
+  const X = v => pad + v / xm * (w - pad - 10), Y = v => h - pad - Math.sqrt(v / ym) * (h - pad - 48);
   g.strokeStyle = HAIR; g.beginPath(); g.moveTo(pad, 22); g.lineTo(pad, h - pad); g.lineTo(w - 6, h - pad); g.stroke();
   g.fillStyle = FAINT; g.fillText('host length, mm', w - 110, h - 10); g.fillText(fmt(ym, 1), 4, Y(ym) + 4); g.fillText(fmt(xm, 0), X(xm) - 14, h - pad + 13);
   for (const [sp, n, L] of P.loads) { const x = X(L), y = Y(n); g.fillStyle = rgba(spCol(sp), 0.75); g.beginPath(); g.arc(x, y, 2.6, 0, Math.PI * 2); g.fill(); hit(cv, x, y, 4, `${em(spName(sp))}<br>${fmt(n, 1)} parasites · ${L} mm`); }

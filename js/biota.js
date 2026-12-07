@@ -48,7 +48,7 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
-export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null };
+export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null };
 const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
@@ -714,6 +714,42 @@ export class Biota {
     const cnsM = f.cnsF !== null && r.cns !== undefined ? (1 + 9 * f.cnsF) / (1 + 9 * r.cns) : 1;
     f.brainMult = clamp((1 + P.brainFrac * (e / ref - 1)) * cnsM, 0.5, 2);
   }
+  /** Mucus signature (P6), expressed from the axis gene; null for animals without one (never tolerated by other species). */
+  mucOf(f) {
+    if (f._muc !== undefined) return f._muc;
+    const ax = f.g?.dev ? devExpress(f.g.dev).find(q => q.t === 'axis') : null, v = ax && ax.muc !== undefined ? ax.muc : null;
+    Object.defineProperty(f, '_muc', { value: v, writable: true, enumerable: false, configurable: true });
+    return v;
+  }
+  /** Stinging hosts (P6, master plan F): a sessile animal with stinging organs fires at every mobile animal of another
+   *  species inside its tentacle reach, unless the toucher's mucus signature lies within P.stingTol of its own
+   *  (Mebs 2009). One discharge per contact bout (P.stingRefr); dose ∝ sting², falls with body size and armour; it is pain, so brains can learn to keep out. Predators that
+   *  chase prey into the zone are stung too, which is all the shelter value there is: nothing else is coded. */
+  stingPass(dts, day) {
+    const g = this._g; if (!g) return;
+    const fish = this.fish;
+    for (let n = 0; n < fish.length; n++) {
+      const h = fish[n];
+      if (h.dead || !h.sessile || !h.cap || !(h.cap.sting > 0.15)) continue;
+      const R = 0.5 * h.L + 0.01, mh = this.mucOf(h), s2 = h.cap.sting * h.cap.sting;
+      const cx = clamp(Math.floor(h.x / HC), 0, HX - 1), cy = clamp(Math.floor(h.y / HC), 0, HY - 1);
+      for (let yy = Math.max(0, cy - 1); yy <= Math.min(HY - 1, cy + 1); yy++) for (let xx = Math.max(0, cx - 1); xx <= Math.min(HX - 1, cx + 1); xx++) {
+        const c = xx + yy * HX;
+        for (let k = g.start[c]; k < g.start[c + 1]; k++) {
+          const o = g.ord[k];
+          if (!o || o === h || o.dead || o.sessile || o.sp === h.sp) continue;
+          const dx = o.x - h.x, dy = o.y - h.y, dz = o.z - h.z, r = R + 0.5 * o.L;
+          if (dx * dx + dy * dy + dz * dz > r * r) continue;
+          const mo = this.mucOf(o);
+          if (mh !== null && mo !== null && Math.abs(mo - mh) < P.stingTol) { o.shelterDay = day; continue; }
+          if (o.stungDay != null && day - o.stungDay < P.stingRefr) continue;   // spent nematocysts: one discharge per contact bout
+          const arm = o.cap ? o.cap.armour || 0 : 0;
+          const dmg = P.stingDmg * s2 * (1 - 0.8 * Math.min(1, arm)) * Math.min(3, 0.03 / Math.max(0.003, o.L));
+          o.health -= dmg; o.pain = Math.min(1, o.pain + 4 * dmg + 0.2 * h.cap.sting); o.stungDay = day;
+        }
+      }
+    }
+  }
   /** CNS size gene (P5): neuron capacity from the adult nerve mass (b.hCap), set before the brain's first decision. */
   cnsInit(f) {
     const def = v => ({ value: v, writable: true, enumerable: false, configurable: true });
@@ -966,6 +1002,7 @@ export class Biota {
     // ectoparasite larval pool (P6): benthic between meals; dies at parMort d^-1, gains immigrants (live rock, water
     // changes) at parImm d^-1; offspring of fed parasites were added when they dropped off their hosts (physiology)
     if (P.parOn) { const ps = this.sim.parasites || (this.sim.parasites = { pool: P.parImm }); const dd = dts0 / 86400; ps.pool += (P.parImm - P.parMort * ps.pool) * dd; }
+    if (P.stingOn) this.stingPass(dts0, day);
     // remove the dead
     let w = 0;
     for (let n = 0; n < fish.length; n++) { const f = fish[n]; if (!f.dead) fish[w++] = f; }
@@ -1313,7 +1350,7 @@ export class Biota {
     if (dmg > 0) { f.health -= dmg * dtd; f.pain = Math.min(1, f.pain + dmg * dtd * 4); }
     else f.health = Math.min(1, f.health + 0.25 * dtd * clamp(f.E / (cap + 1e-9) * 3, 0, 1));
     f.pain *= Math.exp(-3 * dtd);
-    if (f.health <= 0) { this.kill(f, cause || (f.poisonDay !== undefined && day - f.poisonDay < 0.5 ? 'poisoned' : 'starvation'), day, true); return; }
+    if (f.health <= 0) { this.kill(f, cause || (f.stungDay != null && day - f.stungDay < 0.1 ? 'stung' : f.poisonDay != null && day - f.poisonDay < 0.5 ? 'poisoned' : 'starvation'), day, true); return; }
     // ---- ageing and maturation
     f.age += dtd;
     // maturation reaction norm: the size threshold relaxes with age past the genetic age at maturity
