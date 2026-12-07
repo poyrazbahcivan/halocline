@@ -76,3 +76,31 @@ export function plantColour(type, g) {
   if (g.calc > 0.05) c = c.map((v, i) => v + ([0.72, 0.78, 0.66][i] - v) * 0.45 * g.calc);   // chalky calcified thallus
   return c;
 }
+
+/** Genetic distance between two shoots: summed absolute trait difference (0..9). */
+export function plantDist(a, b) { let d = 0; for (const k of PLANT_TRAITS) d += Math.abs(a[k] - b[k]); return d; }
+
+/** Plant varieties: shoots of one form grouped by genome (DP-means style: a shoot farther than plantIso from every
+ *  centroid founds a new group (radius = half the compatibility distance); two refinement passes). A variety needs >= 3 shoots. Returns
+ *  [{type, n, g (centroid)}], sorted by form then size. Observation only. */
+export function plantVarieties(plants, iso = (P.plantIso ?? 1.2) * 0.5) {   // radius around a centroid: half the compatibility distance
+  const out = [];
+  for (let t = 0; t < PLANT_FORMS.length; t++) {
+    const ps = plants.filter(p => p.type === t && p.g).sort((a, b) => a.id - b.id);
+    if (!ps.length) continue;
+    let C = [{ ...ps[0].g }];
+    for (let pass = 0; pass < 3; pass++) {
+      const sum = C.map(() => ({ n: 0, g: Object.fromEntries(PLANT_TRAITS.map(k => [k, 0])) }));
+      for (const p of ps) {
+        let bi = -1, bd = iso;
+        for (let i = 0; i < C.length; i++) { const d = plantDist(p.g, C[i]); if (d < bd) { bd = d; bi = i; } }
+        if (bi < 0) { C.push({ ...p.g }); sum.push({ n: 0, g: Object.fromEntries(PLANT_TRAITS.map(k => [k, 0])) }); bi = C.length - 1; }
+        sum[bi].n++; for (const k of PLANT_TRAITS) sum[bi].g[k] += p.g[k];
+      }
+      const keep = sum.map((s, i) => [s, i]).filter(([s]) => s.n > 0);
+      C = keep.map(([s]) => Object.fromEntries(PLANT_TRAITS.map(k => [k, s.g[k] / s.n])));
+      if (pass === 2) for (const [s] of keep) if (s.n >= 3) out.push({ type: t, n: s.n, g: Object.fromEntries(PLANT_TRAITS.map(k => [k, +(s.g[k] / s.n).toFixed(3)])) });
+    }
+  }
+  return out.sort((a, b) => a.type - b.type || b.n - a.n);
+}

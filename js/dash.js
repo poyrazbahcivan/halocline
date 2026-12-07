@@ -386,6 +386,44 @@ function parasites() {
   for (const [sp, n, L] of P.loads) { const x = X(L), y = Y(n); g.fillStyle = rgba(spCol(sp), 0.75); g.beginPath(); g.arc(x, y, 2.6, 0, Math.PI * 2); g.fill(); hit(cv, x, y, 4, `${em(spName(sp))}<br>${fmt(n, 1)} parasites · ${L} mm`); }
 }
 
+// ---------------------------------------------------------------- balance: diversity, epidemics, plant bed
+let BWIN = 300;
+function balance() {
+  const Bl = D.balance; if (!Bl) { $('#balS').innerHTML = '<p class="note">Waiting for the engine to export balance data.</p>'; return; }
+  $('#bchips').innerHTML = [[30, 'last 30 days'], [300, 'last 300 days'], [1e9, 'all time']].map(([v, l]) => `<button class="${BWIN === v ? 'on' : ''}" data-bw="${v}">${l}</button>`).join('');
+  const { g, w, h, cv } = cvs('#p-bal canvas'), pad = 40, top = 14, bot = h - 26;
+  const H = Bl.hist.filter(r => r[0] >= D.day - BWIN);
+  if (H.length > 1) {
+    const t0 = H[0][0], t1 = H[H.length - 1][0], X = t => pad + (t - t0) / Math.max(1e-6, t1 - t0) * (w - pad - 44);
+    const em = Math.max(4, ...H.map(r => r[3])), Y = v => bot - v / em * (bot - top), Yd = v => bot - v * (bot - top);
+    g.strokeStyle = HAIR; g.beginPath(); g.moveTo(pad, top); g.lineTo(pad, bot); g.lineTo(w - 44, bot); g.stroke();
+    g.font = MONO; g.fillStyle = FAINT;
+    for (const v of [1, Math.round(em / 2), em]) { g.fillText(String(v), 8, Y(v) + 4); g.strokeStyle = HAIR; g.beginPath(); g.moveTo(pad, Y(v)); g.lineTo(w - 44, Y(v)); g.stroke(); }
+    for (const v of [0.5, 1]) g.fillText(fmt(v * 100, 0) + '%', w - 38, Yd(v) + 4);
+    g.fillText('day ' + fmt(t0, 0), pad, h - 8); g.fillText('day ' + fmt(t1, 0), w - 44 - 60, h - 8);
+    // species present (faint area), effective species (ink line), dominance (warm dashed)
+    g.strokeStyle = 'rgba(143,193,216,.55)'; g.lineWidth = 1; g.setLineDash([1, 3]); g.beginPath(); H.forEach((r, i) => i ? g.lineTo(X(r[0]), Y(r[3])) : g.moveTo(X(r[0]), Y(r[3]))); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); H.forEach((r, i) => i ? g.lineTo(X(r[0]), Y(r[1])) : g.moveTo(X(r[0]), Y(r[1]))); g.stroke();
+    g.strokeStyle = '#e0a458'; g.lineWidth = 1.4; g.setLineDash([4, 3]); g.beginPath(); H.forEach((r, i) => i ? g.lineTo(X(r[0]), Yd(r[2])) : g.moveTo(X(r[0]), Yd(r[2]))); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+    const L = H[H.length - 1]; hit(cv, X(L[0]), Y(L[1]), 8, `now: ${fmt(L[1], 1)} effective species of ${L[3]} present<br>the commonest is ${fmt(L[2] * 100, 0)} % of all animals`);
+    for (let i = 0; i < H.length; i += Math.max(1, Math.floor(H.length / 60))) { const r = H[i]; hit(cv, X(r[0]), Y(r[1]), 6, `day ${fmt(r[0], 1)}<br>${fmt(r[1], 1)} effective species · ${r[3]} present<br>commonest ${fmt(r[2] * 100, 0)} %`); }
+    legend($('#p-bal'), [[INK, 'effective number of species'], ['rgba(143,193,216,.5)', 'species present'], ['#e0a458', 'share of the commonest (right axis)']]);
+  }
+  // epidemics
+  const act = Bl.strains.slice().sort((a, b) => b.n - a.n), ended = Bl.ended.slice().reverse();
+  const dead = sum(Bl.strains.map(s => s.killed)) + sum(Bl.ended.map(s => s.killed));
+  $('#balS').innerHTML = `<h4>Epidemics · one strain, one host species</h4>` +
+    (act.length ? act.slice(0, 7).map(s => `<div class="row"><span class="nm" data-sp="${s.sp}" style="cursor:pointer">${em(esc(spName(s.sp)))}</span><span class="bar" data-tip="${s.n} infected now · peak ${s.peak} · ${s.inf} infected in total · ${s.rec} recovered · ${s.killed} died"><i style="width:${Math.min(100, s.n / Math.max(1, s.peak) * 100)}%;background:${spCol(s.sp)}"></i></span><span class="num">${s.n}</span></div>`).join('') : '<p class="note">No strain is circulating right now.</p>') +
+    (ended.length ? `<p class="note">${plural(ended.length, 'earlier outbreak', 'earlier outbreaks')} burned out; the largest reached ${Math.max(...ended.map(s => s.peak))} animals of ${em(esc(spName(ended.slice().sort((a, b) => b.peak - a.peak)[0].sp)))}. Deaths from these strains: ${dead}.</p>` : '');
+  // plant bed
+  const pm = Math.max(1, ...Bl.plants.map(p => p.n));
+  $('#balP').innerHTML = `<h4>Plant bed · ${sum(Bl.plants.map(p => p.n))} shoots · ${plural(Bl.varieties, 'variety', 'varieties')}</h4>` +
+    Bl.plants.map(p => `<div class="row"><span class="nm" data-tip="${esc(p.what)}">${em(esc(p.name))}</span><span class="bar" data-tip="${p.n} shoots · ${fmt(p.C / 1000, 2)} mol C · ${p.vars} ${p.vars === 1 ? 'variety' : 'varieties'}"><i style="width:${p.n / pm * 100}%;background:#7fb069"></i></span><span class="num">${p.n}</span></div>`).join('') +
+    (Bl.labile != null ? `<p class="note">Fresh detritus on the sand: ${fmt(Bl.labile, 0)} of ${fmt(Bl.soc, 0)} mmol C/m² is still digestible.</p>` : '');
+  const cur = H[H.length - 1], old = H[0];
+  NOW.bal = cur ? `The tank holds ${cur[3]} species, but they count as ${fmt(cur[1], 1)} equally common ones; the commonest is ${fmt(cur[2] * 100, 0)} % of all animals${old && old !== cur ? ` (${fmt(old[2] * 100, 0)} % at the start of this window)` : ''}. ${act.length ? `${plural(act.length, 'strain is', 'strains are')} circulating, the largest in ${sp$(act[0].sp)}.` : 'No epidemic is running.'} ${plural(Bl.varieties, 'plant variety', 'plant varieties')} across ${Bl.plants.filter(p => p.n).length} forms.` : '';
+}
+
 // ---------------------------------------------------------------- genetics (dumbbells)
 function genetics() {
   const { g, w, h, cv } = cvs('#p-gen canvas'), G = D.genetics.filter(x => x.g), pad = 96, rh = Math.min(30, (h - 30) / Math.max(1, G.length));
@@ -492,6 +530,8 @@ const READ = {
   'p-organs': { how: 'The observatory groups every organ in the tank by shape and tissue into types. Grey cards are forms the founders started with; green cards are forms evolution invented later. A type counts as established once at least 5 % of animals have carried it for 30 days. The star shape is the type\'s fingerprint.',
     now: () => { const T = D.organTypes || []; const nw = T.filter(t => !t.founder), est = nw.filter(t => t.est !== null), last = nw.slice().sort((a, b) => b.first - a.first)[0];
       return `${plural(T.length, 'organ type')} recorded, ${nw.length} of them new inventions${est.length ? `, ${est.length} established` : ''}.${last ? ` Most recent: "${esc(last.label)}", first seen on day ${fmt(last.first, 0)}.` : ''}`; } },
+  'p-bal': { how: 'The white line is the effective number of species: how many equally common species would give the same diversity (the exponential of Shannon\'s index). With 17 species where one makes up most animals it can be as low as 3. The dashed line is the share of the single commonest species. Real reefs stay diverse because whatever becomes common attracts its own enemies: diseases that only spread in crowds, predators that learn to hunt it, and its own leftovers running out. The lists show the strains now circulating (each infects one species only) and the plant forms on the sand.',
+    now: () => NOW.bal || '' },
   'p-field': { how: 'A vertical slice through the tank: left to right is the tank\'s length, bottom to top is sand to surface. Rock is the checkered grey. Choose a quantity with the chips; pale colours are high values, dark ones low. Every dot is an animal in its species colour (squares are fixed to the reef). Point anywhere for the exact value.',
     now: () => NOW.field || '' },
   'p-web': { how: 'Squares along the bottom are food sources: algae, turf, detritus, plankton, carcasses. Circles are species, raised by trophic level (1 eats plants, 2 eats plant eaters, and so on). Each line is energy flowing from food to eater; wider lines carry more energy per day. Circle size is the species\' total biomass.',
@@ -844,7 +884,7 @@ $('#guideBtn').onclick = () => { $('#guide').hidden = !$('#guide').hidden; };
 $('#guideX').onclick = () => { $('#guide').hidden = true; };
 
 // ================================================================ views, routing, events
-const VIEWS = { overview: [story, vitals, cast, stream], specimens: [specimens], evolution: [tree, traits, tissue, organs], ecosystem: [field, web, chem, deaths, lifespans, parasites],
+const VIEWS = { overview: [story, vitals, cast, stream], specimens: [specimens], evolution: [tree, traits, tissue, organs], ecosystem: [balance, field, web, chem, deaths, lifespans, parasites],
   minds: [brain, brains, behav, info], genetics: [genetics, selection], ledger: [table] };
 let VIEW = 'overview';
 function route() {
@@ -863,11 +903,12 @@ addEventListener('hashchange', route);
 $('#mode').onclick = e => { const m = e.target.dataset.m; if (!m) return; document.body.className = m; document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); localStorage.setItem('obsMode', m); render(); };
 { const m = localStorage.getItem('obsMode'); if (m) { document.body.className = m; document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); } }
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-sp],[data-pick],[data-role],[data-t],[data-o],[data-c]'); if (!t) return;
+  const t = e.target.closest('[data-sp],[data-pick],[data-role],[data-t],[data-o],[data-c],[data-bw]'); if (!t) return;
   if (t.dataset.pick) { SPID = +t.dataset.pick; CUR = null; ROLE = 'typical'; history.replaceState(null, '', `#/specimens/${SPID}`); specimens(); return; }
   if (t.dataset.sp && !t.closest('#spc')) { openSpecies(+t.dataset.sp); return; }
   if (t.dataset.role) { ROLE = t.dataset.role; specimens(); return; }
   if (t.dataset.t) { TAB = t.dataset.t; inspector(); return; }
+  if (t.dataset.bw) { BWIN = +t.dataset.bw; balance(); return; }
   if (t.dataset.o !== undefined) { const i = +t.dataset.o; ORG = ORG === i ? -1 : i; VIEWER && VIEWER.highlight(ORG); inspector(); return; }
   if (t.dataset.c && VIEWER) {
     const c = t.dataset.c;

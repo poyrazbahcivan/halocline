@@ -8,6 +8,7 @@ import { express as devExpress } from './evo/genome.js';
 import { develop as devDevelop } from './evo/develop.js';
 import { nameClusters } from './behaviour.js';
 import { infoSummary } from './observe/info.js';
+import { PLANT_FORMS, plantVarieties } from './flora.js';
 
 const r = (x, d = 3) => (Number.isFinite(x) ? +x.toFixed(d) : null);
 const hex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('') : c;
@@ -72,6 +73,21 @@ export function dashExport(sim, extra = {}) {
   out.sting = { stung: stg, shelter: shl };
   out.info = infoSummary(sim); out.displaying = live.filter(f => f.disp > 0.05).length;
   out.parasites = { pool: r(sim.parasites?.pool, 1), loads: live.filter(f => !f.sessile && f.par > 0.05).slice(0, 600).map(f => [f.sp, r(f.par, 2), r(f.L * 1000, 0)]) };
+  // ---- balance: diversity, dominance, host-specific epidemics, plant forms and varieties, detritus food (2026-12-07)
+  {
+    const B = sim.biota, env = sim.env, Hs = cs => { const n = cs.reduce((a, b) => a + b, 0); let h = 0; for (const v of cs) if (v > 0) h -= v / n * Math.log(v / n); return h; };
+    const hist = [], pop = sim.analytics.pop || [], step = Math.max(1, Math.floor(pop.length / 400));
+    for (let i = 0; i < pop.length; i += step) { const cs = Object.values(pop[i].c), n = cs.reduce((a, b) => a + b, 0); hist.push([r(pop[i].t, 2), r(Math.exp(Hs(cs)), 2), n ? r(Math.max(...cs) / n, 3) : 0, cs.length]); }
+    const SL = env.labile ? env.labile() : null; let soc = 0, socl = 0; for (let i = 0; i < env.SOC.length; i++) { soc += env.SOC[i]; socl += SL ? SL[i] : 0; }
+    const vars = plantVarieties(B.plants);
+    out.balance = {
+      hist, plantHist: (B.plantLog || []).slice(-400),
+      strains: (B.strains || []).map(s => ({ id: s.id, sp: s.sp, n: s.n, peak: s.peak, inf: s.inf, rec: s.rec, killed: s.killed, vir: r(s.vir, 3), born: r(s.born, 1) })),
+      ended: (B.strainHist || []).slice(-30).map(s => ({ id: s.id, sp: s.sp, born: r(s.born, 1), end: r(s.end, 1), peak: s.peak, inf: s.inf, killed: s.killed })),
+      plants: PLANT_FORMS.map((F, t) => { const ps = B.plants.filter(p => p.type === t); return { name: F.name, what: F.what, n: ps.length, C: r(ps.reduce((a, p) => a + p.C, 0), 0), vars: vars.filter(v => v.type === t).length }; }),
+      varieties: vars.length, soc: r(soc / env.SOC.length, 0), labile: SL ? r(socl / SL.length, 1) : null,
+    };
+  }
   if (sim.orgTypes) out.organTypes = sim.orgTypes.types.slice(0, 80).map(t => ({ id: t.id, label: t.label, founder: t.founder, first: r(t.first, 1), carriers: t.carriers, peak: t.peak, est: t.est === null ? null : r(t.est, 1), v: t.v.map(x => r(x, 3)) }));
   // ---- spatial: water fields (x-y section) and animal positions
   const solid = E.solid ? Array.from(E.solid.slice(0, NX * NY)) : [];
