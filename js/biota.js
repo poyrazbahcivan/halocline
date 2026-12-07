@@ -48,7 +48,7 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
-export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0 };
+export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0 };
 const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
@@ -1207,7 +1207,7 @@ export class Biota {
           if (tox > 0.02) {
             const dose = tox * Math.min(1, prey.M / Math.max(1e-4, f.M));
             f.health -= 0.4 * dose; f.pain = Math.min(1, f.pain + tox);
-            learnAversion(f, prey.ph.hue, tox, prey.conspic, day);
+            if (P.aversionOn) learnAversion(f, prey.ph.hue, tox, prey.conspic, day);
             f.poisonDay = day;                                     // a death from this health loss is logged as poisoning
           }
           this.kill(prey, 'predation', day, false);
