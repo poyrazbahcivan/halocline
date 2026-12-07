@@ -1037,9 +1037,20 @@ function header() {
     ['Speed', fmt(D.daysPerHour, 1) + ' d/h', 'Simulated days per real hour.']];
   $('#kpis').innerHTML = k.map(([a, b, t]) => `<div class="kpi"${t ? ` data-tip="${esc(t)}"` : ''}><b>${b}</b><small>${a}</small></div>`).join('');
 }
+// alarm strip: the tank is in trouble (crash, waterborne epidemic, lineages replaced by restocks)
+function alarms() {
+  const el = $('#alarm'), out = [], P = D.pop, tot = p => p ? sum(Object.values(p.c)) : 0;
+  const now = P[P.length - 1]; let then = P[0]; for (const p of P) if (p.t <= D.day - 10) then = p;
+  const a = tot(now), b = tot(then); if (b > 50 && a < 0.75 * b) out.push(`Population down ${fmt((1 - a / b) * 100, 0)} % in 10 days (${b.toLocaleString()} to ${a.toLocaleString()}).`);
+  const path = D.diag.PATH; if (path != null && path > 0.5) out.push(`Waterborne pathogen at ${fmt(path, path > 10 ? 0 : 1)} units (warning above 0.5): it infects every species and kills eggs.`);
+  const g0 = D.species.filter(s => s.gen === 0 && !/restock/i.test(SP.get(s.id)?.name || '')).length; if (D.species.length && g0 >= D.species.length / 2) out.push(`${g0} of ${D.species.length} species are founder restocks (generation 0): their evolved lineages died out.`);
+  const H = D.diag.H2S; if (H != null && H > 100) out.push(`Sediment sulfide high (${fmt(H, 0)} mmol/m²): carcasses rotting faster than the sand can oxidise them.`);
+  el.hidden = !out.length; el.innerHTML = out.length ? `<b>Tank in trouble</b> ${out.map(t => `<span>${t}</span>`).join('')}` : '';
+}
 function render() {
   if (!D) return;
   try { header(); } catch (e) { console.error(e); }
+  try { alarms(); } catch (e) { console.error(e); }
   for (const p of VIEWS[VIEW]) { try { p(); } catch (e) { console.error(p.name, e); } }
   readings();
   if (!render.again) requestAnimationFrame(() => {
