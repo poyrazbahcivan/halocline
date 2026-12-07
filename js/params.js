@@ -213,6 +213,7 @@ const R = [
   ['parFec', 'Disease', 'Larvae per fed parasite', 'larvae', 2, 0, 10, 0.1, 'Net larvae returned to the pool per parasite that completes a meal.'],
   ['parMort', 'Disease', 'Larval mortality', 'd⁻¹', 0.5, 0.01, 5, 0.01, 'Death rate of unattached larvae.'],
   ['parImm', 'Disease', 'Larval immigration', 'larvae d⁻¹', 5, 0, 200, 1, 'Larvae arriving with live rock and water changes.'],
+  ['spaceOn', 'Disease', 'Space competition (P6)', '', 1, 0, 1, 1, 'Sessile animals shade shorter neighbours, sting touching ones, and larvae avoid occupied rock.'],
   ['stingOn', 'Disease', 'Stinging hosts (P6)', '', 1, 0, 1, 1, 'Sessile animals with stinging organs fire at any non-tolerated animal inside their reach.'],
   ['stingDmg', 'Disease', 'Sting dose', '', 0.08, 0, 0.5, 0.005, 'Health lost per discharge of a full-strength stinger (∝ sting²) on a 3 cm unarmoured animal; smaller animals suffer more.'],
   ['stingRefr', 'Disease', 'Discharge interval', 'd', 0.02, 0.002, 0.2, 0.002, 'A toucher is stung again only after this long in contact: fired nematocysts are spent and replaced.'],

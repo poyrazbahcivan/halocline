@@ -48,7 +48,7 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
-export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null };
+export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0 };
 const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
@@ -93,13 +93,23 @@ export class Biota {
       const x = e.larva ? 0.1 + r.f() * (LX - 0.2) : clamp(f.x + (r.f() - 0.5) * 0.2, 0.05, LX - 0.05);
       const y = 0.1 + r.f() * (LY * 0.7);
       const k = bn ? bn.near(x, y, 0.15) : -1;
-      const sc = k >= 0 ? bn.cca[k] + 0.2 * (1 - bn.turf[k] / P.turfMax) + 0.05 * r.f() : r.f() * 0.05;
+      const sc = (k >= 0 ? bn.cca[k] + 0.2 * (1 - bn.turf[k] / P.turfMax) + 0.05 * r.f() : r.f() * 0.05) - (P.spaceOn ? 0.5 * this.occupied(x, y) : 0);
       if (sc > bs) { bs = sc; if (k >= 0) { const c = bn.cell[k]; bx = (c % NX + 0.5) * DX; by = (Math.floor(c / NX) + 0.9) * DX; } else { bx = x; by = y; } }
     }
     f.x = bx; f.y = by; f.z = 0.1 + r.f() * (LZ - 0.2); f.anchored = false;
     this.settle(f);
   }
 
+  /** Fraction of a settling spot already covered by a sessile animal (0..1), from the last spatial hash (P6 space). */
+  occupied(x, y) {
+    const g = this._g; if (!g) return 0;
+    let o = 0; const cx = clamp(Math.floor(x / HC), 0, HX - 1), cy = clamp(Math.floor(y / HC), 0, HY - 1);
+    for (let yy = Math.max(0, cy - 1); yy <= Math.min(HY - 1, cy + 1); yy++) for (let xx = Math.max(0, cx - 1); xx <= Math.min(HX - 1, cx + 1); xx++) {
+      const c = xx + yy * HX;
+      for (let k = g.start[c]; k < g.start[c + 1]; k++) { const a = g.ord[k]; if (!a || a.dead || !a.sessile) continue; const d = Math.hypot(a.x - x, a.y - y), R = 0.5 * a.L + 0.01; if (d < R) o = Math.max(o, 1 - d / R); }
+    }
+    return o;
+  }
   /** Sessile bodies attach to the first hard or sandy surface below them (larval settlement). */
   settle(f) {
     const env = this.env, ter = this.ter;
@@ -728,6 +738,21 @@ export class Biota {
   stingPass(dts, day) {
     const g = this._g; if (!g) return;
     const fish = this.fish;
+    // overgrowth by shading (P6 space): a sessile animal whose crown stands above a touching neighbour's takes its light
+    if (P.spaceOn) for (let n = 0; n < fish.length; n++) {
+      const b = fish[n]; if (!b.sessile || b.dead) continue;
+      let sh = 0; const cx = clamp(Math.floor(b.x / HC), 0, HX - 1), cy = clamp(Math.floor(b.y / HC), 0, HY - 1), top = b.y + 0.5 * b.L;
+      for (let yy = Math.max(0, cy - 1); yy <= Math.min(HY - 1, cy + 1); yy++) for (let xx = Math.max(0, cx - 1); xx <= Math.min(HX - 1, cx + 1); xx++) {
+        const c = xx + yy * HX;
+        for (let k = g.start[c]; k < g.start[c + 1]; k++) {
+          const a = g.ord[k]; if (!a || a === b || a.dead || !a.sessile || a.y + 0.5 * a.L <= top) continue;
+          const reach = 0.5 * (a.L + b.L), dxz = Math.hypot(a.x - b.x, a.z - b.z);
+          if (dxz < reach) sh = Math.max(sh, 0.7 * (1 - dxz / reach) * Math.min(1, (a.y + 0.5 * a.L - top) / (0.5 * b.L)));
+        }
+      }
+      b.shade = sh;
+    }
+    if (!P.stingOn) return;
     for (let n = 0; n < fish.length; n++) {
       const h = fish[n];
       if (h.dead || !h.sessile || !h.cap || !(h.cap.sting > 0.15)) continue;
@@ -737,7 +762,7 @@ export class Biota {
         const c = xx + yy * HX;
         for (let k = g.start[c]; k < g.start[c + 1]; k++) {
           const o = g.ord[k];
-          if (!o || o === h || o.dead || o.sessile || o.sp === h.sp) continue;
+          if (!o || o === h || o.dead || o.sp === h.sp || (o.sessile && !P.spaceOn)) continue;   // sessile neighbours: sweeper aggression (Lang & Chornesky 1990)
           const dx = o.x - h.x, dy = o.y - h.y, dz = o.z - h.z, r = R + 0.5 * o.L;
           if (dx * dx + dy * dy + dz * dz > r * r) continue;
           const mo = this.mucOf(o);
@@ -1002,7 +1027,7 @@ export class Biota {
     // ectoparasite larval pool (P6): benthic between meals; dies at parMort d^-1, gains immigrants (live rock, water
     // changes) at parImm d^-1; offspring of fed parasites were added when they dropped off their hosts (physiology)
     if (P.parOn) { const ps = this.sim.parasites || (this.sim.parasites = { pool: P.parImm }); const dd = dts0 / 86400; ps.pool += (P.parImm - P.parMort * ps.pool) * dd; }
-    if (P.stingOn) this.stingPass(dts0, day);
+    if (P.stingOn || P.spaceOn) this.stingPass(dts0, day);
     // remove the dead
     let w = 0;
     for (let n = 0; n < fish.length; n++) { const f = fish[n]; if (!f.dead) fish[w++] = f; }
@@ -1259,7 +1284,7 @@ export class Biota {
       // symbiont shuffling under stress: the community shifts toward tolerant types
       if (f.bleach > 0.3) f.symTol = Math.min(1, tol + (1 - tol) * 0.05 * f.bleach * dtd);
       else f.symTol = Math.max(0, tol - 0.002 * dtd);                       // slowly back toward productive types
-      const I = this.env.light[c] || 0;
+      const I = (this.env.light[c] || 0) * (1 - (f.shade || 0));   // overtopped by a taller sessile neighbour (P6 space)
       const J = P.symbRate * f.cap.symb * m75 * I / (I + P.symbIk) * (1 - (f.bleach || 0)) * (1 - 0.35 * (f.symTol ?? 0.2)) * dtd;   // J
       if (J > 0) {
         const mol = J / JC, Ff = this.env.f;                                  // mmol C fixed
