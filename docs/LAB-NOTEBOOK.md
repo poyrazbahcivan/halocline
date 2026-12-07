@@ -110,3 +110,7 @@ Rule for every agent (Claude, Codex, Antigravity): write the entry when the resu
 **46. Live epizootic, days 3095-3106.** Observation: waterborne pathogen field 0 -> 70 after the tank sat packed at the 3000 ceiling; animals 3000 -> ~1400; disease deaths mostly Nereidella (208 in 3 d), Lysmatella (73), Halocora (66). Not keeper-triggered. Verdict: finding (density-dependent epizootic); being watched for extinctions.
 
 **47. Clonal fragmentation (colonies), 3-day test.** In progress.
+
+**47 (update). Clonal fragmentation, 3-day test.** Stopped before a result: the CPU package hit 93 °C with the engine, the emergence queue and this test running together (breaks the one-trial rule). Verdict: ABANDONED (thermal), to be rerun when the CPU allows. Code in the working tree, not committed, not live.
+
+**48. Live epizootic, day 3111 check.** Result: animals ~1000 (from 3000 at day 3096). Disease deaths fell from ~370 to ~57 per 3 days, but the pathogen field is still rising (68 -> 76). Lysmatella 598, Nereidella 207, Halocora 103, Petrocarcinus 24; sessile species also losing 1-3 each to disease from populations of 3-10. Verdict: finding; the epidemic is waning, and the small sessile populations are at extinction risk.
