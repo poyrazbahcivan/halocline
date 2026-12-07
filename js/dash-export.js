@@ -6,6 +6,7 @@ import { organDescriptors } from './evo/biomech2.js';
 import { TISSUES, NT } from './evo/organ.js';
 import { express as devExpress } from './evo/genome.js';
 import { develop as devDevelop } from './evo/develop.js';
+import { nameClusters } from './behaviour.js';
 
 const r = (x, d = 3) => (Number.isFinite(x) ? +x.toFixed(d) : null);
 const hex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('') : c;
@@ -65,7 +66,7 @@ export function dashExport(sim, extra = {}) {
     out.genetics.push({ id: s.id, g: g && { Ne: r(g.Ne, 1), Ho: r(g.Ho), He: r(g.He), Fis: r(g.Fis), Gst: r(g.Gst, 4), alleles: r(g.alleles, 2), mhcHet: r(g.mhcHet) }, sel: sel.rows.map(o => ({ k: o.trait, b: r(o.beta, 4), se: r(o.se, 4) })), selN: sel.n });
   }
   // ---- behaviour observer, parasites, organ types
-  if (sim.behav) { const S = sim.behav; out.behav = { c: S.c.map(c => c.map(v => r(v, 3))), n: S.n, mean: S.mean.map(v => r(v, 3)), sd: S.m2.map(v => r(Math.sqrt(v), 3)), names: S.names, N: S.N }; }
+  if (sim.behav) { nameClusters(sim); const S = sim.behav; out.behav = { c: S.c.map(c => c.map(v => r(v, 3))), n: S.n, mean: S.mean.map(v => r(v, 3)), sd: S.m2.map(v => r(Math.sqrt(v), 3)), names: S.names, N: S.N }; }
   out.parasites = { pool: r(sim.parasites?.pool, 1), loads: live.filter(f => !f.sessile && f.par > 0.05).slice(0, 600).map(f => [f.sp, r(f.par, 2), r(f.L * 1000, 0)]) };
   if (sim.orgTypes) out.organTypes = sim.orgTypes.types.slice(0, 80).map(t => ({ id: t.id, label: t.label, founder: t.founder, first: r(t.first, 1), carriers: t.carriers, peak: t.peak, est: t.est === null ? null : r(t.est, 1), v: t.v.map(x => r(x, 3)) }));
   // ---- spatial: water fields (x-y section) and animal positions

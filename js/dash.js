@@ -52,7 +52,7 @@ function header() {
 
 // ---------------------------------------------------------------- tree of life (radial lineage-through-time)
 function tree() {
-  const { g, w, h, cv } = cvs('#p-tree canvas'), cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 80, r0 = 26, now = D.day;
+  const { g, w, h, cv } = cvs('#p-tree canvas'), cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 125, r0 = 26, now = D.day;
   const P = D.phylo, by = new Map(P.map(s => [s.id, s])), kids = new Map();
   for (const s of P) { const p = by.has(s.p) ? s.p : null; if (!kids.has(p)) kids.set(p, []); kids.get(p).push(s); }
   for (const v of kids.values()) v.sort((a, b) => a.b - b.b);
@@ -91,8 +91,11 @@ function tree() {
 }
 
 // ---------------------------------------------------------------- population streamgraph
+let RANGE = 30;
 function stream() {
-  const { g, w, h, cv } = cvs('#p-stream canvas'), pad = { l: 44, r: 12, t: 8, b: 24 }, pts = D.pop;
+  const el = $('#schips'); el.innerHTML = [[30, 'last 30 days'], [300, 'last 300 days'], [0, 'all time']].map(([v, l]) => `<button class="${v === RANGE ? 'on' : ''}" data-v="${v}">${l}</button>`).join('');
+  el.onclick = e => { const v = e.target.dataset.v; if (v !== undefined) { RANGE = +v; stream(); } };
+  const { g, w, h, cv } = cvs('#p-stream canvas'), pad = { l: 44, r: 12, t: 8, b: 24 }, pts = RANGE ? D.pop.filter(p => p.t >= D.day - RANGE) : D.pop;
   if (pts.length < 2) return;
   const ids = []; for (const p of pts) for (const k in p.c) if (!ids.includes(+k)) ids.push(+k);
   ids.sort((a, b) => (by(a) - by(b))); function by(id) { return SP.get(id)?.b ?? 0; }
@@ -109,7 +112,7 @@ function stream() {
     const hh = cv._hits[cv._hits.length - 1]; Object.defineProperty(hh, 'html', { get: () => `${em(spName(ids[k]))}<br>${ids[k] in pts[pts.length - 1].c ? pts[pts.length - 1].c[ids[k]] + ' now' : 'gone'} · peak ${Math.max(...pts.map(p => p.c[ids[k]] || 0))}` });
   });
   g.font = MONO; g.fillStyle = FAINT; g.textAlign = 'center';
-  for (let i = 0; i <= 5; i++) { const t = t0 + (t1 - t0) * i / 5; g.fillText('day ' + Math.round(t), X(t), h - 6); }
+  for (let i = 0; i <= 5; i++) { const t = t0 + (t1 - t0) * i / 5; g.textAlign = i === 0 ? 'left' : i === 5 ? 'right' : 'center'; g.fillText('day ' + (t1 - t0 < 50 ? t.toFixed(1) : Math.round(t)), X(t), h - 6); }
   g.textAlign = 'left'; g.fillText(`max ${mx} animals`, 4, 12);
 }
 
@@ -121,7 +124,7 @@ function field() {
   $('#fchips').innerHTML = keys.map(k => `<button class="${k === FIELD ? 'on' : ''}" data-k="${k}">${k}</button>`).join('');
   $('#fchips').onclick = e => { const k = e.target.dataset.k; if (k) { FIELD = k; field(); } };
   const { g, w, h, cv } = cvs('#p-field canvas'), { NX, NY, LX, LY } = D.geo, f = D.fields[FIELD], solid = D.fields.solid;
-  const cw = w / NX, ch = Math.min(h - 26, w * LY / LX) / NY, H0 = NY * ch;
+  const cw = w / NX, ch = Math.min(h - 40, w * LY / LX) / NY, H0 = NY * ch;
   const vals = f.filter((v, i) => !solid[i] && Number.isFinite(v)).sort((a, b) => a - b), lo = vals[Math.floor(vals.length * 0.02)], hi = vals[Math.floor(vals.length * 0.98)];
   const C = ramp(VAR[FIELD] || '#8fc1d8');
   for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
@@ -247,7 +250,7 @@ function brain() {
   for (let j = 0; j < b.N; j++) {
     const [x, y] = pos[j], isIn = j < nIn, isOut = j >= b.N - nOut, silent = !isIn && !isOut && b.hCap != null && j - nIn >= b.hCap, r = isIn ? 3 : isOut ? 6 : 7;
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = silent ? BG : act(b.a[j]); g.fill(); g.strokeStyle = silent ? FAINT : 'rgba(223,232,230,.5)'; g.lineWidth = 1; if (silent) g.setLineDash([2, 2]); g.stroke(); g.setLineDash([]);
-    if (isOut) { g.font = SANS; g.fillStyle = MUTE; g.textAlign = 'left'; g.fillText(b.outNames ? b.outNames[j - (b.N - nOut)] : `out ${j}`, x + 10, y + 4); }
+    if (isOut) { g.font = SANS; g.fillStyle = MUTE; g.textAlign = 'left'; { const k = j - (b.N - nOut), nm = b.outNames ? b.outNames[k] : `out ${k}`, dup = b.outNames && b.outNames.filter(q => q === nm).length > 1; g.fillText(dup ? `${nm} ${b.outNames.slice(0, k + 1).filter(q => q === nm).length}` : nm, x + 10, y + 4); } }
     hit(cv, x, y, r + 2, `${isIn ? 'input' : isOut ? 'output ' + (b.outNames?.[j - (b.N - nOut)] ?? '') : 'hidden neuron'} #${j}<br>activation ${fmt(b.a[j], 3)}${b.tau && b.tau[j] > 0 ? `<br>time constant ${fmt(b.tau[j], 3)} s` : ''}${silent ? '<br>silent: beyond nerve-tissue capacity' : ''}`);
   }
   g.font = SERIF; g.fillStyle = INK; g.textAlign = 'left'; g.fillText(`${b.name} #${b.id}`, 10, h - 8);
@@ -258,15 +261,16 @@ function brain() {
 function brains() {
   const { g, w, h, cv } = cvs('#p-brains canvas'), S = D.species.filter(s => s.cns > 0 && s.hid[1] != null), pad = 38;
   if (!S.length) return;
-  const lx = v => Math.log10(Math.max(1e-5, v)), xs = S.map(s => lx(s.cns)), x0 = Math.min(...xs) - 0.2, x1 = Math.max(...xs) + 0.2, ymax = Math.max(4, ...S.map(s => Math.max(s.hid[2], Math.min(200, s.hCap ?? 0))));
-  const X = v => pad + (lx(v) - x0) / (x1 - x0) * (w - pad - 12), Y = v => h - pad - v / ymax * (h - pad - 14);
+  const lx = v => Math.log10(Math.max(1e-5, v)), xs = S.map(s => lx(s.cns)), x0 = Math.min(...xs) - 0.2, x1 = Math.max(...xs) + 0.2, ymax = Math.max(8, ...S.map(s => Math.max(s.hid[2], s.hCap ?? 0)));
+  const X = v => pad + (lx(v) - x0) / (x1 - x0) * (w - pad - 12), Y = v => h - pad - Math.log2(1 + v) / Math.log2(1 + ymax) * (h - pad - 14);
   g.font = MONO; g.fillStyle = FAINT; g.strokeStyle = HAIR;
   for (let e = Math.ceil(x0); e <= x1; e++) { const x = pad + (e - x0) / (x1 - x0) * (w - pad - 12); g.beginPath(); g.moveTo(x, 10); g.lineTo(x, h - pad); g.stroke(); g.fillText(`${(10 ** e * 100).toPrecision(1)} %`, x - 12, h - pad + 14); }
-  g.fillText('nervous system, % of body mass', pad, h - 6); g.save(); g.translate(10, h - pad); g.rotate(-Math.PI / 2); g.fillText('hidden neurons', 0, 0); g.restore();
+  for (const v of [1, 3, 10, 30, 100, 300, 1000]) if (v <= ymax) { g.fillStyle = FAINT; g.fillText(v, 14, Y(v) + 3); g.strokeStyle = HAIR; g.beginPath(); g.moveTo(pad, Y(v)); g.lineTo(w - 12, Y(v)); g.stroke(); }
+  g.fillText('nervous system, % of body mass · dashes: neuron capacity', pad, h - 6); g.save(); g.translate(10, h - pad); g.rotate(-Math.PI / 2); g.fillText('hidden neurons', 0, 0); g.restore();
   for (const s of S) {
     const x = X(s.cns), c = s.c, r = 3 + Math.sqrt(s.n) / 4;
     g.strokeStyle = rgba(c, 0.8); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, Y(s.hid[0])); g.lineTo(x, Y(s.hid[2])); g.stroke();
-    if (s.hCap != null && s.hCap <= ymax) { g.strokeStyle = rgba(c, 0.6); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x - 9, Y(s.hCap)); g.lineTo(x + 9, Y(s.hCap)); g.stroke(); g.setLineDash([]); }
+    if (s.hCap != null) { g.strokeStyle = rgba(c, 0.6); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x - 9, Y(s.hCap)); g.lineTo(x + 9, Y(s.hCap)); g.stroke(); g.setLineDash([]); }
     g.fillStyle = c; g.beginPath(); g.arc(x, Y(s.hid[1]), r, 0, Math.PI * 2); g.fill();
     hit(cv, x, Y(s.hid[1]), r + 3, `${em(s.name)}<br>nervous system ${fmt(s.cns * 100, 3)} % of mass<br>hidden neurons ${s.hid.join(' / ')} (10/50/90 %)<br>capacity ${s.hCap ?? '–'} · synapses ${fmt(s.syn, 0)}<br>metabolic ×${fmt(s.bMult, 3)} · gate g ${fmt(s.gate, 2)}`);
   }
@@ -326,7 +330,7 @@ function lifespans() {
   const { g, w, h, cv } = cvs('#p-life canvas'), L = Object.entries(D.lifespan).map(([sp, a]) => [+sp, a.filter(Number.isFinite)]).filter(([, a]) => a.length >= 8).sort((a, b) => b[1].length - a[1].length).slice(0, 8);
   if (!L.length) return;
   const all = L.flatMap(([, a]) => a).sort((a, b) => a - b), ymax = all[Math.floor(all.length * 0.98)] || 1, pad = 30, cw = (w - pad) / L.length;
-  const Y = v => h - 34 - Math.min(1, v / ymax) * (h - 48);
+  const Y = v => h - 34 - Math.sqrt(Math.min(1, v / ymax)) * (h - 48);
   g.font = MONO; g.fillStyle = FAINT; for (let i = 0; i <= 4; i++) { const v = ymax * i / 4; g.fillText(fmt(v, 0), 2, Y(v) + 3); g.strokeStyle = HAIR; g.beginPath(); g.moveTo(pad, Y(v)); g.lineTo(w, Y(v)); g.stroke(); }
   L.forEach(([sp, a], i) => {
     const cx = pad + (i + 0.5) * cw, bw = ymax / 18, bins = 40, dens = new Array(bins).fill(0);
@@ -427,5 +431,6 @@ async function load() {
   } catch (e) { $('#ago').textContent = 'no data: ' + e.message; }
 }
 setInterval(() => { if (!D) return; const s = (Date.now() - D.at) / 1000; $('#ago').textContent = `updated ${s < 90 ? Math.round(s) + ' s' : Math.round(s / 60) + ' min'} ago`; $('#live').classList.toggle('ok', s < 180); }, 1000);
-let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 200); });
+let rt = 0, lastSz = ''; new ResizeObserver(() => { const m = document.querySelector('main'), sz = m.clientWidth + 'x' + m.clientHeight; if (sz === lastSz) return; lastSz = sz; clearTimeout(rt); rt = setTimeout(render, 150); }).observe(document.querySelector('main'));
+addEventListener('load', () => setTimeout(render, 300));
 load(); setInterval(load, 20000);
