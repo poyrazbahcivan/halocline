@@ -4,6 +4,7 @@
 //   S  pursuit/escape: sigmoid(3 (Ua - Ue) / Ue). Ua = predator lunge = max(current speed, fast-start burst);
 //      Ue = prey speed + alertness x its burst. Fast-start bursts reach ~2.5x the sustained maximum (Domenici &
 //      Blake 1997); alertness = the prey's fear drive (an unalerted prey has an escape latency, so it is slower).
+//      Sessile attackers: S = 1 - 0.7 alertness (contact capture; an alert prey pulls free).
 //   G  gape fit: smooth step of (gape - effective prey depth); spines add to the depth a predator must swallow
 //      (gape limitation; Mihalitsis & Bellwood 2017). Effective depth = depth x (1 + 0.6 deter).
 //   C  confusion: 1 / (1 + 0.15 n), n = prey neighbours in contact range (Landeau & Terborgh 1986: success falls
@@ -24,7 +25,8 @@ export function strike(pred, prey) {
   const Ua = Math.max(pred.U || 0, burst(pred));
   const alert = clamp01(prey.dr ? prey.dr[1] || 0 : 0);
   const Ue = (prey.U || 0) + alert * burst(prey);
-  const S = Ue < 1e-4 ? 1 : sig(3 * (Ua - Ue) / Ue);
+  // sessile attackers (tentacles, fanworm crowns) capture on contact: success depends on the prey not reacting in time
+  const S = pred.sessile ? 1 - 0.7 * alert : Ue < 1e-4 ? 1 : sig(3 * (Ua - Ue) / Ue);
   const pc = prey.cap, qc = pred.cap;
   const gapeD = (qc ? qc.gape : pred.ph.gape) * pred.L * 0.5;
   const depth = prey.L * (pc ? pc.depthR : prey.ph.depthR) * (1 + 0.6 * (pc ? pc.deter : 0));

@@ -30,6 +30,7 @@ function gateOf(f) {
 import { hypot2, hypot3 } from './fmath.js';
 import { observe, features } from './behaviour.js';
 import { cnsFrac, hiddenCap } from './evo/translate.js';
+import { strike } from './evo/interact.js';
 const DRY75 = Math.pow(0.1, 0.75);   // (dry/wet mass)^¾ of soft suspension feeders, for dry-mass clearance laws
 
 const KB = 8.617e-5;
@@ -1094,7 +1095,10 @@ export class Biota {
         // predator interference (Beddington–DeAngelis): conspecific hunters in view spoil each other's strikes
         const interf = 1 / (1 + P.predInterf * f.sch[0]);
         const def = this.defence(prey, f);
-        const p = clamp(P.strikeP * speedR * lightAdv * refuge * interf * (1 - def), 0, 0.9);
+        // P6 interaction kernel (js/evo/interact.js): escape physics, gape fit, confusion, armour vs crushing, chemical
+        // defence, x the shared context (light, refuge, interference); legacy lumped formula kept for P.strikeKernel = 0
+        const p = P.strikeKernel ? clamp(P.strikeK * strike(f, prey).p * lightAdv * refuge * interf, 0, 0.9)
+          : clamp(P.strikeP * speedR * lightAdv * refuge * interf * (1 - def), 0, 0.9);
         if (this.interShadow) this.interShadow(f, prey, p, lightAdv * refuge * interf);    // P6 shadow (tools only)
         // stinging tentacles and venomous spines hurt the attacker whether or not the strike succeeds
         if (prey.cap && (prey.cap.sting > 0.2 || prey.cap.venom > 0.2)) { f.pain = Math.min(1, f.pain + 0.5 * Math.max(prey.cap.sting, prey.cap.venom)); f.health -= 0.02 * Math.max(prey.cap.sting, prey.cap.venom); }
