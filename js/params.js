@@ -207,6 +207,13 @@ const R = [
   // ---------------------------------------------------------------- Disease
   ['pathShed', 'Disease', 'Pathogen shedding', 'units g⁻¹ d⁻¹', 1, 0, 10, 0.1, 'Release of infective particles by infected hosts.'],
   ['pathDecay', 'Disease', 'Pathogen decay', 'd⁻¹', 1.5, 0, 10, 0.05, 'Loss of infectivity in the water.'],
+  ['parOn', 'Disease', 'Ectoparasites', 'on/off', 1, 0, 1, 1, 'Gnathiid-like blood-feeding ectoparasites: a benthic larval pool attacks hosts (mostly at night); cleaners can remove them (P6).'],
+  ['parAttack', 'Disease', 'Parasite attack rate', 'host⁻¹ larva⁻¹ d⁻¹', 2e-3, 0, 0.01, 1e-5, 'Attachments per larva per day per 25 cm² of host surface (scaled by L²).'],
+  ['parFeedDays', 'Disease', 'Parasite meal length', 'd', 1, 0.2, 5, 0.1, 'Days a parasite stays attached before dropping off (gnathiid larvae feed for hours to a day; Grutter 1999).'],
+  ['parFec', 'Disease', 'Larvae per fed parasite', 'larvae', 2, 0, 10, 0.1, 'Net larvae returned to the pool per parasite that completes a meal.'],
+  ['parMort', 'Disease', 'Larval mortality', 'd⁻¹', 0.5, 0.01, 5, 0.01, 'Death rate of unattached larvae.'],
+  ['parImm', 'Disease', 'Larval immigration', 'larvae d⁻¹', 5, 0, 200, 1, 'Larvae arriving with live rock and water changes.'],
+  ['parDrain', 'Disease', 'Blood drain per parasite', 'J d⁻¹', 1.5, 0, 10, 0.1, 'Energy each attached parasite takes from its host per day.'],
   ['pathBeta', 'Disease', 'Transmission coefficient', 'unit⁻¹ d⁻¹', 0.02, 0, 0.3, 0.002, 'Infection hazard per unit pathogen concentration.'],
   ['pathVir', 'Disease', 'Virulence', 'health d⁻¹', 0.22, 0, 2, 0.01, 'Damage rate of an infected host.'],
   ['pathRecover', 'Disease', 'Recovery rate', 'd⁻¹', 0.12, 0, 1, 0.01, 'Clearance rate; recovered hosts are temporarily immune.'],

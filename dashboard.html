@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halocline · Observatory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Serif:ital,wght@1,400;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/dash.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><h1>Halocline</h1><span>Observatory · live science of the evolving reef</span></div>
+  <div id="kpis"></div>
+  <div id="live"><i></i><span id="ago">connecting</span></div>
+</header>
+<main>
+  <section class="p wide2" id="p-live"><h2>Live from the tank <em>the HDMI monitor beside the tank, streamed while this page is open</em></h2><div class="screen"><img id="screen" alt="Live view of the Halocline tank"><span id="scrnote">connecting to the monitor…</span></div></section>
+  <section class="p tall wide2" id="p-tree"><h2>Tree of life <em>every lineage since day 0 · radius is time · width is living individuals</em></h2><canvas></canvas></section>
+  <section class="p wide2" id="p-stream"><h2>Populations <em>streamgraph of living species through time</em></h2><canvas></canvas></section>
+  <section class="p wide2" id="p-field"><h2>The water column <em>vertical section · field and every animal</em></h2><div class="chips" id="fchips"></div><canvas></canvas></section>
+  <section class="p wide2" id="p-web"><h2>Food web <em>energy flows J d⁻¹ · height is trophic level</em></h2><canvas></canvas></section>
+  <section class="p wide2" id="p-chem"><h2>Water chemistry <em>carbonate system, nutrients and plankton</em></h2><div id="chem" class="multiples"></div></section>
+  <section class="p wide2" id="p-traits"><h2>Evolution through trait space <em>species trajectories · first two principal components of ten selected traits</em></h2><canvas></canvas></section>
+  <section class="p wide2" id="p-brain"><h2>A nervous system <em>the most connected evolved brain · live activations</em></h2><canvas></canvas></section>
+  <section class="p" id="p-brains"><h2>Brains across species <em>neurons vs nervous tissue</em></h2><canvas></canvas></section>
+  <section class="p" id="p-behav"><h2>Behavioural repertoire <em>clusters learned from what animals do</em></h2><div id="behav" class="glyphs"></div></section>
+  <section class="p wide2" id="p-tissue"><h2>Bodies from twelve tissues <em>organ tissue composition per species</em></h2><div id="tissue" class="donuts"></div></section>
+  <section class="p" id="p-death"><h2>How they die <em>last 3 days · cause, then species</em></h2><canvas></canvas></section>
+  <section class="p" id="p-life"><h2>Lifespans <em>age at death, days</em></h2><canvas></canvas></section>
+  <section class="p" id="p-par"><h2>Ectoparasites <em>load per host vs body length</em></h2><canvas></canvas></section>
+  <section class="p" id="p-gen"><h2>Population genetics <em>heterozygosity, inbreeding, differentiation</em></h2><canvas></canvas></section>
+  <section class="p wide2" id="p-sel"><h2>Natural selection, measured <em>standardised selection gradients β ± SE from lifetime reproductive success</em></h2><canvas></canvas></section>
+  <section class="p wide2" id="p-organs"><h2>Organ types <em>organ forms discovered by evolution · clustered from geometry and tissue</em></h2><div id="organs" class="cards"></div></section>
+  <section class="p wide3" id="p-table"><h2>Species ledger <em>click a column to sort</em></h2><div id="table"></div></section>
+</main>
+<div id="tip"></div>
+<footer>Data refresh with every engine save (~1 min). All figures are measured in the simulation, not drawn by hand.</footer>
+<script type="module" src="js/dash.js"></script>
+</body>
+</html>

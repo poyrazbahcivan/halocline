@@ -10,7 +10,7 @@
 import { Worker } from 'node:worker_threads';
 
 const STRIDE = 40, MAXS = 8192, CTRL = 8;            // doubles per slot, slots per step, control ints
-const T_NONE = 0, TYPES = ['pellet', 'egg', 'fish', 'plant', 'turf', 'det', 'corpse'];
+const T_NONE = 0, TYPES = ['pellet', 'egg', 'fish', 'plant', 'turf', 'det', 'corpse', 'par'];
 
 /** Encode perception of slot sl into buf at offset o (refs as indices into the replica-identical arrays). */
 function encode(b, sl, buf, o, idx) {
@@ -36,7 +36,7 @@ function encode(b, sl, buf, o, idx) {
   if (best) {
     const t = TYPES.indexOf(best.type) + 1;
     buf[o + 22] = t;
-    buf[o + 23] = t === 5 ? best.ref : t === 6 ? -1 : (idx[best.type].get(best.ref) ?? -2);
+    buf[o + 23] = t === 5 ? best.ref : t === 6 ? -1 : (idx[best.type === 'par' ? 'fish' : best.type].get(best.ref) ?? -2);
     buf[o + 24] = best.x; buf[o + 25] = best.y; buf[o + 26] = best.z;
   } else buf[o + 22] = T_NONE;
 }
@@ -63,7 +63,7 @@ function decode(b, sl, buf, o) {
   const t = buf[o + 22];
   if (t === T_NONE) { sl.best = null; f.tgt = null; return true; }
   const type = TYPES[t - 1], ri = buf[o + 23];
-  const list = { pellet: b.pellets, egg: b.eggs, fish: b.fish, plant: b.plants, corpse: b.corpses }[type];
+  const list = { pellet: b.pellets, egg: b.eggs, fish: b.fish, par: b.fish, plant: b.plants, corpse: b.corpses }[type];
   let ref = null;
   if (type === 'turf') ref = ri; else if (type !== 'det') { if (ri < 0) return false; ref = list[ri]; }
   sl.best = { type, ref, x: buf[o + 24], y: buf[o + 25], z: buf[o + 26] };

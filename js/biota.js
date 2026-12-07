@@ -40,7 +40,7 @@ const NCR = 16 / 106, PCR = 1 / 106;   // Redfield N:C and P:C of tissue and det
 // pellet N and P per joule (18 kJ per g dry feed): protein is 16 % N
 export const pelletN = () => P.feedProtein * 0.16 / 14 * 1000 / 18000, pelletP = () => P.feedP / 31 * 1000 / 18000;
 const RHO_FISH = 1.05e6;        // g m⁻³
-const GIVE_UP_S = 20, IGNORE_S = 120;
+const GIVE_UP_S = 20, IGNORE_S = 120, PAR_E = 3;   // PAR_E: J per engorged gnathiid-like ectoparasite (~1 mg wet)
 const ATTN = 48, HC = 0.2, HX = Math.ceil(LX / HC) + 1, HY = Math.ceil(LY / HC) + 1;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const sig = x => 1 / (1 + Math.exp(-x));
@@ -48,7 +48,7 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
-export const ANIMAL_EXTRA = { anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null };
+export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null };
 const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
@@ -294,7 +294,7 @@ export class Biota {
     if (!g || g.cap < N) {
       const cap = Math.max(1024, N * 2), F64 = () => new Float64Array(cap);
       g = { cap, start: new Int32Array(NC + 1), cellOf: new Int32Array(cap), slotOf: new Int32Array(cap), ord: new Array(cap),
-        x: F64(), y: F64(), z: F64(), vx: F64(), vy: F64(), vz: F64(), sp: F64(), L: F64(), M: F64(), con: F64(), hue: F64(),
+        x: F64(), y: F64(), z: F64(), vx: F64(), vy: F64(), vz: F64(), sp: F64(), L: F64(), M: F64(), con: F64(), hue: F64(), par: F64(), U: F64(),
         gape: F64(), depth: F64(), pred: new Uint8Array(cap), male: new Uint8Array(cap), dead: new Uint8Array(cap), ready: new Uint8Array(cap) };
       Object.defineProperty(this, '_g', { value: g, writable: true, enumerable: false, configurable: true });
     }
@@ -311,7 +311,7 @@ export class Biota {
     for (let n = 0; n < N; n++) {
       const f = fish[n], k = fill[g.cellOf[n]]++, ph = f.ph;
       g.slotOf[n] = k; g.ord[k] = f; g.x[k] = f.x; g.y[k] = f.y; g.z[k] = f.z; g.vx[k] = f.vx; g.vy[k] = f.vy; g.vz[k] = f.vz;
-      g.sp[k] = f.sp; g.L[k] = f.L; g.M[k] = f.M; g.con[k] = f.conspic; g.hue[k] = f.ph.hue;
+      g.sp[k] = f.sp; g.L[k] = f.L; g.M[k] = f.M; g.con[k] = f.conspic; g.hue[k] = f.ph.hue; g.par[k] = f.par || 0; g.U[k] = f.U || 0;
       // canEat(pred, prey) terms: pred.ph.diet >= 0.42, pred.L vs 1.35 prey.L, prey depth vs pred gape
       g.pred[k] = ph.diet < 0.42 ? 0 : 1; g.gape[k] = ph.gape * f.L * 0.5; g.depth[k] = f.L * ph.depthR;
       g.male[k] = f.male ? 1 : 0; g.dead[k] = f.dead ? 1 : 0; g.ready[k] = 2;   // 2 = not yet evaluated (readyAt)
@@ -406,7 +406,7 @@ export class Biota {
     const myReady = this.ready(f, day);
     // neighbours
     let thr = null, thrD = 1e9, nCon = 0, cx = 0, cy = 0, cz = 0, ax = 0, ay = 0, az = 0, sx = 0, sy = 0, sz = 0;
-    let mate = null, mateS = 0, prey = null, preyV = 0;
+    let mate = null, mateS = 0, prey = null, preyV = 0, host = null, hostV = 0;
     const r2 = R * R;
     const fx = f.x, fy = f.y, fz = f.z, fsp = f.sp, fL = f.L, fMale = f.male ? 1 : 0;
     const fDepth = f.L * f.ph.depthR, fGape = f.ph.gape * f.L * 0.5, fPred = f.ph.diet > 0.42;
@@ -452,6 +452,11 @@ export class Biota {
         // canEat(o, f) and canEat(f, o) on the flat copies
         if (g.pred[k] && !(g.L[k] < fL * 1.35) && fDepth < g.gape[k]) {
           if (d < thrD) { thrD = d; thr = g.ord[k]; }
+        }
+        // cleaning (P6): a small-mouthed animal can pick ectoparasites off a larger, slow host (Grutter 1999)
+        if (g.par[k] >= 1 && fL < 0.6 * g.L[k] && f.ph.diet > 0.3) {
+          const v = g.par[k] / (d + 0.05) / (1 + g.U[k] / (0.3 * g.L[k] + 1e-3));
+          if (v > hostV) { hostV = v; host = g.ord[k]; }
         }
         if (fPred && !(fL < g.L[k] * 1.35) && g.depth[k] < fGape) {
           const seeR = R * (0.5 + 0.75 * g.con[k]);
@@ -520,6 +525,7 @@ export class Biota {
           consider('egg', e, ex, ey, ez, e.E, f.aeAnimal, eSuit0 * hidden * guarded * (e.sp === f.sp ? 0.6 : 1));
         }
       }
+      if (host) consider('par', host, host.x, host.y, host.z, host.par * PAR_E, f.aeAnimal, 0.8 * (f.ph.diet - 0.3));
       if (prey) consider('fish', prey, prey.x, prey.y, prey.z, prey.M * P.eDens, f.aeAnimal, 0.9 * (f.ph.diet - 0.3) * (1 - 0.7 * this.defence(prey, f)));
       if (f.ph.diet < 0.65) {
         const pc = this.plantCols, pi0 = clamp(Math.floor((f.x - R) / HC), 0, HX - 1), pi1 = clamp(Math.floor((f.x + R) / HC), 0, HX - 1);
@@ -773,7 +779,7 @@ export class Biota {
     }
     this.perceiveAll(slots, nd, day, hour);
     let di = 0;
-    const dt0 = dt, dts0 = dts, dtd0 = dtd;
+    const dt0 = dt, dts0 = dts, dtd0 = dtd;   // (dts0 also drives the parasite pool after the loop)
     for (let n = 0; n < fish.length; n++) {
       const f = fish[n];
       if (f.dead) continue;
@@ -794,7 +800,7 @@ export class Biota {
       const sand = ter.sandAt(f.x, f.z);
       const tg = f.tgt;
       if (tg) {
-        if (tg.type === 'fish' || tg.type === 'egg' || tg.type === 'pellet' || tg.type === 'corpse') { if (tg.ref.dead || (tg.ref.E !== undefined && tg.ref.E <= 0)) f.tgt = null; else { tg.x = tg.ref.x; tg.y = tg.ref.y; tg.z = tg.ref.z; } }
+        if (tg.type === 'fish' || tg.type === 'egg' || tg.type === 'pellet' || tg.type === 'corpse' || tg.type === 'par') { if (tg.ref.dead || (tg.ref.E !== undefined && tg.ref.E <= 0)) f.tgt = null; else { tg.x = tg.ref.x; tg.y = tg.ref.y; tg.z = tg.ref.z; } }
       }
       const halfD = f.L * ph.depthR * 0.5;
       // sessile bodies do not steer (their velocity is zeroed below): skip the pure steering arithmetic but keep
@@ -957,6 +963,9 @@ export class Biota {
       // ---- physiology on the biological clock
       this.physiology(f, dts, dtd, day, c, T, m75, rm);
     }
+    // ectoparasite larval pool (P6): benthic between meals; dies at parMort d^-1, gains immigrants (live rock, water
+    // changes) at parImm d^-1; offspring of fed parasites were added when they dropped off their hosts (physiology)
+    if (P.parOn) { const ps = this.sim.parasites || (this.sim.parasites = { pool: P.parImm }); const dd = dts0 / 86400; ps.pool += (P.parImm - P.parMort * ps.pool) * dd; }
     // remove the dead
     let w = 0;
     for (let n = 0; n < fish.length; n++) { const f = fish[n]; if (!f.dead) fish[w++] = f; }
@@ -1036,6 +1045,18 @@ export class Biota {
         this.pelletExcess(c, bite);
         this.addFlow('pellet', f.sp, bite);
         if (p.E <= 0.5) f.tgt = null;
+        break;
+      }
+      case 'par': {        // cleaning: success falls with the host's speed (a client that holds still is cleaned)
+        const h = tg.ref; if (h.dead || h.par < 0.5 || f.cool > 0) { f.tgt = null; break; }
+        f.cool = 0.5;
+        if (this.rng.f() < Math.exp(-(h.U || 0) / (0.3 * h.L + 1e-3))) {
+          const k = Math.min(h.par, 5, Math.max(1, space / (PAR_E * f.aeAnimal)));
+          h.par -= k; f.gut += k * PAR_E * f.aeAnimal; f.ate += k * PAR_E; f.cleaned = (f.cleaned || 0) + k;
+          env.dep.DET[c] += k * PAR_E * (1 - f.aeAnimal) / JC;
+          this.addFlow('parasite', f.sp, k * PAR_E);
+        }
+        if (h.par < 1) f.tgt = null;
         break;
       }
       case 'egg': {
@@ -1173,7 +1194,20 @@ export class Biota {
     const dig = Math.min(f.gut, rm * clamp(f.perf, 0.1, 1.2) * dtd * 1.4);
     f.gut -= dig;
     const sda = P.sda * dig;
-    const cost = (smr + swim) * dts + sda;
+    // ectoparasites (P6, gnathiid-like): attach from the larval pool in proportion to body surface, mostly at night
+    // (Grutter 1999); feed ~1 d then drop off and breed (parFec larvae each); each attached parasite drains blood
+    // energy (parDrain J d^-1) and damages tissue; crowding on a host raises the drop-off rate (host response)
+    let parJ = 0;
+    if (P.parOn && !f.sessile) {
+      const ps = this.sim.parasites || (this.sim.parasites = { pool: P.parImm });
+      const S = (f.L / 0.05) ** 2, night = env.light[c] < 5 ? 2 : 0.5;
+      const att = Math.min(ps.pool * 0.5, P.parAttack * ps.pool * S * night * dtd);
+      const drop = f.par * dtd / P.parFeedDays * (1 + f.par / (10 * S));
+      f.par = Math.max(0, f.par + att - drop); ps.pool += P.parFec * drop - att;
+      parJ = f.par * P.parDrain * dtd;
+      if (f.par > 0) f.health -= 0.004 * f.par / S * dtd;
+    }
+    const cost = (smr + swim) * dts + sda + parJ;
     let net = dig - cost;
     // photosymbiont translocation: symbionts fix carbon in the light and pass most of it to the host (Muscatine 1990).
     // Gross fixation draws DIC and NH4 from the water and releases O2, so the budget stays closed.

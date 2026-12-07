@@ -1,0 +1,88 @@
+// Science dashboard export (dashboard.html): one compact JSON of the live tank, written by the engine at each save.
+// Read-only on the simulation (computes summaries; never mutates state, never draws random numbers).
+import { CHEM_SERIES, SEL_TRAITS } from './analytics.js';
+import { NX, NY, LX, LY, LZ } from './terrain.js';
+import { organDescriptors } from './evo/biomech2.js';
+import { TISSUES, NT } from './evo/organ.js';
+import { express as devExpress } from './evo/genome.js';
+import { develop as devDevelop } from './evo/develop.js';
+
+const r = (x, d = 3) => (Number.isFinite(x) ? +x.toFixed(d) : null);
+const hex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('') : c;
+const thin = (a, n) => { if (a.length <= n) return a; const s = a.length / n, o = []; for (let i = 0; i < n; i++) o.push(a[Math.floor(i * s)]); o.push(a[a.length - 1]); return o; };
+const qs = (a, ps) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return ps.map(p => b.length ? b[Math.min(b.length - 1, Math.floor(p * (b.length - 1)))] : null); };
+
+export function dashExport(sim, extra = {}) {
+  const B = sim.biota, E = sim.env, A = sim.analytics, live = B.fish.filter(f => !f.dead);
+  const out = { v: 1, at: Date.now(), day: r(sim.day, 3), hour: r((sim.day % 1) * 24, 2), ...extra };
+  out.geo = { NX, NY, LX, LY, LZ };
+  // ---- water chemistry: current diagnostics and the analytics history (thinned)
+  out.diag = Object.fromEntries(Object.entries(E.diag).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, r(v, 4)]));
+  const idx = thin(A.t.map((_, i) => i), 480);
+  out.series = { t: idx.map(i => r(A.t[i], 3)), keys: CHEM_SERIES.map(([k, l, u]) => ({ k, l, u })), s: Object.fromEntries(CHEM_SERIES.map(([k]) => [k, idx.map(i => r(A.s[k][i], 4))])) };
+  // ---- species, phylogeny, populations over time
+  const bySp = new Map(); for (const f of live) { if (!bySp.has(f.sp)) bySp.set(f.sp, []); bySp.get(f.sp).push(f); }
+  out.phylo = sim.species.list.map(s => ({ id: s.id, p: s.parent, b: r(s.born, 2), x: s.extinct === null ? null : r(s.extinct, 2), name: s.name, n: bySp.get(s.id)?.length || 0, c: hex(s.color), f: !!s.founder, tl: r(s.tl, 2) }));
+  const pi = thin(A.pop.map((_, i) => i), 360);
+  out.pop = pi.map(i => ({ t: r(A.pop[i].t, 3), c: A.pop[i].c }));
+  out.species = [];
+  for (const [sp, fs] of bySp) {
+    const s = sim.species.byId.get(sp), n = fs.length, m = k => fs.reduce((a, f) => a + (f[k] || 0), 0) / n;
+    const tis = new Array(NT).fill(0); let nb = 0, orgs = 0;
+    for (const f of fs.slice(0, 4)) if (f.g?.dev) { const d = organDescriptors(devDevelop(devExpress(f.g.dev))); orgs += d.length; nb++; for (const o of d) for (let t = 0; t < NT; t++) tis[t] += o.Vt[t]; }
+    const ts = tis.reduce((a, b) => a + b, 0) || 1;
+    const br = fs.filter(f => f.brain), hid = br.map(f => f.brain.N - f.brain.nIn - f.brain.nOut);
+    const cap = f => f.cap || {};
+    const kinds = {}; for (const f of fs) kinds[f.mode] = (kinds[f.mode] || 0) + 1;
+    out.species.push({
+      id: sp, name: s?.name, c: hex(s?.color), n, sessile: fs.filter(f => f.sessile).length, mature: fs.filter(f => f.mature).length,
+      L: r(m('L') * 1000, 1), M: r(m('M'), 3), age: r(m('age'), 1), gen: Math.max(...fs.map(f => f.gen || 0)), E: r(m('E'), 0), health: r(m('health'), 3),
+      diet: r(fs.reduce((a, f) => a + f.ph.diet, 0) / n, 3), hue: r(fs.reduce((a, f) => a + f.ph.hue, 0) / n, 3), con: r(m('conspic'), 3),
+      swim: r(fs.reduce((a, f) => a + (cap(f).swimBL || 0), 0) / n, 2), armour: r(fs.reduce((a, f) => a + (cap(f).armour || 0), 0) / n, 3),
+      toxic: r(fs.reduce((a, f) => a + (cap(f).toxic || 0), 0) / n, 3), vision: r(fs.reduce((a, f) => a + (cap(f).vision || 0), 0) / n, 3),
+      gate: r(fs.reduce((a, f) => a + (f.gateG ?? 0), 0) / n, 3), cns: r(fs.reduce((a, f) => a + (f.cnsF || 0), 0) / n, 5), bMult: r(fs.reduce((a, f) => a + (f.brainMult ?? 1), 0) / n, 4),
+      hid: qs(hid, [0.1, 0.5, 0.9]), hCap: qs(br.map(f => f.brain.hCap ?? NaN), [0.5])[0], syn: r(br.reduce((a, f) => a + f.brain.src.length, 0) / Math.max(1, br.length), 1),
+      par: r(m('par'), 3), parMax: r(Math.max(0, ...fs.map(f => f.par || 0)), 1), cleaned: r(m('cleaned'), 2), avers: r(fs.reduce((a, f) => a + (f.avers ? Math.max(...f.avers) : 0), 0) / n, 3),
+      tis: tis.map(v => r(v / ts, 4)), organs: nb ? r(orgs / nb, 1) : null, modes: kinds, tl: r(s?.tl, 2),
+      mean: s?.mean ? Object.fromEntries(Object.entries(s.mean).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, r(v, 3)])) : {},
+    });
+  }
+  out.species.sort((a, b) => b.n - a.n);
+  out.tissues = TISSUES;
+  // trait trajectories (evolution through trait space), thinned, per living species
+  out.traits = {}; for (const [id, v] of A.traits) if (bySp.has(id)) out.traits[id] = thin(v, 70).map(o => ({ t: r(o.t, 2), n: o.n, ...Object.fromEntries(SEL_TRAITS.map(k => [k, r(o[k], 3)])) }));
+  out.selTraits = SEL_TRAITS;
+  // ---- food web (J/d), trophic levels, deaths
+  out.flows = [...B.flows].filter(([, v]) => v > 1).map(([k, v]) => { const [src, sp] = k.split('>'); return [src, +sp, r(v, 1)]; });
+  const dr = A.deathsRec.filter(d => d.day > sim.day - 3), causes = {};
+  for (const d of dr) { const c = causes[d.cause] || (causes[d.cause] = {}); c[d.sp] = (c[d.sp] || 0) + 1; }
+  out.deaths = { since: r(sim.day - 3, 2), causes };
+  out.lifespan = {}; for (const d of A.deathsRec.slice(-1500)) (out.lifespan[d.sp] ||= []).push(r(d.age, 1));
+  // ---- genetics and selection (largest species)
+  out.genetics = [];
+  for (const s of out.species.slice(0, 8)) {
+    const g = A.popgen(s.id), sel = A.selection(s.id);
+    out.genetics.push({ id: s.id, g: g && { Ne: r(g.Ne, 1), Ho: r(g.Ho), He: r(g.He), Fis: r(g.Fis), Gst: r(g.Gst, 4), alleles: r(g.alleles, 2), mhcHet: r(g.mhcHet) }, sel: sel.rows.map(o => ({ k: o.trait, b: r(o.beta, 4), se: r(o.se, 4) })), selN: sel.n });
+  }
+  // ---- behaviour observer, parasites, organ types
+  if (sim.behav) { const S = sim.behav; out.behav = { c: S.c.map(c => c.map(v => r(v, 3))), n: S.n, mean: S.mean.map(v => r(v, 3)), sd: S.m2.map(v => r(Math.sqrt(v), 3)), names: S.names, N: S.N }; }
+  out.parasites = { pool: r(sim.parasites?.pool, 1), loads: live.filter(f => !f.sessile && f.par > 0.05).slice(0, 600).map(f => [f.sp, r(f.par, 2), r(f.L * 1000, 0)]) };
+  if (sim.orgTypes) out.organTypes = sim.orgTypes.types.slice(0, 80).map(t => ({ id: t.id, label: t.label, founder: t.founder, first: r(t.first, 1), carriers: t.carriers, peak: t.peak, est: t.est === null ? null : r(t.est, 1), v: t.v.map(x => r(x, 3)) }));
+  // ---- spatial: water fields (x-y section) and animal positions
+  const solid = E.solid ? Array.from(E.solid.slice(0, NX * NY)) : [];
+  out.fields = { solid };
+  for (const k of ['T', 'O2', 'NO3', 'PO4', 'NH4', 'ZOO', 'BAC', 'DOC', 'PHY', 'DET']) if (E.f[k]) out.fields[k] = Array.from(E.f[k].slice(0, NX * NY), v => r(v, 3));
+  if (E.pH) out.fields.pH = Array.from(E.pH.slice(0, NX * NY), v => r(v, 4));
+  if (E.light) out.fields.light = Array.from(E.light.slice(0, NX * NY), v => r(v, 2));
+  if (E.u) out.fields.speed = Array.from({ length: NX * NY }, (_, c) => r(Math.hypot(E.u[c], E.v[c]) * 100, 3));
+  out.animals = live.map(f => [r(f.x, 3), r(f.y, 3), r(f.z, 3), f.sp, r(f.L * 1000, 0), f.sessile ? 1 : 0]);
+  // ---- focal brain: the most connected organ-genome brain
+  const F = live.filter(f => f.brain && f.g?.dev).sort((a, b) => b.brain.src.length - a.brain.src.length)[0];
+  if (F) {
+    const b = F.brain;
+    out.brain = { id: F.id, sp: F.sp, name: sim.species.byId.get(F.sp)?.name, nIn: b.nIn, nOut: b.nOut, N: b.N, hCap: b.hCap ?? null, outNames: b.outNames || null,
+      src: Array.from(b.src), dst: Array.from(b.dst), w: Array.from(b.w, v => r(v, 3)), a: Array.from(b.a, v => r(v, 3)), tau: b.tauS ? Array.from(b.tauS, v => r(v, 3)) : null,
+      inOwner: b.inOwner ? Array.from(b.inOwner) : null };
+  }
+  return out;
+}
