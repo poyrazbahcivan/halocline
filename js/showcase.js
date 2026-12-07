@@ -199,6 +199,7 @@ async function boot() {
     while (sim.day < target) { const t0 = performance.now(); while (performance.now() - t0 < 40 && sim.day < target) sim.advance(64); bar.style.width = (sim.day / target * 100).toFixed(0) + '%'; await tick(); }
   } else bar.style.width = '100%';
   const renderer = new Renderer($('#gl'), sim);
+  sim.biota.viewLOD = f => renderer.onScreen(f);    // display copy: full behaviour rate only where the camera looks
   renderer.view = { floor: 0.68, gain: 1.32, amb: 2.2, sat: 1.14, vivid: 0.75 };   // brighter, gallery-lit tank; nights read as cool blue
   const save = () => engine ? Promise.resolve() : saveTank(sim).catch(e => console.warn('Save failed', e));
   if (!engine) {

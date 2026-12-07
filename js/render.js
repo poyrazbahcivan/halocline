@@ -1163,6 +1163,13 @@ export class Renderer {
     }
   }
 
+  /** True if f is on screen (used by the monitor's display copy for behaviour level of detail). */
+  onScreen(f) {
+    const M = this.VP; if (!M) return true;
+    const x = f.x, y = f.y, z = f.z, w = M[3] * x + M[7] * y + M[11] * z + M[15]; if (w <= 0.02) return false;
+    const cx = (M[0] * x + M[4] * y + M[8] * z + M[12]) / w, cy = (M[1] * x + M[5] * y + M[9] * z + M[13]) / w;
+    return cx > -1.15 && cx < 1.15 && cy > -1.15 && cy < 1.15;
+  }
   fishInstances() {
     const sim = this.sim, I = this.inst, W = FISH_TEX_W * 4;
     let n = 0;

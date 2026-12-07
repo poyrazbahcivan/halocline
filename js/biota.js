@@ -759,9 +759,12 @@ export class Biota {
     }
     const due = this._due, slots = this._slots;
     let nd = 0;
+    // display copy only (the monitor sets viewLOD; the engine never does): animals off screen look around and decide
+    // at a quarter of the rate (master plan J: lower perception rate away from the camera). The engine keeps full rate.
+    const vis = this.viewLOD || null;
     for (let n = 0; n < fish.length; n++) {
       const f = fish[n];
-      if (f.dead || ((stepIndex + f.sense) & (f.sessile ? 15 : 3)) !== 0) continue;   // sessile bodies rescan less often
+      if (f.dead || ((stepIndex + f.sense) & (f.sessile || (vis && !vis(f)) ? 15 : 3)) !== 0) continue;   // sessile bodies rescan less often
       due[nd] = n;
       const sl = slots[nd] || (slots[nd] = {});
       sl.f = f; sl.u1 = this.rng.f(); sl.u2 = this.rng.f();
@@ -769,9 +772,15 @@ export class Biota {
     }
     this.perceiveAll(slots, nd, day, hour);
     let di = 0;
+    const dt0 = dt, dts0 = dts, dtd0 = dtd;
     for (let n = 0; n < fish.length; n++) {
       const f = fish[n];
       if (f.dead) continue;
+      // display copy: off-screen animals integrate every 8th step with an 8x step (7.5 Hz; their decisions, every 16th
+      // step, fall on those steps). At 0.1 m/s that is 1.3 cm per step, well inside collision margins.
+      const off = vis !== null && !vis(f);
+      if (off && ((stepIndex + f.sense) & 7) !== 0) continue;
+      const kq = off ? 8 : 1, dt = dt0 * kq, dts = dts0 * kq, dtd = dtd0 * kq;
       if (di < nd && due[di] === n) { if (slots[di].f === f) this.decide(f, day, hour, slots[di]); di++; }
       const dr = f.dr, ph = f.ph;
       const c = env.cellAt(f.x, f.y);
