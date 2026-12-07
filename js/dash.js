@@ -254,7 +254,7 @@ function brain() {
     hit(cv, x, y, r + 2, `${isIn ? 'input' : isOut ? 'output ' + (b.outNames?.[j - (b.N - nOut)] ?? '') : 'hidden neuron'} #${j}<br>activation ${fmt(b.a[j], 3)}${b.tau && b.tau[j] > 0 ? `<br>time constant ${fmt(b.tau[j], 3)} s` : ''}${silent ? '<br>silent: beyond nerve-tissue capacity' : ''}`);
   }
   g.font = SERIF; g.fillStyle = INK; g.textAlign = 'left'; g.fillText(`${b.name} #${b.id}`, 10, h - 8);
-  g.font = MONO; g.fillStyle = FAINT; g.fillText(`${nIn} inputs · ${nHid} hidden${b.hCap != null ? ` (capacity ${b.hCap})` : ''} · ${nOut} outputs · ${b.src.length} synapses · warm excitatory, cool inhibitory`, 200, h - 8);
+  g.font = MONO; g.fillStyle = FAINT; g.fillText(`${nIn} inputs · ${nHid} hidden${b.hCap != null ? ` (capacity ${b.hCap})` : ''} · ${nOut} outputs · ${b.src.length} synapses · warm excit., cool inhib.`, 200, h - 8);
 }
 
 // ---------------------------------------------------------------- brains across species
@@ -266,7 +266,7 @@ function brains() {
   g.font = MONO; g.fillStyle = FAINT; g.strokeStyle = HAIR;
   for (let e = Math.ceil(x0); e <= x1; e++) { const x = pad + (e - x0) / (x1 - x0) * (w - pad - 12); g.beginPath(); g.moveTo(x, 10); g.lineTo(x, h - pad); g.stroke(); g.fillText(`${(10 ** e * 100).toPrecision(1)} %`, x - 12, h - pad + 14); }
   for (const v of [1, 3, 10, 30, 100, 300, 1000]) if (v <= ymax) { g.fillStyle = FAINT; g.fillText(v, 14, Y(v) + 3); g.strokeStyle = HAIR; g.beginPath(); g.moveTo(pad, Y(v)); g.lineTo(w - 12, Y(v)); g.stroke(); }
-  g.fillText('nervous system, % of body mass · dashes: neuron capacity', pad, h - 6); g.save(); g.translate(10, h - pad); g.rotate(-Math.PI / 2); g.fillText('hidden neurons', 0, 0); g.restore();
+  g.fillText('nervous tissue, % of mass · dash = capacity', pad, h - 6); g.save(); g.translate(10, h - pad); g.rotate(-Math.PI / 2); g.fillText('hidden neurons', 0, 0); g.restore();
   for (const s of S) {
     const x = X(s.cns), c = s.c, r = 3 + Math.sqrt(s.n) / 4;
     g.strokeStyle = rgba(c, 0.8); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, Y(s.hid[0])); g.lineTo(x, Y(s.hid[2])); g.stroke();
