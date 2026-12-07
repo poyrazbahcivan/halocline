@@ -101,7 +101,9 @@ export class Rail {
     }
     if (b.radial) return spine ? 'Urchins' : 'Drifting polyps';
     if (limb && fin && ant) return 'Shrimps';                       // walking legs + swimmerets + antennae
-    if (fin && (f.cap ? f.cap.swimBL > 3 : true)) return 'Fish';
+    // a finned swimmer in a jointed cuticle is a swimming crustacean even after it loses legs or antennae (live tank
+    // 2026-12-06: most shrimp lineages had lost their antennae); fish carry almost no armour (<= 0.04), shrimp >= 0.14
+    if (fin && (f.cap ? f.cap.swimBL > 3 : true)) return f.cap && f.cap.armour >= 0.1 && b.nSeg >= 4 ? 'Shrimps' : 'Fish';
     if (shell && b.nSeg <= 2) return 'Snails';                        // one shell, a muscular foot
     if (limb && shell) return 'Crabs';                                // jointed legs under a carapace
     return b.nSeg >= 6 ? 'Worms' : 'Other crawlers';
