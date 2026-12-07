@@ -36,7 +36,11 @@ const KB_EV = 8.617e-5;
 const smooth01 = t => (t <= 0 ? 0 : t >= 1 ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * t));
 
 export class Environment {
-  constructor(terrain) {
+  constructor(terrain, opt = {}) {
+    // M9: one water section of S along z (S = 1: the whole tank). Volumes and surface areas are per section; the sump,
+    // pumps, heater, refugium and skimmer belong to the equipment section only (they exist once per tank).
+    this.S = opt.S || 1; this.sec = opt.s || 0; this.equip = opt.equip ?? true;
+    this.VC = VC / this.S; this.LZs = LZ / this.S;
     this.ter = terrain;
     this.solid = terrain.solid;
     this.f = {};
@@ -95,16 +99,16 @@ export class Environment {
       let a = 2 * DX * DX, rf = 0;
       const nb = [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]];
       for (const [a1, b1] of nb) {
-        if (a1 < 0 || a1 >= NX || b1 < 0) { a += DX * LZ; continue; }
+        if (a1 < 0 || a1 >= NX || b1 < 0) { a += DX * this.LZs; continue; }
         if (b1 >= NY) continue;
         const s = this.solid[a1 + b1 * NX];
-        if (s) { a += DX * LZ; if (s === 2) rf += DX * LZ; }
+        if (s) { a += DX * this.LZs; if (s === 2) rf += DX * this.LZs; }
       }
       this.surf[c] = a; this.rockFace[c] = rf;
     }
     this.topCell = new Int32Array(NX).fill(-1);
     for (let i = 0; i < NX; i++) { const c = i + (NY - 1) * NX; if (!this.solid[c]) this.topCell[i] = c; }
-    this.volume = this.water.length * VC;
+    this.volume = this.water.length * this.VC;
     // equipment kernels
     this.heaterW = this.kernel(EQUIP.heater.x + 0.12, (EQUIP.heater.y0 + EQUIP.heater.y1) / 2 + 0.15, 0.4);
     this.returnW = this.kernel(EQUIP.nozzle.x + 0.12, EQUIP.nozzle.y, 0.12);
@@ -187,7 +191,7 @@ export class Environment {
 
   biofilmCap(c) {
     if (c === N) return P.mediaArea * 0.25 * BIOFILM_CAP;
-    return this.surf[c] * P.wallBiofilm * BIOFILM_CAP / VC;
+    return this.surf[c] * P.wallBiofilm * BIOFILM_CAP / this.VC;
   }
 
   // ------------------------------------------------------------------ sampling
@@ -207,7 +211,7 @@ export class Environment {
   stepFluid(dt, meanT, meanS) {
     const { u, v, solid } = this;
     // momentum sources
-    if (P.pumpOn && P.pumpVel > 0) {
+    if (this.equip && P.pumpOn && P.pumpVel > 0) {
       const a = P.pumpAngle * Math.PI / 180, ju = Math.cos(a) * P.pumpVel, jv = Math.sin(a) * P.pumpVel;
       const nx = EQUIP.nozzle.x, ny = EQUIP.nozzle.y;
       for (let j = 0; j < NY; j++) for (let i = 0; i < 8; i++) {
@@ -218,7 +222,7 @@ export class Environment {
         u[c] += (ju - u[c]) * w * 0.6; v[c] += (jv - v[c]) * w * 0.6;
       }
     }
-    if (P.airRate > 0) {
+    if (this.equip && P.airRate > 0) {
       const vp = 0.13 * Math.sqrt(P.airRate);
       for (const c of this.plumeCells) {
         const x = (c % NX + 0.5) * DX;
@@ -554,11 +558,11 @@ export class Environment {
     // reactions in every water cell and in the sump
     const res = this._res2 || (this._res2 = {});
     for (let k = 0; k < this.water.length; k++) this.react(this.water[k], dtd, res);
-    this.react(N, dtd, res);
+    if (this.equip) this.react(N, dtd, res);
     this.surfaceExchange(dtBio, res);
     this.sediment(dtd, res);
     this.calcification(dtd);
-    this.sump(dtBio);
+    if (this.equip) this.sump(dtBio);
     if (P.alkDose > 0) for (const c of this.water) { F.TA[c] += P.alkDose * dtd; F.DIC[c] += P.alkDose * dtd; }
     this.evaporation(dtd);
   }
@@ -569,7 +573,7 @@ export class Environment {
       const d = this.dep[k], a = F[k];
       for (let c = 0; c <= N; c++) {
         if (d[c] === 0) continue;
-        const vol = c === N ? P.filterVol : VC, v = a[c] + d[c] / vol;
+        const vol = c === N ? P.filterVol : this.VC, v = a[c] + d[c] / vol;
         // an uptake larger than the cell holds is not conjured up: the shortfall stays owed until the next step
         if (v >= 0) { a[c] = v; d[c] = 0; } else { a[c] = 0; d[c] = v * vol; }
       }
@@ -697,7 +701,7 @@ export class Environment {
     F.DOC[c] = Math.max(0, DOC); F.DET[c] = Math.max(0, DET); F.PHY[c] = Math.max(1e-4, PHY); F.ZOO[c] = Math.max(1e-3, ZOO);
     F.PHX[c] = F.PHY[c] * xn;
     F.BAC[c] = Math.max(1e-3, BAC); F.AOB[c] = AOB; F.NOB[c] = NOB; F.PATH[c] = Math.max(0, PATH);
-    const vol = c === N ? P.filterVol : VC;
+    const vol = c === N ? P.filterVol : this.VC;
     this.flux.gpp += gpp * vol; this.flux.resp += resp * vol;
     // pH update (Newton from last value with cached constants)
     this.pH[c] = this.carb(c, res);
@@ -721,10 +725,10 @@ export class Environment {
     const F = this.f;
     const sat = o2sat(F.T[c], F.S[c]);
     const dO = fr * (sat - F.O2[c]);
-    F.O2[c] += dO; this.flux.airO2 += dO * VC;
+    F.O2[c] += dO; this.flux.airO2 += dO * this.VC;
     this.carb(c, res);
     const dC = fr * (res.K0 * P.pCO2atm - res.CO2);
-    F.DIC[c] = Math.max(0, F.DIC[c] + dC); this.flux.airCO2 += dC * VC;
+    F.DIC[c] = Math.max(0, F.DIC[c] + dC); this.flux.airCO2 += dC * this.VC;
   }
 
   /** Labile (fresh, digestible) part of the sediment organic carbon, mmol C m⁻² (a sub-pool of SOC: it never changes
@@ -747,7 +751,7 @@ export class Environment {
       this.SOC[i] = Math.max(0, this.SOC[i] - M - bur);
       // the labile part loses its share of mineralisation and burial and ages into refractory matter
       L[i] = Math.min(this.SOC[i], L[i] * (s0 > 1e-9 ? this.SOC[i] / s0 : 0) * Math.exp(-P.socAge * dtd));
-      this.flux.burial += bur * DX * LZ;
+      this.flux.burial += bur * DX * this.LZs;
       const Mv = M / DX;                                // mmol m⁻³ of the bed cell
       const O2 = F.O2[c];
       // the sediment is layered: oxygen penetrates only millimetres, so nitrate diffusing into the anoxic layer below is
@@ -760,7 +764,7 @@ export class Environment {
       let rem = Mv - den - aer;
       F.O2[c] -= aer;
       F.NO3[c] = Math.max(0, F.NO3[c] - 0.8 * den);
-      this.flux.denit += 0.8 * den * VC;
+      this.flux.denit += 0.8 * den * this.VC;
       const sr = Math.max(0, rem);
       this.H2S[i] += 0.5 * sr * DX;                      // mmol S m⁻²
       F.DIC[c] += Mv; F.NH4[c] += Mv * 16 / 106;
@@ -794,13 +798,13 @@ export class Environment {
     if (rate > 0) {
       for (const c of this.water) {
         const a = this.rockFace[c]; if (!a) continue;
-        const r = Math.min(rate * a * dtd / VC, 0.2 * F.TA[c] / 2);
+        const r = Math.min(rate * a * dtd / this.VC, 0.2 * F.TA[c] / 2);
         F.TA[c] -= 2 * r; F.DIC[c] -= r;
       }
     } else if (rate < 0) {
       for (let i = 0; i < NX; i++) {
         const c = this.ter.bedCell[i]; if (c < 0) continue;
-        const r = -rate * 0.5 * DX * LZ * dtd / VC;
+        const r = -rate * 0.5 * DX * this.LZs * dtd / this.VC;
         F.TA[c] += 2 * r; F.DIC[c] += r;
       }
     }
@@ -808,7 +812,7 @@ export class Environment {
 
   thermal(dtBio, hour, roomT) {
     const F = this.f, T = F.T;
-    const capC = RHO_CP * VC;
+    const capC = RHO_CP * this.VC;
     // thermostat
     const Ts = T[this.sensorCell];
     if (!P.heaterOn) this.heaterState = false;
@@ -818,18 +822,18 @@ export class Environment {
     if (!P.chillerOn) this.chillerState = false;
     else if (Tm > P.chillerSet + (this.heatOffset || 0) + 0.15) this.chillerState = true;
     else if (Tm < P.chillerSet + (this.heatOffset || 0) - 0.15) this.chillerState = false;
-    const Qh = this.heaterState ? P.heaterW : 0;
-    const Qc = this.chillerState ? P.chillerW : 0;
-    const Ql = P.lampW * P.lampHeat * this.lightLevel;
+    const Qh = this.equip && this.heaterState ? P.heaterW : 0;
+    const Qc = this.equip && this.chillerState ? P.chillerW : 0;
+    const Ql = P.lampW * P.lampHeat * this.lightLevel / this.S;   // the lamp spans the whole tank
     const evap = this.evapRateM(Tm);                      // m s⁻¹
-    const Qe = evap * LX * LZ * 1000 * 2.45e6;           // W
+    const Qe = evap * LX * this.LZs * 1000 * 2.45e6;           // W
     this.heatBudget = { heater: Qh, chiller: -Qc, lamp: Ql, evap: -Qe, glass: 0 };
     let glass = 0;
     for (const c of this.water) {
       const i = c % NX, j = (c / NX) | 0;
-      let A = 2 * DX * DX;                                 // front + back panes
-      if (i === 0 || i === NX - 1) A += DX * LZ;
-      if (j === 0) A += DX * LZ;
+      let A = (this.sec === 0 ? DX * DX : 0) + (this.sec === this.S - 1 ? DX * DX : 0);   // front + back panes (end sections)
+      if (i === 0 || i === NX - 1) A += DX * this.LZs;
+      if (j === 0) A += DX * this.LZs;
       let q = P.glassU * A * (roomT - T[c]);
       glass += q;
       q += Qh * this.heaterW[c] - Qc * this.returnW[c];
@@ -839,7 +843,7 @@ export class Environment {
     }
     this.heatBudget.glass = glass;
     // sump exchanges heat with the room too
-    T[N] += P.glassU * 1.2 * (roomT - T[N]) * dtBio / (RHO_CP * P.filterVol);
+    if (this.equip) T[N] += P.glassU * 1.2 * (roomT - T[N]) * dtBio / (RHO_CP * P.filterVol);
   }
 
   evapRateM(Tw) {
@@ -849,18 +853,18 @@ export class Environment {
   evaporation(dtd) {
     if (P.ato) { this.waterDeficit = 0; return; }
     const Tm = this.diag.T || 25;
-    const dV = this.evapRateM(Tm) * 86400 * dtd * LX * LZ;
-    const V = this.volume + P.filterVol;
+    const dV = this.evapRateM(Tm) * 86400 * dtd * LX * this.LZs;
+    const V = this.volume + (this.equip ? P.filterVol : 0);
     const fac = 1 / (1 - dV / V);
     this.waterDeficit += dV;
-    for (const k of CONSERVATIVE) { const a = this.f[k]; for (const c of this.water) a[c] *= fac; a[N] *= fac; }
+    for (const k of CONSERVATIVE) { const a = this.f[k]; for (const c of this.water) a[c] *= fac; if (this.equip) a[N] *= fac; }
   }
 
   // well-mixed sump: intake -> media (nitrifiers) -> skimmer (aeration) -> UV -> return jet.
   // Intake water leaves at its own concentration; the return jet carries the sump water, so
   // the tank's net change q(c_sump − c_intake) is applied at the return plume. Mass-exact.
   sump(dtBio) {
-    const Q = P.filterTurnover * this.volume / 3600;    // m³ s⁻¹
+    const Q = P.filterTurnover * (this.tankVolume || this.volume) / 3600;   // M9: the whole tank's turnover passes the equipment section    // m³ s⁻¹
     const F = this.f;
     // sump gas exchange: skimmer air injection is a strong gas exchanger
     {
@@ -922,7 +926,7 @@ export class Environment {
 
   // sump circulation: intake -> sump -> return jet, with the skimmer (export: a system boundary) and UV
   pump(dtBio) {
-    const Q = P.filterTurnover * this.volume / 3600, F = this.f;
+    const Q = P.filterTurnover * (this.tankVolume || this.volume) / 3600, F = this.f;
     if (Q <= 0 || !P.pumpOn) return;
     const Vf = P.filterVol;
     if (!this.returnCells) {
@@ -936,7 +940,7 @@ export class Environment {
     while (remaining > 1e-9 && n < 40) {
       const q = Math.min(remaining, Math.max(maxSub, remaining / 40)); remaining -= q; n++;
       const mix = 1 - Math.exp(-q / Vf);
-      const Vr = ni * VC;
+      const Vr = ni * this.VC;
       for (const k of ADVECTED) {
         const a = F[k];
         let cin = 0; for (let t = 0; t < ni; t++) cin += a[ic[t]]; cin /= ni;
@@ -947,7 +951,7 @@ export class Environment {
         const cOut = cin - (cfNew - cf) * Vf / q;
         // return jet mixes the nozzle region toward sump water
         let cret = 0;
-        for (const c of rc) { const m = Math.min(0.9, q * rw[c] / VC); cret += a[c] * rw[c]; a[c] += (cOut - a[c]) * m; }
+        for (const c of rc) { const m = Math.min(0.9, q * rw[c] / this.VC); cret += a[c] * rw[c]; a[c] += (cOut - a[c]) * m; }
         // displaced tank water travels to the intake: closes the mass balance exactly
         // (tank change = q(c_out − c_in); sump change = q(c_in − c_out))
         const corr = Math.min(0.9, q / Vr) * (cret - cin);
@@ -992,7 +996,7 @@ export class Environment {
         else if (k === 'PHY' || k === 'ZOO' || k === 'PHX') tgt = a[c] * 0.5;
         const old = a[c];
         a[c] = old * (1 - frac) + tgt * frac;
-        if (k === 'NO3') this.flux.wc += (old - a[c]) * (c === N ? P.filterVol : VC);
+        if (k === 'NO3') this.flux.wc += (old - a[c]) * (c === N ? P.filterVol : this.VC);
       }
     }
   }
@@ -1043,8 +1047,8 @@ export class Environment {
     let TN = 0, TP = 0;
     const NC = 16 / 106;
     for (const c of this.water) {
-      TN += (F.NH4[c] + F.NO2[c] + F.NO3[c] + (F.DOC[c] + F.DET[c] + F.PHY[c] + F.ZOO[c]) * NC + F.BAC[c] / 5 + (F.AOB[c] + F.NOB[c]) / 5) * VC;
-      TP += (F.PO4[c] + (F.DOC[c] + F.DET[c] + F.PHY[c] + F.ZOO[c]) / 106 + F.BAC[c] / 80) * VC;
+      TN += (F.NH4[c] + F.NO2[c] + F.NO3[c] + (F.DOC[c] + F.DET[c] + F.PHY[c] + F.ZOO[c]) * NC + F.BAC[c] / 5 + (F.AOB[c] + F.NOB[c]) / 5) * this.VC;
+      TP += (F.PO4[c] + (F.DOC[c] + F.DET[c] + F.PHY[c] + F.ZOO[c]) / 106 + F.BAC[c] / 80) * this.VC;
     }
     d.TN = TN / this.volume; d.TP = TP / this.volume;
     return d;
@@ -1064,4 +1068,6 @@ export class Environment {
   }
 }
 
+// M9 defaults for tanks restored from snapshots (decode does not run the constructor): one section holding everything
+Object.assign(Environment.prototype, { S: 1, sec: 0, equip: true, VC, LZs: LZ });
 export { NX, NY, N, LX, LY, LZ, DX, VC, KB_EV };
