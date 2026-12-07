@@ -38,6 +38,7 @@ const NCR = 16 / 106, PCR = 1 / 106;   // Redfield N:C and P:C of tissue and det
 // pellet N and P per joule (18 kJ per g dry feed): protein is 16 % N
 export const pelletN = () => P.feedProtein * 0.16 / 14 * 1000 / 18000, pelletP = () => P.feedP / 31 * 1000 / 18000;
 const RHO_FISH = 1.05e6;        // g m⁻³
+const GIVE_UP_S = 20, IGNORE_S = 120;
 const ATTN = 48, HC = 0.2, HX = Math.ceil(LX / HC) + 1, HY = Math.ceil(LY / HC) + 1;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const sig = x => 1 / (1 + Math.exp(-x));
@@ -409,7 +410,6 @@ export class Biota {
     const fDepth = f.L * f.ph.depthR, fGape = f.ph.gape * f.L * 0.5, fPred = f.ph.diet > 0.42;
     const i0 = clamp(Math.floor((f.x - R) / HC), 0, HX - 1), i1 = clamp(Math.floor((f.x + R) / HC), 0, HX - 1);
     const j0 = clamp(Math.floor((f.y - R) / HC), 0, HY - 1), j1 = clamp(Math.floor((f.y + R) / HC), 0, HY - 1);
-    const sepR = Math.max(0.025, f.L * 1.6);
     // limited attention: nearest cells first (own cell and its ring, then the rest), at most ATTN neighbours tracked
     // (fish attend to a handful of neighbours: Ballerini et al. 2008); keeps sensing O(N) in crowded tanks
     const ci = clamp(Math.floor(f.x / HC), 0, HX - 1), cj = clamp(Math.floor(f.y / HC), 0, HY - 1);
@@ -439,7 +439,10 @@ export class Biota {
           if (sideR >= 0) mecR += u; else mecL += u;
           if (d < 0.3 * (fL + Lk)) touch = 1;
         }
-        if (d < sepR && !(f.tgt && f.tgt.ref === g.ord[k])) { sx -= dx / d * (sepR - d); sy -= dy / d * (sepR - d); sz -= dz / d * (sepR - d); }
+        // separation: pairwise, half the summed body lengths (nearest-neighbour spacing ~1 BL in fish groups; Partridge
+        // 1980); a predator does not keep its distance from prey it can swallow (until 2026-12-06: 1.6 x own L from all)
+        const sepK = Math.max(0.025, 0.5 * (fL + g.L[k]));
+        if (d < sepK && !(f.tgt && f.tgt.ref === g.ord[k]) && !(fPred && !(fL < g.L[k] * 1.35) && g.depth[k] < fGape)) { sx -= dx / d * (sepK - d); sy -= dy / d * (sepK - d); sz -= dz / d * (sepK - d); }
         const same = g.sp[k] === fsp;
         if (same) {
           nCon++; cx += dx; cy += dy; cz += dz; ax += g.vx[k]; ay += g.vy[k]; az += g.vz[k];
@@ -467,8 +470,9 @@ export class Biota {
     let best = null, bestV = 0, bT = null, bR = null, bX = 0, bY = 0, bZ = 0;
     const gutSpace = this.gutCap(f) - f.gut, R12 = R * 1.2, R12s = R12 * R12 * (1 + 1e-9);
     const crawl = f.benthic ? 0.012 + f.L * 0.55 + f.L * f.ph.depthR * 0.5 + 0.02 : 0;   // reach + body + clinging gap
+    const ign = f.ignT > day ? f.ign : null;
     const consider = (type, ref, x, y, z, energy, ae, suit) => {
-      if (suit <= 0 || energy <= 0) return;
+      if (suit <= 0 || energy <= 0 || (ref !== null && ref === ign)) return;
       const ex = x - fx, ey = y - fy, ez = z - fz;
       if (ex > R12 || -ex > R12 || ey > R12 || -ey > R12 || ez > R12 || -ez > R12) return;   // hypot >= each component
       if (ex * ex + ey * ey + ez * ez > R12s) return;                // clearly out of reach (margin over rounding)
@@ -544,6 +548,14 @@ export class Biota {
       for (const co of this.corpses) consider('corpse', co, co.x, co.y, co.z, co.E, f.aeAnimal * 0.8, 0.3 + 0.6 * f.ph.diet);
     }
     if (bT !== null) best = { type: bT, ref: bR, x: bX, y: bY, z: bZ };
+    // giving up (Charnov 1976): a forager that has not closed on its item for GIVE_UP_S abandons it and ignores it for
+    // IGNORE_S (an item it cannot reach, e.g. wedged in rock, no longer holds it forever). Own fields, not saved.
+    if (best && best.ref) {
+      const d = hypot3(bX - fx, bY - fy, bZ - fz), pr = f.tgt;
+      if (!(pr && pr.ref === best.ref) || f.tgD === undefined) { if (f.tgD === undefined) for (const k of ['tgD', 'tgT', 'ign', 'ignT']) Object.defineProperty(f, k, { value: k === 'ign' ? null : 0, writable: true, enumerable: false, configurable: true }); f.tgD = d; f.tgT = day; }
+      else if (d < 0.9 * f.tgD) { f.tgD = d; f.tgT = day; }
+      else if (day - f.tgT > GIVE_UP_S / 86400) { f.ign = best.ref; f.ignT = day + IGNORE_S / 86400; best = null; }
+    }
     f.tgt = best;
     // zooplankton gradient (planktivory)
     const zx = env.sample(F.ZOO, f.x + 0.06, f.y) - env.sample(F.ZOO, f.x - 0.06, f.y);
@@ -839,12 +851,17 @@ export class Biota {
       const fi = f.x / DX - 0.5, fj = f.y / DX - 0.5;
       const sd = env.sampleIdx(ter.sdf, fi, fj);
       // swimmers keep clear of rock; crawlers walk right up to it (they climb it, below)
-      const margin = f.benthic ? 0.006 + halfD * 0.5 : 0.035 + f.L * 0.5;
+      // swimmers: clearance from body geometry (half body depth + 1.2 cm + 0.15 L; reef fish forage and strike along the
+      // substrate). Until 2026-12-06 it was 3.5 cm + L/2 with repulsion from twice that, which made every rock a perfect
+      // refuge (a 11 cm predator never came within 17 cm of prey or carrion on rock).
+      const margin = f.benthic ? 0.006 + halfD * 0.5 : 0.012 + halfD + 0.15 * f.L;
       if (sd < margin * 2) {
         const gx = env.sampleIdx(ter.sdf, fi + 0.5, fj) - env.sampleIdx(ter.sdf, fi - 0.5, fj);
         const gy = env.sampleIdx(ter.sdf, fi, fj + 0.5) - env.sampleIdx(ter.sdf, fi, fj - 0.5);
         const gm = hypot2(gx, gy) + 1e-9;
-        const push = (margin * 2 - sd) / margin * 3;
+        // final approach to a food item: animals close in on the surface to pick or strike (hard collision still holds)
+        const near = f.tgt && hypot3(f.tgt.x - f.x, f.tgt.y - f.y, f.tgt.z - f.z) < 0.25 ? 0.3 : 1;
+        const push = (margin * 2 - sd) / margin * 3 * near;
         dx += gx / gm * push; dy += gy / gm * push;
       }
       if (!f.benthic && f.y - sand < halfD + 0.02) dy += 2;
@@ -1078,6 +1095,7 @@ export class Biota {
         const interf = 1 / (1 + P.predInterf * f.sch[0]);
         const def = this.defence(prey, f);
         const p = clamp(P.strikeP * speedR * lightAdv * refuge * interf * (1 - def), 0, 0.9);
+        if (this.interShadow) this.interShadow(f, prey, p, lightAdv * refuge * interf);    // P6 shadow (tools only)
         // stinging tentacles and venomous spines hurt the attacker whether or not the strike succeeds
         if (prey.cap && (prey.cap.sting > 0.2 || prey.cap.venom > 0.2)) { f.pain = Math.min(1, f.pain + 0.5 * Math.max(prey.cap.sting, prey.cap.venom)); f.health -= 0.02 * Math.max(prey.cap.sting, prey.cap.venom); }
         if (this.rng.f() < p) {

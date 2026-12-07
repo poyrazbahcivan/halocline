@@ -22,6 +22,17 @@ function encode(b, sl, buf, o, idx) {
   buf[o + 15] = f.foodDir[0]; buf[o + 16] = f.foodDir[1]; buf[o + 17] = f.habx; buf[o + 18] = f.haby;
   buf[o + 19] = sl.thrD; buf[o + 20] = sl.mateS; buf[o + 21] = sl.myReady ? 1 : 0;
   buf[o + 27] = sl.vS; buf[o + 28] = sl.vD; buf[o + 29] = sl.vBear; buf[o + 30] = sl.vLoom; buf[o + 31] = sl.mecL; buf[o + 32] = sl.mecR; buf[o + 33] = sl.touch;
+  // giving-up state (biota.perceive): progress distance and time, ignored item (type + index), ignore expiry
+  if (f.tgD === undefined) buf[o + 34] = NaN;
+  else {
+    buf[o + 34] = f.tgD; buf[o + 35] = f.tgT; buf[o + 38] = f.ignT;
+    const ig = f.ign; let t = 0, i = -1;
+    if (ig !== null && ig !== undefined) {
+      if (typeof ig === 'number') { t = 5; i = ig; }
+      else for (const ty of ['pellet', 'egg', 'fish', 'plant', 'corpse']) { const j = idx[ty].get(ig); if (j !== undefined) { t = TYPES.indexOf(ty) + 1; i = j; break; } }
+    }
+    buf[o + 36] = t; buf[o + 37] = i;
+  }
   if (best) {
     const t = TYPES.indexOf(best.type) + 1;
     buf[o + 22] = t;
@@ -41,6 +52,14 @@ function decode(b, sl, buf, o) {
   sl.thrD = buf[o + 19]; sl.mateS = buf[o + 20]; sl.myReady = buf[o + 21] === 1;
   sl.R = f.visR; sl.thr = f.threat; sl.mate = f.mate;
   sl.vS = buf[o + 27]; sl.vD = buf[o + 28]; sl.vBear = buf[o + 29]; sl.vLoom = buf[o + 30]; sl.mecL = buf[o + 31]; sl.mecR = buf[o + 32]; sl.touch = buf[o + 33];
+  if (buf[o + 34] === buf[o + 34]) {
+    if (f.tgD === undefined) for (const k of ['tgD', 'tgT', 'ign', 'ignT']) Object.defineProperty(f, k, { value: null, writable: true, enumerable: false, configurable: true });
+    f.tgD = buf[o + 34]; f.tgT = buf[o + 35]; f.ignT = buf[o + 38];
+    const it = buf[o + 36], ii = buf[o + 37];
+    if (it === 0) f.ign = null;
+    else if (it === 5) f.ign = ii;
+    else { const l = { pellet: b.pellets, egg: b.eggs, fish: b.fish, plant: b.plants, corpse: b.corpses }[TYPES[it - 1]]; f.ign = ii >= 0 ? l[ii] ?? null : null; }
+  }
   const t = buf[o + 22];
   if (t === T_NONE) { sl.best = null; f.tgt = null; return true; }
   const type = TYPES[t - 1], ri = buf[o + 23];
