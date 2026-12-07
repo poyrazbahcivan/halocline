@@ -19,6 +19,15 @@ const DEV = { develop: devDevelop, express: devExpress, organDescriptors };
 // P5 C3 motor model: commanded rates act over a reaction horizon (s); pitch capacity (rad/s) at full command
 export const MOTOR_H = 0.25, PITCH_RATE = 2;
 /** True if the brain's motor outputs receive synapses (an output neuron with no inputs is not a controller). Cached. */
+/** Output indices (into the brain's outputs) of CHR.display effectors that receive at least one synapse (P7). */
+function dispIdx(b) {
+  if (b._di === undefined) {
+    const o0 = b.N - b.nOut, d = [];
+    if (b.outNames) b.outNames.forEach((n, j) => { if (n === 'CHR.display') { for (let k = 0; k < b.dst.length; k++) if (b.dst[k] === o0 + j) { d.push(j); break; } } });
+    Object.defineProperty(b, '_di', { value: d, writable: true, enumerable: false, configurable: true });
+  }
+  return b._di;
+}
 function motorWired(b) {
   if (b._mw === undefined) { const o = b.N - b.nOut + NO; let w = false; for (let k = 0; k < b.dst.length; k++) if (b.dst[k] >= o && b.dst[k] < o + 3) { w = true; break; } Object.defineProperty(b, '_mw', { value: w, enumerable: false }); }
   return b._mw;
@@ -32,6 +41,7 @@ import { observe, features } from './behaviour.js';
 import { cnsFrac, hiddenCap } from './evo/translate.js';
 import { strike, aversion, learnAversion } from './evo/interact.js';
 import { toxicOf } from './evo/biomech2.js';
+import { observeSignal } from './observe/info.js';
 const DRY75 = Math.pow(0.1, 0.75);   // (dry/wet mass)^¾ of soft suspension feeders, for dry-mass clearance laws
 
 const KB = 8.617e-5;
@@ -48,7 +58,7 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
-export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0 };
+export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0, disp: 0 };
 const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
@@ -304,7 +314,7 @@ export class Biota {
     if (!g || g.cap < N) {
       const cap = Math.max(1024, N * 2), F64 = () => new Float64Array(cap);
       g = { cap, start: new Int32Array(NC + 1), cellOf: new Int32Array(cap), slotOf: new Int32Array(cap), ord: new Array(cap),
-        x: F64(), y: F64(), z: F64(), vx: F64(), vy: F64(), vz: F64(), sp: F64(), L: F64(), M: F64(), con: F64(), hue: F64(), par: F64(), U: F64(),
+        x: F64(), y: F64(), z: F64(), vx: F64(), vy: F64(), vz: F64(), sp: F64(), L: F64(), M: F64(), con: F64(), hue: F64(), par: F64(), U: F64(), disp: F64(),
         gape: F64(), depth: F64(), pred: new Uint8Array(cap), male: new Uint8Array(cap), dead: new Uint8Array(cap), ready: new Uint8Array(cap) };
       Object.defineProperty(this, '_g', { value: g, writable: true, enumerable: false, configurable: true });
     }
@@ -321,7 +331,7 @@ export class Biota {
     for (let n = 0; n < N; n++) {
       const f = fish[n], k = fill[g.cellOf[n]]++, ph = f.ph;
       g.slotOf[n] = k; g.ord[k] = f; g.x[k] = f.x; g.y[k] = f.y; g.z[k] = f.z; g.vx[k] = f.vx; g.vy[k] = f.vy; g.vz[k] = f.vz;
-      g.sp[k] = f.sp; g.L[k] = f.L; g.M[k] = f.M; g.con[k] = f.conspic; g.hue[k] = f.ph.hue; g.par[k] = f.par || 0; g.U[k] = f.U || 0;
+      g.sp[k] = f.sp; g.L[k] = f.L; g.M[k] = f.M; g.con[k] = f.conspic + 0.5 * (f.disp || 0); g.disp[k] = f.disp || 0; g.hue[k] = f.ph.hue; g.par[k] = f.par || 0; g.U[k] = f.U || 0;
       // canEat(pred, prey) terms: pred.ph.diet >= 0.42, pred.L vs 1.35 prey.L, prey depth vs pred gape
       g.pred[k] = ph.diet < 0.42 ? 0 : 1; g.gape[k] = ph.gape * f.L * 0.5; g.depth[k] = f.L * ph.depthR;
       g.male[k] = f.male ? 1 : 0; g.dead[k] = f.dead ? 1 : 0; g.ready[k] = 2;   // 2 = not yet evaluated (readyAt)
@@ -431,7 +441,7 @@ export class Biota {
     // plane) and looming rate (closing speed / distance, 1/s). Near-field flow: dipole velocity U a³/d³ summed over
     // neighbours (a = 0.1 L), split left/right. Touch: any body within contact distance.
     const cyw = Math.cos(f.yaw || 0), syw = Math.sin(f.yaw || 0), fvx = f.vx || 0, fvy = f.vy || 0, fvz = f.vz || 0;
-    let vS = 0, vD = -1, vBear = 0, vLoom = 0, mecL = 0, mecR = 0, touch = 0;
+    let vS = 0, vD = -1, vBear = 0, vLoom = 0, mecL = 0, mecR = 0, touch = 0, vC = 0;
     for (let pass = 0; pass < 2 && seen < ATTN; pass++) for (let j = j0; j <= j1 && seen < ATTN; j++) for (let i = i0; i <= i1; i++) {
       const inner = Math.abs(i - ci) <= 1 && Math.abs(j - cj) <= 1;
       if (inner !== (pass === 0)) continue;
@@ -445,7 +455,7 @@ export class Biota {
         {
           const Lk = g.L[k], ang = Lk / d;
           const sideR = (-dx * syw + dz * cyw), dh = Math.sqrt(dx * dx + dz * dz) + 1e-9;
-          if (ang > vS) { vS = ang; vD = d; vBear = sideR / dh; vLoom = -(dx * (g.vx[k] - fvx) + dy * (g.vy[k] - fvy) + dz * (g.vz[k] - fvz)) / (d * d); }
+          if (ang > vS) { vS = ang; vD = d; vC = g.disp[k]; vBear = sideR / dh; vLoom = -(dx * (g.vx[k] - fvx) + dy * (g.vy[k] - fvy) + dz * (g.vz[k] - fvz)) / (d * d); }
           const Uk = Math.sqrt(g.vx[k] * g.vx[k] + g.vy[k] * g.vy[k] + g.vz[k] * g.vz[k]), ak = 0.1 * Lk, dd = Math.max(d, ak);
           const u = Uk * ak * ak * ak / (dd * dd * dd);
           if (sideR >= 0) mecR += u; else mecL += u;
@@ -609,7 +619,7 @@ export class Biota {
     f.sch[4] = ax; f.sch[5] = ay; f.sch[6] = az;
     f.sepx = sx; f.sepy = sy; f.sepz = sz;
     slot.best = best; slot.thrD = thrD; slot.mateS = mateS; slot.myReady = myReady; slot.R = R; slot.thr = thr; slot.mate = mate;
-    slot.vS = vS; slot.vD = vD; slot.vBear = vBear; slot.vLoom = vLoom; slot.mecL = mecL; slot.mecR = mecR; slot.touch = touch;
+    slot.vS = vS; slot.vD = vD; slot.vBear = vBear; slot.vLoom = vLoom; slot.mecL = mecL; slot.mecR = mecR; slot.touch = touch; slot.vC = vC;
   }
 
   /** Decision from perception: build the 14 sensory channels and run the nervous system. */
@@ -665,6 +675,11 @@ export class Biota {
         const outP = think(f.brain, pin, mod, true, g >= 0.5, tickS);
         for (let o = 0; o < NO; o++) f.dr[o] = 0.5 * (f.dr[o] + g * outP[o] + 1);
         // P5 C3: the physical pass's motor commands (thrust, yaw rate, pitch rate), held until the next decision
+        // P7 dynamic colour: wired CHR.display outputs drive chromatophore expansion (neural, ~1 s); a brighter display is
+        // seen from farther by every eye, the predator's included (Zuk & Kolluru 1998), and costs muscle work (physiology)
+        const di = dispIdx(f.brain);
+        if (di.length) { let t = 0; for (const j of di) t += outP[j]; t = clamp(t / di.length, 0, 1); f.disp += (t - f.disp) * Math.min(1, tickS); observeSignal(this.sim, f, this, day, slot); }
+        else if (f.disp) f.disp = 0;
         if (f.brain.outNames && f.brain.outNames[NO] === 'thrust' && motorWired(f.brain)) { const m = f.mot || (f.mot = new Float32Array(3)); m[0] = outP[NO]; m[1] = outP[NO + 1]; m[2] = outP[NO + 2]; }
       }
     } else {
@@ -1246,7 +1261,7 @@ export class Biota {
     // metabolic theory of ecology: B = b₀ M^¾ e^{−E/kT}
     const Tk = T + 273.15;
     const arr = Math.exp(P.Ea / KB * (1 / 293.15 - 1 / Tk));
-    const smr = P.b0 * m75 * arr * f.costMult * (f.brainMult ?? 1) * P.oxyCal / 3600;   // W (brainMult: P5 brain cost)
+    const smr = P.b0 * m75 * arr * f.costMult * (f.brainMult ?? 1) * (1 + P.dispCost * (f.disp || 0)) * P.oxyCal / 3600;   // W (brainMult: P5 brain cost)
     // hydromechanical swimming power (×4 for undulatory drag augmentation)
     const S = 1.1 * f.L * f.L * (ph.depthR + ph.widthR);
     const Cd = P.dragCd * (1 + 3 * (ph.depthR - 0.22) ** 2);
@@ -1496,13 +1511,36 @@ export class Biota {
     this.updateCorpses(dtd);
   }
 
+  /** Water speed (m/s) a nearby animal's fin beat drives over a point (dipole decay beyond half a body length). */
+  fanAt(x, y, z) {
+    const g = this._g; if (!g) return 0;
+    let u = 0; const cx = clamp(Math.floor(x / HC), 0, HX - 1), cy = clamp(Math.floor(y / HC), 0, HY - 1);
+    for (let yy = Math.max(0, cy - 1); yy <= Math.min(HY - 1, cy + 1); yy++) for (let xx = Math.max(0, cx - 1); xx <= Math.min(HX - 1, cx + 1); xx++) {
+      const c = xx + yy * HX;
+      for (let k = g.start[c]; k < g.start[c + 1]; k++) {
+        const f = g.ord[k]; if (!f || f.dead || f.sessile) continue;
+        const d = Math.hypot(f.x - x, f.y - y, f.z - z), a = 0.5 * f.L; if (d > 0.1) continue;
+        u += 0.2 * f.L * (f.beat || 0) * Math.pow(a / Math.max(d, a), 3);
+      }
+    }
+    return u;
+  }
   updateEggs(dtd, day) {
     const env = this.env, F = env.f, r = this.rng;
     let w = 0;
+    // P7 egg boundary layer: a dense clutch in still water draws down O2 around itself; current or a fanning parent's
+    // fin beat renews it (Jones & Reynolds 1999). Deficit = 0.7 (1 - e^(-n/30)) U50 / (U50 + u), n = eggs in the cell.
+    let nc = null;
+    if (P.eggBL) { nc = this._eggN || (this._eggN = new Int32Array(env.f.O2.length)); nc.fill(0); for (const e of this.eggs) if (!e.dead) nc[env.cellAt(e.x, e.y)]++; }
     for (const e of this.eggs) {
       if (e.dead) { this.eggsDead++; continue; }
       const c = env.cellAt(e.x, e.y);
-      const T = F.T[c], O2 = F.O2[c];
+      const T = F.T[c];
+      let O2 = F.O2[c];
+      if (nc && nc[c] > 1) {
+        const k = 0.7 * (1 - Math.exp(-nc[c] / 30)), u0 = Math.hypot(env.u[c], env.v[c]);
+        if (O2 * (1 - k * P.eggU50 / (P.eggU50 + u0)) < 90) { const u = u0 + this.fanAt(e.x, e.y, e.z); O2 *= 1 - k * P.eggU50 / (P.eggU50 + u); }
+      }
       e.dd += Math.max(0, T - P.eggT0) * dtd;
       let haz = 0.04 + (O2 < 70 ? 0.8 * (1 - O2 / 70) : 0) + (T > 31 ? (T - 31) * 0.4 : 0) + F.PATH[c] * 0.02;
       if (!e.viable && e.dd > P.eggDD * 0.3) haz = 50;

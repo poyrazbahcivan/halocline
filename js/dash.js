@@ -423,7 +423,21 @@ scr.onerror = () => { note.textContent = 'monitor stream unavailable, retrying�
 connect();
 document.addEventListener('visibilitychange', () => { if (document.hidden) scr.removeAttribute('src'); else connect(); });   // never stream to a hidden tab
 
-const PANELS = [header, tree, stream, field, web, chem, traits, brain, brains, behav, tissue, deaths, lifespans, parasites, genetics, selection, organs, table];
+function info() {
+  const { g, w, h, cv } = cvs('#p-info canvas'), I = D.info, pad = 90;
+  g.font = MONO; g.fillStyle = MUTE; g.fillText(`${D.displaying ?? 0} animals displaying now · ${I ? I.obs.toLocaleString() : 0} decisions observed`, 10, 14);
+  if (!I) return;
+  const rows = [...I.snd.map(o => [`sender · ${o.k}`, o.I, o.I0]), ['receiver response', I.rcv.I, I.rcv.I0]];
+  const mx = Math.max(0.005, ...rows.flatMap(r => [r[1] || 0, r[2] || 0])) * 1.15, X = v => pad + v / mx * (w - pad - 20), rh = Math.min(34, (h - 60) / rows.length);
+  rows.forEach(([k, a, b], i) => {
+    const y = 36 + i * rh; g.font = SANS; g.fillStyle = MUTE; g.textAlign = 'right'; g.fillText(k, pad - 8, y + 9); g.textAlign = 'left';
+    g.fillStyle = rgba('#e7d48c', a > b ? 0.9 : 0.35); g.fillRect(pad, y, Math.max(1, X(a || 0) - pad), 12);
+    g.strokeStyle = INK; g.setLineDash([2, 2]); g.beginPath(); g.moveTo(X(b || 0), y - 3); g.lineTo(X(b || 0), y + 15); g.stroke(); g.setLineDash([]);
+    cv._hits.push({ test: (x, yy) => yy > y - 3 && yy < y + 15, html: `${k}<br>I = ${fmt(a, 5)} bits<br>shuffled 95 % = ${fmt(b, 5)} bits${a > b ? '<br>above chance' : ''}` });
+  });
+  g.font = MONO; g.fillStyle = I.established ? '#a9cc8d' : FAINT; g.fillText(I.established ? 'communication established (both above chance)' : 'not yet established · dashed line: shuffled 95th percentile', 10, h - 6);
+}
+const PANELS = [header, info, tree, stream, field, web, chem, traits, brain, brains, behav, tissue, deaths, lifespans, parasites, genetics, selection, organs, table];
 function render() { if (!D) return; for (const p of PANELS) { try { p(); } catch (e) { console.error(p.name, e); } } }
 async function load() {
   try {

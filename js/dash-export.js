@@ -7,6 +7,7 @@ import { TISSUES, NT } from './evo/organ.js';
 import { express as devExpress } from './evo/genome.js';
 import { develop as devDevelop } from './evo/develop.js';
 import { nameClusters } from './behaviour.js';
+import { infoSummary } from './observe/info.js';
 
 const r = (x, d = 3) => (Number.isFinite(x) ? +x.toFixed(d) : null);
 const hex = c => Array.isArray(c) ? '#' + c.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('') : c;
@@ -69,6 +70,7 @@ export function dashExport(sim, extra = {}) {
   if (sim.behav) { nameClusters(sim); const S = sim.behav; out.behav = { c: S.c.map(c => c.map(v => r(v, 3))), n: S.n, mean: S.mean.map(v => r(v, 3)), sd: S.m2.map(v => r(Math.sqrt(v), 3)), names: S.names, N: S.N }; }
   const stg = {}, shl = {}; for (const f of live) { if (f.stungDay != null && sim.day - f.stungDay < 0.25) stg[f.sp] = (stg[f.sp] || 0) + 1; if (f.shelterDay != null && sim.day - f.shelterDay < 0.25) shl[f.sp] = (shl[f.sp] || 0) + 1; }
   out.sting = { stung: stg, shelter: shl };
+  out.info = infoSummary(sim); out.displaying = live.filter(f => f.disp > 0.05).length;
   out.parasites = { pool: r(sim.parasites?.pool, 1), loads: live.filter(f => !f.sessile && f.par > 0.05).slice(0, 600).map(f => [f.sp, r(f.par, 2), r(f.L * 1000, 0)]) };
   if (sim.orgTypes) out.organTypes = sim.orgTypes.types.slice(0, 80).map(t => ({ id: t.id, label: t.label, founder: t.founder, first: r(t.first, 1), carriers: t.carriers, peak: t.peak, est: t.est === null ? null : r(t.est, 1), v: t.v.map(x => r(x, 3)) }));
   // ---- spatial: water fields (x-y section) and animal positions

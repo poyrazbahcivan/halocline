@@ -528,6 +528,7 @@ class Science {
       this.row('Reward mean m̄', b.mavg || 0, 3, '', { col: C.neu }) +
       this.row('Pain · mode', 0, 0, '', { col: C.neu, txt: `${fmt(f.pain, 2)} · ${String(f.mode || '')}` }) +
       (f.cnsF != null && f.brain ? this.row('Nervous system', 0, 0, '', { col: C.neu, txt: `${fmt(f.cnsF * 100, 2)} % of mass · ${Math.min(f.brain.N - f.brain.nIn - f.brain.nOut, f.brain.hCap ?? 1e9)}/${f.brain.hCap ?? '–'} hidden neurons · upkeep ×${fmt(f.brainMult, 3)}` }) : '') +
+      (f.disp > 0.02 ? this.row('Colour display', 0, 0, '', { col: C.PAR, txt: `chromatophores ${(f.disp * 100).toFixed(0)} % expanded (seen ${(1 + 3 * f.disp).toFixed(1)}x brighter)` }) : '') +
       (f.par > 0.05 ? this.row('Ectoparasites', 0, 0, '', { col: C.NH4, txt: `${f.par.toFixed(1)} attached · ${((sim.parasites?.pool) || 0).toFixed(0)} free larvae in the tank` }) : '') +
       (f.stungDay != null && sim.day - f.stungDay < 0.05 ? this.row('Stung', 0, 0, '', { col: C.warm, txt: `by a stinging host ${((sim.day - f.stungDay) * 1440).toFixed(0)} min ago` }) : '') +
       (f.shelterDay != null && sim.day - f.shelterDay < 0.05 ? this.row('Sheltering', 0, 0, '', { col: C.O2, txt: 'inside a stinging host it is tolerated by (mucus match)' }) : '') +

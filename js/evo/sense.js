@@ -206,7 +206,8 @@ export function fillPorts(f, sl, env, inp, dev) {
       if (k === 0) v = Math.log10(1 + env.light[c] * eyes[0].pho) / 3;
       else if (sl.vD > 0) {
         const see = eyes.some(e => !e.side || sl.vBear * e.side > -0.3);      // a lateral eye sees its own side + a bit
-        const range = see ? visualRange(eyes, env, c, L * L * 0.25, [0.05, 0.05, 0.05, 0.05], K_VIS) : 0;
+        const rho = 0.05 * (1 + 3 * (sl.vC || 0));                    // P7: an expanded chromatophore display is brighter
+        const range = see ? visualRange(eyes, env, c, L * L * 0.25, [rho, rho, rho, rho], K_VIS) : 0;
         if (range > sl.vD) v = k === 1 ? Math.tanh(sl.vLoom) : k === 2 ? 1 - sl.vD / range : k === 3 ? sl.vBear : Math.tanh(5 * sl.vS);
       }
     } else if (k <= 6) {                                  // chemoreceptor organ
