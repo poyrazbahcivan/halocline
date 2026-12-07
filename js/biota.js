@@ -69,7 +69,9 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
-export const ANIMAL_EXTRA = { fightD: null, homeX: null, homeY: null, homeZ: null, homeD: null, chaseId: null, chaseUntil: 0, par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0, disp: 0, sec: 0, ageD: null, strain: 0, immKey: null, srchSp: -1, srchW: 0 };
+// loci appended after the original genome (old saves get them filled in at load)
+const APPENDED = ['focus', 'care', 'batch', 'pld', 'settle'];
+export const ANIMAL_EXTRA = { nInd: 1, fightD: null, homeX: null, homeY: null, homeZ: null, homeD: null, chaseId: null, chaseUntil: 0, par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0, disp: 0, sec: 0, ageD: null, strain: 0, immKey: null, srchSp: -1, srchW: 0 };
 const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
@@ -109,7 +111,7 @@ export class Biota {
   settleLarva(f, e) {
     const bn = this.sim.benthos, r = this.rng;
     let bx = f.x, by = f.y, bs = -1;
-    const tries = e.larva ? 6 : 2;
+    const tries = e.larva ? Math.round(2 + 10 * (e.midP?.settle ?? 0.4)) : 2;
     for (let t = 0; t < tries; t++) {
       const x = e.pel != null ? clamp(e.x + (r.f() - 0.5) * 0.4, 0.05, LX - 0.05) : e.larva ? 0.1 + r.f() * (LX - 0.2) : clamp(f.x + (r.f() - 0.5) * 0.2, 0.05, LX - 0.05);   // a pelagic larva settles near where it drifted
       const y = 0.1 + r.f() * (LY * 0.7);
@@ -423,7 +425,7 @@ export class Biota {
   ready(f, day) {
     if (!f.mature || f.health < 0.5) return false;
     if (f.male) return f.E > 0.2 * this.reserveCap(f);
-    return f.repro >= f.ph.eggE * 5 && day - f.lastSpawn >= P.spawnInterval;
+    return f.repro >= f.ph.eggE * 5 && day - f.lastSpawn >= (f.ph.batch ?? P.spawnInterval);   // heritable batch interval (P8 lh)
   }
   addFlow(src, sp, J) {
     let m = FLOWKEY.get(src); if (!m) FLOWKEY.set(src, m = new Map());
@@ -1134,7 +1136,7 @@ export class Biota {
       // ---- interactions
       // M^0.75 and the ration are shared by interact and physiology: body mass does not change between them
       const m75 = Math.pow(f.M, 0.75), rm = this.rmaxOf(f, m75);
-      this.interact(f, dt, dts, dtd, day, c, m75, rm);
+      if ((f.nInd || 1) > 1) this.interactN(f, dt, dts, dtd, day, c, m75, rm); else this.interact(f, dt, dts, dtd, day, c, m75, rm);
       // ---- physiology on the biological clock
       this.physiology(f, dts, dtd, day, c, T, m75, rm);
     }
@@ -1241,7 +1243,7 @@ export class Biota {
         f.cool = 0.5;
         if (this.rng.f() < Math.exp(-(h.U || 0) / (0.3 * h.L + 1e-3))) {
           const k = Math.min(h.par, 5, Math.max(1, space / (PAR_E * f.aeAnimal)));
-          h.par -= k; f.gut += k * PAR_E * f.aeAnimal; f.ate += k * PAR_E; f.cleaned = (f.cleaned || 0) + k;
+          h.par -= k / (h.nInd || 1); f.gut += k * PAR_E * f.aeAnimal; f.ate += k * PAR_E; f.cleaned = (f.cleaned || 0) + k;
           env.dep.DET[c] += k * PAR_E * (1 - f.aeAnimal) / JC;
           this.addFlow('parasite', f.sp, k * PAR_E);
         }
@@ -1355,7 +1357,7 @@ export class Biota {
             if (P.aversionOn) learnAversion(f, prey.ph.hue, tox, prey.conspic, day);
             f.poisonDay = day;                                     // a death from this health loss is logged as poisoning
           }
-          this.kill(prey, 'predation', day, false);
+          if ((prey.nInd || 1) > 1) this.shed(prey, 1, 'predation', day, false); else this.kill(prey, 'predation', day, false);
           f.tgt = null;
         } else {
           prey.pain = Math.min(1, prey.pain + 0.35); prey.health -= 0.03;
@@ -1387,7 +1389,7 @@ export class Biota {
   }
 
   physiology(f, dts, dtd, day, c, T, m75, rm) {
-    const env = this.env, F = env.f, ph = f.ph;
+    const env = this.env, F = env.f, ph = f.ph, k = f.nInd || 1;   // k: members of a super-individual (every exchange with the water x k)
     // metabolic theory of ecology: B = b₀ M^¾ e^{−E/kT}
     const Tk = T + 273.15;
     const arr = Math.exp(P.Ea / KB * (1 / 293.15 - 1 / Tk));
@@ -1412,9 +1414,9 @@ export class Biota {
       // surface; a calcified or chitinous integument leaves few soft spots (gnathiids feed on fish skin and gills,
       // not on crabs or urchins; Smit & Davies 2004). Heterozygous MHC speeds the host's immune rejection.
       const arm = f.cap ? f.cap.armour || 0 : 0, cap = P.parSites * S * (1 - 0.9 * Math.min(1, arm));
-      const att = cap > f.par ? Math.min(ps.pool * 0.5, cap - f.par, P.parAttack * ps.pool * S * night * dtd * (1 - f.par / cap)) : 0;
+      const att = cap > f.par ? Math.min(ps.pool * 0.5 / k, cap - f.par, P.parAttack * ps.pool * S * night * dtd * (1 - f.par / cap)) : 0;
       const drop = f.par * dtd / P.parFeedDays * (1 + f.par / (10 * S)) * (1 + 0.5 * (ph.mhcHet || 0));
-      f.par = Math.max(0, f.par + att - drop); ps.pool += P.parFec * drop - att;
+      f.par = Math.max(0, f.par + att - drop); ps.pool += k * (P.parFec * drop - att);
       parJ = f.par * P.parDrain * dtd;
       if (f.par > 0) f.health -= 0.004 * f.par / S * dtd;
     }
@@ -1440,10 +1442,10 @@ export class Biota {
         const dn = mol * 16 / 106, dp = mol / 106, have = Ff.NH4[c] * VC + Ff.NO3[c] * VC, haveP = Ff.PO4[c] * VC;
         // nutrient-limited symbionts: fixed carbon carries Redfield N and P taken from the water (released again
         // when the host respires it, so the budget closes)
-        const fix = Math.min(1, have / (dn * 2 + 1e-12), haveP / (dp * 2 + 1e-12));
-        Ff.PO4[c] -= dp * fix / VC;
-        Ff.DIC[c] -= mol * fix / VC; Ff.O2[c] += mol * fix / VC;
-        const nh = Math.min(Ff.NH4[c] * VC, dn * fix); Ff.NH4[c] -= nh / VC; Ff.NO3[c] -= Math.max(0, dn * fix - nh) / VC;
+        const fix = Math.min(1, have / (k * dn * 2 + 1e-12), haveP / (k * dp * 2 + 1e-12));
+        Ff.PO4[c] -= k * dp * fix / VC;
+        Ff.DIC[c] -= k * mol * fix / VC; Ff.O2[c] += k * mol * fix / VC;
+        const nh = Math.min(Ff.NH4[c] * VC, k * dn * fix); Ff.NH4[c] -= nh / VC; Ff.NO3[c] -= Math.max(0, k * dn * fix - nh) / VC;
         net += J * fix; f.photo = (f.photo || 0) * 0.99 + J * fix / dtd * 0.01;
       }
     }
@@ -1455,7 +1457,7 @@ export class Biota {
       if (f.mature) toRepro = net * (1 - ph.kappa) * (f.male ? 0.25 : 1);
       net -= toRepro;
       if (!f.male) f.repro += toRepro;
-      else env.dep.DOC[c] += toRepro / JC;          // milt and seminal products leave the body as dissolved organics
+      else env.dep.DOC[c] += k * toRepro / JC;      // milt and seminal products leave the body as dissolved organics
       // reserve first, growth second (growth costs 30 % overhead)
       const fill = Math.min(net, Math.max(0, cap - f.E));
       f.E += fill; net -= fill;
@@ -1469,11 +1471,11 @@ export class Biota {
         let dM = Math.min(gmax * (mf > 0.02 ? Math.min(1, 1 - mf + mf * calcF) : 1), net / (P.eDens * 1.3));
         if (mf > 0.02 && dM > 0) {
           const Ff = this.env.f, caco3 = dM * mf / 100 * 1000;               // mmol
-          const room = Math.max(0, Ff.TA[c] * VC - 1500 * VC) / 2;          // never strip the cell below 1500 µM TA
+          const room = Math.max(0, Ff.TA[c] * VC - 1500 * VC) / 2 / k;      // never strip the cell below 1500 µM TA
           if (caco3 > room) dM *= room / caco3;
           const used = Math.min(caco3, room);
-          Ff.TA[c] -= 2 * used / VC; Ff.DIC[c] -= used / VC;
-          this.calcified = (this.calcified || 0) + used;
+          Ff.TA[c] -= 2 * k * used / VC; Ff.DIC[c] -= k * used / VC;
+          this.calcified = (this.calcified || 0) + k * used;
         }
         f.M += dM; net -= dM * P.eDens * 1.3; burn += dM * P.eDens * 0.3;
         if (f.M > f.Mpeak) f.Mpeak = f.M;
@@ -1484,20 +1486,20 @@ export class Biota {
       if (f.E < 0) {
         f.M += f.E / P.eDens; f.E = 0;
         f.health -= 0.4 * dtd;
-        if (f.M < 0.55 * f.Mpeak || f.M <= 1e-4) { this.respire(c, smr * dts + swim * dts + sda + burn); this.kill(f, 'starvation', day, true); return; }
+        if (f.M < 0.55 * f.Mpeak || f.M <= 1e-4) { this.respire(c, k * (smr * dts + swim * dts + sda + burn)); this.kill(f, 'starvation', day, true); return; }
       }
     }
     f.L = this.lengthOf(f);
     // respiration products to the grid
     // (+ growth overhead and surplus assimilate burned off this step; products in proportion to the carbon burned,
     // since tissue is Redfield organic matter: effective RQ 0.93 and ammonia quotient 0.14, both in the measured range)
-    const J = smr * dts + swim * dts + sda + burn;
+    const J = k * (smr * dts + swim * dts + sda + burn);
     const mmolO2 = J / P.oxyCal / 32, Cb = J / JC;
     const dep = env.dep;
     dep.O2[c] -= mmolO2; dep.DIC[c] += Cb;
     dep.NH4[c] += Cb * NCR; dep.TA[c] += Cb * NCR; dep.PO4[c] += Cb * PCR;
     emitOdour(env, c, f.sig ?? (f.sig = signatureOf(ph)), Cb * OD_LEAK);   // P3 shadow: metabolite odour at the lineage signature
-    if (f.sec > 0.01) { const s = glandSig(f); if (s !== null) emitOdour(env, c, s, P.secK * f.sec * smr * dts / JC); }   // P7 secretion: its carbon is the extra metabolic cost above
+    if (f.sec > 0.01) { const s = glandSig(f); if (s !== null) emitOdour(env, c, s, k * P.secK * f.sec * smr * dts / JC); }   // P7 secretion: its carbon is the extra metabolic cost above
     // ---- toxicology and environmental stress
     let dmg = 0, cause = null, big = 0;
     const pH = env.pH[c];
@@ -1515,7 +1517,7 @@ export class Biota {
       const rc = st ? this.recog(ph, st.key) : 0;              // a host that recognises the strain fights it off sooner
       const r = st ? st.vir * (1 - 0.6 * rc) : P.pathVir * (1 - 0.5 * P.mhcAdv * ph.mhcHet);
       dmg += r; if (r > big) { big = r; cause = 'disease'; }
-      if (!st) dep.PATH[c] += P.pathShed * f.M * dtd;
+      if (!st) dep.PATH[c] += k * P.pathShed * f.M * dtd;
       if (this.rng.f() < 1 - Math.exp(-P.pathRecover * (st ? 1 + 3 * rc : 1 + ph.mhcHet) * dtd)) {
         if (st) { f.immKey = st.key; f.immune = day + P.pathImm; st.rec++; } else f.immune = day + 12;
         f.infected = 0; f.strain = 0;
@@ -1543,9 +1545,16 @@ export class Biota {
     f.ageD += ph.senesc * (ph.metab || 1) * arr / Math.exp(P.Ea / KB * (1 / 293.15 - 1 / 298.15)) * dtd;
     const hz = P.gompA * Math.exp(P.gompB * f.ageD);
     const hs = P.sizeMort * Math.pow(f.M, -0.25);
-    const u = this.rng.f();
-    if (u < hz * dtd) { this.kill(f, 'senescence', day, true); return; }
-    if (u < (hz + hs) * dtd) { this.kill(f, 'background', day, true); return; }
+    if (k > 1) {                       // members die independently: one draw each
+      let ds = 0, db = 0;
+      for (let i = 0; i < k; i++) { const u = this.rng.f(); if (u < hz * dtd) ds++; else if (u < (hz + hs) * dtd) db++; }
+      if (ds && this.shed(f, ds, 'senescence', day, true)) return;
+      if (db && this.shed(f, db, 'background', day, true)) return;
+    } else {
+      const u = this.rng.f();
+      if (u < hz * dtd) { this.kill(f, 'senescence', day, true); return; }
+      if (u < (hz + hs) * dtd) { this.kill(f, 'background', day, true); return; }
+    }
     // ---- broadcast spawning (sessile animals): synchronised a few nights after full moon (Harrison et al. 1984);
     //      sperm from any ready conspecific in the tank, weighted by proximity
     if (f.sessile && !f.male && this.ready(f, day)) {
@@ -1576,18 +1585,19 @@ export class Biota {
         const s = this.attractiveness(f, m);
         const threshold = 0.15 + 0.55 * f.ph.choosy;
         if (s * (0.6 + 0.8 * this.rng.f()) > threshold) this.spawn(f, m, day);
-        else f.lastSpawn = day - P.spawnInterval + 0.15;   // rejected: brief refractory
+        else f.lastSpawn = day - (f.ph.batch ?? P.spawnInterval) + 0.15;   // rejected: brief refractory
       }
     }
   }
 
   spawn(fem, male, day, broadcast = false, fert = null) {
     const r = this.rng;
-    const n = Math.min(P.maxClutch, Math.floor(fem.repro / fem.ph.eggE));
-    if (n < 1) return;
-    fem.repro -= n * fem.ph.eggE;
+    const n1 = Math.min(P.maxClutch, Math.floor(fem.repro / fem.ph.eggE));
+    if (n1 < 1) return;
+    fem.repro -= n1 * fem.ph.eggE;
+    const n = n1 * (fem.nInd || 1);                     // every member of a super-individual lays its clutch
     fem.lastSpawn = day; fem.eggsLaid += n; if (!fert) male.eggsLaid += n; else male.eggsLaid++;
-    { const milt = Math.min(male.E, male.M * P.eDens * 0.01); male.E -= milt; this.env.dep.DOC[this.env.cellAt(male.x, male.y)] += milt / JC; }
+    { const milt = Math.min(male.E, male.M * P.eDens * 0.01); male.E -= milt; this.env.dep.DOC[this.env.cellAt(male.x, male.y)] += (male.nInd || 1) * milt / JC; }
     const dist = geneticDistance(fem.g, male.g) + P.devDistW * devDistance(fem.g, male.g);
     const viab = 1 / (1 + Math.pow(dist / P.hybridD50, 4));
     // spawning site: bed or vegetation
@@ -1637,18 +1647,64 @@ export class Biota {
       logMmax: (a.ph.logMmax + b.ph.logMmax) / 2, Topt: (a.ph.Topt + b.ph.Topt) / 2,
       diet: (a.ph.diet + b.ph.diet) / 2, depthR: (a.ph.depthR + b.ph.depthR) / 2, hue: (a.ph.hue + b.ph.hue) / 2,
       eggE: (a.ph.eggE + b.ph.eggE) / 2, pcrit: (a.ph.pcrit + b.ph.pcrit) / 2,
+      pld: ((a.ph.pld ?? P.pldMin) + (b.ph.pld ?? P.pldMin)) / 2, settle: ((a.ph.settle ?? 0.4) + (b.ph.settle ?? 0.4)) / 2,
     };
   }
 
+  /** Super-individuals (P8; Scheffer et al. 1995): one agent stands for nInd identical members once the tank nears
+   *  its computational ceiling. shed removes d members (predation takes one, independent deaths take a binomial
+   *  draw); returns true when none are left. */
+  shed(f, d, cause, day, corpse) {
+    const k = f.nInd || 1;
+    if (d >= k) { this.kill(f, cause, day, corpse); return true; }
+    f.nInd = k - d;
+    this.deaths[cause] = (this.deaths[cause] || 0) + d;
+    this.deathsRecent[cause] = (this.deathsRecent[cause] || 0) + d;
+    if (corpse) this.corpses.push({ x: f.x, y: f.y, z: f.z, E: d * (f.M * P.eDens + f.E + f.repro + f.gut), M: f.M, ph: f.ph, L: f.L, yaw: f.yaw, sp: f.sp, age: 0, infected: f.infected, id: this.nextId++, male: f.male });
+    return false;
+  }
+  /** Feeding for a super-individual: every member feeds in turn from the same per-capita state (each against its own
+   *  gut room and strike cooldown, each removing food from the world), and the per-capita state takes the mean gain. */
+  interactN(f, dt, dts, dtd, day, c, m75, rm) {
+    const k = f.nInd, K = ['gut', 'ate', 'health', 'pain', 'kills', 'cleaned', 'cool'], s0 = K.map(q => f[q] || 0), acc = K.map(() => 0);
+    for (let i = 0; i < k; i++) {
+      for (let q = 0; q < K.length; q++) f[K[q]] = s0[q];
+      this.interact(f, dt, dts, dtd, day, c, m75, rm);
+      for (let q = 0; q < K.length; q++) acc[q] += (f[K[q]] || 0) - s0[q];
+      if (f.dead) return;
+    }
+    for (let q = 0; q < K.length; q++) f[K[q]] = s0[q] + acc[q] / k;
+  }
+  /** A hatchling joins its clutch-mate's super-individual instead of becoming a new agent (crowded tank only).
+   *  Mass, reserve and gut are averaged by member count, so nothing is created or lost. */
+  siJoin(e, day, c) {
+    const ok = t => t && !t.dead && t.sp === e.sp && !t.sessile && (t.nInd || 1) < P.siMax && day - t.born <= 2 && hypot3(t.x - e.x, t.y - e.y, t.z - e.z) <= 0.4;
+    let t = this._siForm?.get(e.mom);
+    if (!ok(t)) {
+      // the tank is full and no clutch-mate can take it: a same-species juvenile nearby stands in, else the hatchling
+      // is lost to the ceiling (its genome is not kept: members share the representative's)
+      t = null;
+      if (this.fish.length >= P.maxFish) { let bd = 0.4; for (const o of this.fish) if (ok(o)) { const d = hypot3(o.x - e.x, o.y - e.y, o.z - e.z); if (d < bd) { bd = d; t = o; } } }
+      if (!t) return false;
+    }
+    const n = t.nInd || 1, M0 = e.E * 0.72 / P.eDens, E0 = Math.min(this.reserveCap(t) * 0.9, e.E * 0.28);
+    this.respire(c, e.E * 0.28 - E0);                                   // the rest of the yolk burned in development
+    t.M = (n * t.M + M0) / (n + 1); t.E = (n * t.E + E0) / (n + 1);
+    t.gut = n * t.gut / (n + 1); t.repro = n * t.repro / (n + 1); t.Mpeak = Math.max(t.M, (n * t.Mpeak + M0) / (n + 1));
+    t.nInd = n + 1; t.L = this.lengthOf(t);
+    this.births++; this.siMerged = (this.siMerged || 0) + 1;
+    return true;
+  }
   kill(f, cause, day, corpse) {
     if (f.strain && cause === 'disease') { const st = this.strainOf(f.strain); if (st) st.killed++; }
     if (f.dead) return;
     f.dead = true; f.cause = cause; f.deathDay = day;
-    this.deaths[cause] = (this.deaths[cause] || 0) + 1;
-    this.deathsRecent[cause] = (this.deathsRecent[cause] || 0) + 1;
+    const k = f.nInd || 1;
+    this.deaths[cause] = (this.deaths[cause] || 0) + k;
+    this.deathsRecent[cause] = (this.deathsRecent[cause] || 0) + k;
     clearVecCache(f.id);
     if (corpse) {
-      this.corpses.push({ x: f.x, y: f.y, z: f.z, E: f.M * P.eDens + f.E + f.repro + f.gut, M: f.M, ph: f.ph, L: f.L, yaw: f.yaw, sp: f.sp, age: 0, infected: f.infected, id: f.id, male: f.male });
+      this.corpses.push({ x: f.x, y: f.y, z: f.z, E: k * (f.M * P.eDens + f.E + f.repro + f.gut), M: f.M, ph: f.ph, L: f.L, yaw: f.yaw, sp: f.sp, age: 0, infected: f.infected, id: f.id, male: f.male });
     }
     this.sim.onDeath(f);
   }
@@ -1668,9 +1724,9 @@ export class Biota {
   // ------------------------------------------------------------------ biological-clock updates
   bioStep(dtBio, day) {
     const dtd = dtBio / 86400;
-    if (!this._genomesExt) {            // genomes saved before loci were appended (2026-12-07: focus)
-      this._genomesExt = true; let n = 0;
-      for (const f of this.fish) if (extendGenome(f.g, this.rng)) { n++; if (f.ph) for (const k of ['focus', 'care']) f.ph[k] = 0.5 * (f.g.a[LI[k]] + f.g.b[LI[k]]); }
+    if (this._genomesExt !== NL) {      // genomes saved before loci were appended (2026-12-07: focus, care, batch, pld, settle)
+      Object.defineProperty(this, '_genomesExt', { value: NL, writable: true, enumerable: false, configurable: true }); let n = 0;
+      for (const f of this.fish) if (extendGenome(f.g, this.rng)) { n++; if (f.ph) for (const k of APPENDED) f.ph[k] = 0.5 * (f.g.a[LI[k]] + f.g.b[LI[k]]); }
       for (const e of this.eggs) if (extendGenome(e.g, this.rng)) n++;
       if (n) this.sim.log?.('info', `Genomes extended with new loci for ${n} animals and eggs.`);
     }
@@ -1732,15 +1788,24 @@ export class Biota {
         if (e.hatch == null) e.hatch = day;
         const burn = Math.min(e.E, e.E0 * P.larvaBurn * dtd); e.E -= burn; this.respire(c, burn);
         if (e.E < 0.5 * e.E0 || r.f() < 1 - Math.exp(-P.larvaMort * dtd)) { env.dep.DET[c] += e.E / JC; this.eggsDead++; continue; }
-        if (day - e.hatch < P.pldMin || r.f() >= 1 - Math.exp(-P.settleRate * dtd)) { this.eggs[w++] = e; continue; }
+        // heritable competence age (pld) and settlement selectivity (settle): a choosy larva samples more spots but
+        // accepts one more slowly, so it spends longer at risk in the plankton (P8 lh)
+        const pld = e.midP?.pld ?? P.pldMin, sel = e.midP?.settle ?? 0.4;
+        if (day - e.hatch < pld || r.f() >= 1 - Math.exp(-P.settleRate * (1 - 0.7 * sel) / 0.72 * dtd)) { this.eggs[w++] = e; continue; }
       }
       if (e.dd >= P.eggDD) {
+        const crowd = P.superOn && this.fish.length >= P.siStart * P.maxFish;
+        if (crowd && this.siJoin(e, day, c)) continue;
         if (this.fish.length < P.maxFish) {
           const M0 = e.E * 0.72 / P.eDens;
           const f = this.makeFish(e.g, e.sp, e.x, e.y + 0.01, e.z, M0, e.gen, e.mom, e.dad, day);
           f.E = Math.min(this.reserveCap(f) * 0.9, e.E * 0.28);                 // yolk left as the larva's reserve
           this.respire(c, e.E * 0.28 - f.E);                                     // the rest burned in development
           if (e.symTol !== undefined) f.symTol = e.symTol;
+          if (e.hatch != null) {           // realised pelagic larval duration, for the P8 PLD check (display only)
+            if (!this._pldLog) Object.defineProperty(this, '_pldLog', { value: [], writable: true, enumerable: false, configurable: true });
+            this._pldLog.push(day - e.hatch); if (this._pldLog.length > 2000) this._pldLog.splice(0, 1000);
+          }
           if (f.sessile) this.settleLarva(f, e);
           else if (P.birthScatter) {         // control of emergence test E7: hatchlings scattered, no kin neighbourhoods
             for (let t = 0; t < 8; t++) {
@@ -1749,6 +1814,10 @@ export class Biota {
             }
           }
           this.fish.push(f);
+          if (crowd && !f.sessile) {
+            if (!this._siForm || this._siForm.size > 4000) Object.defineProperty(this, '_siForm', { value: new Map(), writable: true, enumerable: false, configurable: true });
+            this._siForm.set(e.mom, f);
+          }
           this.births++;
           this.sim.onBirth(f, e);
         } else { env.dep.DET[c] += e.E / JC; this.eggsDead++; this.capLost = (this.capLost || 0) + 1; }   // computational ceiling hit

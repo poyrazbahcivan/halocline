@@ -74,7 +74,7 @@ export class SpeciesRegistry {
     for (const f of fish) {
       if (!groups.has(f.sp)) groups.set(f.sp, []);
       groups.get(f.sp).push(f);
-      const s = this.byId.get(f.sp); s.count++; s.biomass += f.M;
+      const s = this.byId.get(f.sp), k = f.nInd || 1; s.count += k; s.biomass += k * f.M;
     }
     for (const e of eggs) { const s = this.byId.get(e.sp); if (s) s.eggs++; }
     const events = [];

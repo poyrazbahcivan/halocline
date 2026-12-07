@@ -12,6 +12,8 @@ const { N, DX, LZ, VC } = await import(root + '/js/terrain.js');
 const JC = 467, NC = 16 / 106, PC = 1 / 106;
 
 const sim = SNAP ? importSnapshot(readFileSync(SNAP, 'utf8')).sim : new Sim(+SEED);
+// PSET="name=value,..." overrides parameters after the load (importSnapshot resets them to defaults)
+for (const kv of (process.env.PSET || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); if (!(k in P)) throw new Error('unknown param ' + k); P[k] = +v; }
 const env = sim.env, b = sim.biota;
 const nPerJ = () => P.feedProtein * 0.16 / 14 * 1000 / 18000, pPerJ = () => P.feedP / 31 * 1000 / 18000;
 
@@ -38,7 +40,7 @@ function stocks(detail) {
   add('refugium copepods', (env.refZ || 0) * NC, (env.refZ || 0) * PC);
   const bn2 = sim.benthos; if (bn2) { let s = 0; for (let k = 0; k < bn2.n; k++) s += (bn2.turf[k] + bn2.mat[k]) * bn2.area[k]; add('benthos', s * NC, s * PC); }
   let pc = 0; for (const pl of b.plants) pc += pl.C + (pl.epiC ?? pl.epi * pl.C * 0.15); add('plants', pc * NC, pc * PC);
-  let ac = 0; for (const f of b.fish) ac += (f.M * P.eDens + f.E + f.repro + f.gut) / JC; add('animals', ac * NC, ac * PC);
+  let ac = 0; for (const f of b.fish) ac += (f.nInd || 1) * (f.M * P.eDens + f.E + f.repro + f.gut) / JC; add('animals', ac * NC, ac * PC);
   let ec = 0; for (const e of b.eggs) if (!e.dead) ec += e.E / JC; add('eggs', ec * NC, ec * PC);
   let ce = 0; for (const co of b.corpses) ce += co.E / JC; add('corpses', ce * NC, ce * PC);
   let pe = 0; for (const p of b.pellets) pe += p.E; add('pellets', pe * nPerJ(), pe * pPerJ());
