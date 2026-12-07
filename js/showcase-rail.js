@@ -1,4 +1,5 @@
 // Transparent telemetry rail for the showcase: one panel at a time, slowly rotating.
+import { P } from './params.js';
 import { rgbCss } from './species.js';
 import { K } from './evo/genome.js';
 import { observatory } from './novelty.js';
@@ -307,7 +308,7 @@ export class Rail {
     this.html(`<div class="note">Neutral microsatellites: observed vs expected heterozygosity</div><div class="bars">${g.map(([s, p]) =>
       `<div class="bar"><span class="sp">${esc(s.name.split(' ')[0])}</span><span class="v">${p.Ho.toFixed(2)} / ${p.He.toFixed(2)}</span><span class="t"><i style="width:${(p.Ho * 100).toFixed(0)}%;background:${rgbCss(s.color, 0.9)}"></i></span></div>`).join('')}</div>
       <div class="gt"><span></span><span>N<sub>e</sub></span><span>F<sub>IS</sub></span><span>alleles</span>${g.map(([s, p]) => `<span class="sp"><span class="sw" style="background:${rgbCss(s.color)}"></span>${esc(s.name.split(' ')[0])}</span><span>${p.Ne.toFixed(0)}</span><span>${p.Fis.toFixed(2)}</span><span>${p.alleles.toFixed(1)}</span>`).join('')}</div>
-      ${top ? `<div class="note">Immune genes (MHC), <span class="sp">${esc(top[0].name)}</span></div><div class="bars">${top[1].mhc.slice(0, 6).map(([a, n]) => `<div class="bar"><span>${esc(a)}</span><span class="v">${(n / (2 * top[1].n)).toFixed(2)}</span><span class="t"><i style="width:${(n / (2 * top[1].n) * 100).toFixed(0)}%;background:#c8a2e0"></i></span></div>`).join('')}</div><div class="note">Rare immune alleles resist the pathogen better, so diversity is maintained.</div>` : ''}`);
+      ${top ? `<div class="note">Immune genes (MHC), <span class="sp">${esc(top[0].name)}</span></div><div class="bars">${top[1].mhc.slice(0, 6).map(([a, n]) => `<div class="bar"><span>${esc(a)}</span><span class="v">${(n / (2 * top[1].n)).toFixed(2)}</span><span class="t"><i style="width:${(n / (2 * top[1].n) * 100).toFixed(0)}%;background:#c8a2e0"></i></span></div>`).join('')}</div><div class="note">${(() => { const ks = (this.sim.biota.strains || []).filter(st => st.sp === top[0].id && st.n > 0); if (!ks.length) return 'No pathogen is circulating in this species now. Alleles near a pathogen\'s key recognise it, so rare alleles and heterozygotes resist, and pathogens evolve away from common alleles.'; const keys = [...new Set(ks.map(st => st.key))].slice(0, 6).join(', '); return `${ks.reduce((a, st) => a + st.n, 0)} infected by ${ks.length} strain${ks.length > 1 ? 's' : ''}, keys ${keys}. Alleles within ~${P.pathKeyW} of a key recognise it, so selection favours them while that strain circulates.`; })()}</div>` : ''}`);
   }
   events() {
     const tidy = t => t.replace(/\s*\((D|peak) = [^)]*\)/g, '').replace(/\s*\(peak \d+\)/g, '');

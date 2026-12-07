@@ -14,6 +14,7 @@ export const CHEM_SERIES = [
   ['RPD', 'Redox discontinuity', 'm'], ['SOC', 'Sediment org. C', 'mmol/m²'], ['H2S', 'Sediment sulfide', 'mmol/m²'], ['kd', 'Mean Kd(PAR)', '1/m'],
   ['plantC', 'Macrophyte biomass', 'mol C'], ['fishN', 'Fish abundance', 'ind.'], ['fishB', 'Fish biomass', 'g'], ['eggs', 'Eggs in tank', ''],
   ['sumpAOB', 'Sump AOB biomass', 'µM C'], ['TN', 'System total N', 'µM'], ['TP', 'System total P', 'µM'],
+  ['phyESD', 'Phytoplankton cell size (evolving)', 'µm'],
 ];
 
 export class Analytics {
@@ -35,7 +36,7 @@ export class Analytics {
     let plantC = 0; for (const p of sim.biota.plants) plantC += p.C;
     let fb = 0; for (const f of sim.biota.fish) fb += f.M;
     const extra = { plantC: plantC / 1000, fishN: sim.biota.fish.length, fishB: fb, eggs: sim.biota.eggs.length };
-    for (const [k] of CHEM_SERIES) this.s[k].push(extra[k] ?? d[k] ?? 0);
+    for (const [k] of CHEM_SERIES) { if (!this.s[k]) this.s[k] = this.t.slice(0, -1).map(() => null); this.s[k].push(extra[k] ?? d[k] ?? 0); }   // series added later start empty
     const c = {};
     for (const sp of sim.species.list) if (sp.extinct === null && sp.count > 0) c[sp.id] = sp.count;
     this.pop.push({ t: day, c });

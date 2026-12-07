@@ -4,8 +4,8 @@
 import { emitOdour, signatureOf, OD_LEAK, S_DECAY } from './env-signal.js';
 import { P } from './params.js';
 import { NX, NY, N, LX, LY, LZ, DX, VC, ROCK_Z, rockFront } from './terrain.js';
-import { PLANT_FORMS, founderPlantG, clonePlantG, crossPlantG, plantPhen } from './flora.js';
-import { meiosis, mutate, express, geneticDistance, NI, NH, NO, newGenome, founderGenome, FOUNDERS, L as LI, NL } from './genome.js';
+import { PLANT_FORMS, founderPlantG, clonePlantG, crossPlantG, plantPhen, plantDist, plantVarieties, updatePlantSpecies } from './flora.js';
+import { meiosis, mutate, express, extendGenome, geneticDistance, founderDivergence, FOUNDER_KEY_BY_GENUS, NI, NH, NO, newGenome, founderGenome, FOUNDERS, L as LI, NL } from './genome.js';
 import { nh3Fraction } from './chem.js';
 import { clearVecCache } from './species.js';
 import { grow, childDev, attachFounderDev, devDistance, speedShapeOf, Innovation } from './evo/organism.js';
@@ -69,7 +69,7 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // Every animal object has the same keys in the same (sorted) order, so V8 gives all of them ONE hidden class and the
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
-export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0, disp: 0, sec: 0 };
+export const ANIMAL_EXTRA = { par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0, disp: 0, sec: 0, ageD: null, strain: 0, immKey: null, srchSp: -1, srchW: 0 };
 const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
@@ -111,7 +111,7 @@ export class Biota {
     let bx = f.x, by = f.y, bs = -1;
     const tries = e.larva ? 6 : 2;
     for (let t = 0; t < tries; t++) {
-      const x = e.larva ? 0.1 + r.f() * (LX - 0.2) : clamp(f.x + (r.f() - 0.5) * 0.2, 0.05, LX - 0.05);
+      const x = e.pel != null ? clamp(e.x + (r.f() - 0.5) * 0.4, 0.05, LX - 0.05) : e.larva ? 0.1 + r.f() * (LX - 0.2) : clamp(f.x + (r.f() - 0.5) * 0.2, 0.05, LX - 0.05);   // a pelagic larva settles near where it drifted
       const y = 0.1 + r.f() * (LY * 0.7);
       const k = bn ? bn.near(x, y, 0.15) : -1;
       const sc = (k >= 0 ? bn.cca[k] + 0.2 * (1 - bn.turf[k] / P.turfMax) + 0.05 * r.f() : r.f() * 0.05) - (P.spaceOn ? 0.5 * this.occupied(x, y) : 0);
@@ -343,8 +343,8 @@ export class Biota {
       const f = fish[n], k = fill[g.cellOf[n]]++, ph = f.ph;
       g.slotOf[n] = k; g.ord[k] = f; g.x[k] = f.x; g.y[k] = f.y; g.z[k] = f.z; g.vx[k] = f.vx; g.vy[k] = f.vy; g.vz[k] = f.vz;
       g.sp[k] = f.sp; g.L[k] = f.L; g.M[k] = f.M; g.con[k] = f.conspic + 0.5 * (f.disp || 0); g.disp[k] = f.disp || 0; g.hue[k] = f.ph.hue; g.par[k] = f.par || 0; g.U[k] = f.U || 0;
-      // canEat(pred, prey) terms: pred.ph.diet >= 0.42, pred.L vs 1.35 prey.L, prey depth vs pred gape
-      g.pred[k] = ph.diet < 0.42 ? 0 : 1; g.gape[k] = ph.gape * f.L * 0.5; g.depth[k] = f.L * ph.depthR;
+      // canEat(pred, prey) terms: pred.ph.diet >= P.predMin, pred.L vs 1.35 prey.L, prey depth vs pred gape
+      g.pred[k] = ph.diet < P.predMin ? 0 : 1; g.gape[k] = ph.gape * f.L * 0.5; g.depth[k] = f.L * ph.depthR;
       g.male[k] = f.male ? 1 : 0; g.dead[k] = f.dead ? 1 : 0; g.ready[k] = 2;   // 2 = not yet evaluated (readyAt)
     }
   }
@@ -394,7 +394,7 @@ export class Biota {
     return f.peakPerf * Math.exp(-x * x);
   }
   canEat(pred, prey) {
-    if (pred === prey || pred.ph.diet < 0.42) return false;
+    if (pred === prey || pred.ph.diet < P.predMin) return false;
     if (pred.L < prey.L * 1.35) return false;
     const preyDepth = prey.L * prey.ph.depthR;
     return preyDepth < pred.ph.gape * pred.L * 0.5;
@@ -440,7 +440,7 @@ export class Biota {
     let mate = null, mateS = 0, prey = null, preyV = 0, host = null, hostV = 0;
     const r2 = R * R;
     const fx = f.x, fy = f.y, fz = f.z, fsp = f.sp, fL = f.L, fMale = f.male ? 1 : 0;
-    const fDepth = f.L * f.ph.depthR, fGape = f.ph.gape * f.L * 0.5, fPred = f.ph.diet > 0.42;
+    const fDepth = f.L * f.ph.depthR, fGape = f.ph.gape * f.L * 0.5, fPred = f.ph.diet > P.predMin;
     const i0 = clamp(Math.floor((f.x - R) / HC), 0, HX - 1), i1 = clamp(Math.floor((f.x + R) / HC), 0, HX - 1);
     const j0 = clamp(Math.floor((f.y - R) / HC), 0, HY - 1), j1 = clamp(Math.floor((f.y + R) / HC), 0, HY - 1);
     // limited attention: nearest cells first (own cell and its ring, then the rest), at most ATTN neighbours tracked
@@ -492,7 +492,8 @@ export class Biota {
         if (fPred && !(fL < g.L[k] * 1.35) && g.depth[k] < fGape) {
           const seeR = R * (0.5 + 0.75 * g.con[k]);
           if (d < seeR) {
-            const v = (g.M[k] * P.eDens * f.aeAnimal) / (d + 0.05) * (f.ph.diet - 0.3) * (same ? 0.35 : 1) * (f.avers ? 1 - aversion(f, g.hue[k], day) : 1);
+            const v = (g.M[k] * P.eDens * f.aeAnimal) / (d + 0.05) * (f.ph.diet - 0.3) * (same ? 0.35 : 1) * (f.avers ? 1 - aversion(f, g.hue[k], day) : 1)
+              * (f.srchW ? (g.sp[k] === f.srchSp ? 1 + P.searchImg * (f.ph.focus ?? 1.2) / 1.2 * f.srchW : Math.max(0.1, 1 - 0.3 * (f.ph.focus ?? 1.2) / 1.2 * f.srchW)) : 1);   // search image (heritable focus)
             if (v > preyV) { preyV = v; prey = g.ord[k]; }
           }
         }
@@ -516,8 +517,15 @@ export class Biota {
       if (ex * ex + ey * ey + ez * ez > R12s) return;                // clearly out of reach (margin over rounding)
       const d = hypot3(ex, ey, ez);
       if (d > R12) return;
-      const v = Math.min(energy, gutSpace + 1) * ae * suit / (d + 0.04);
+      let v = Math.min(energy, gutSpace + 1) * ae * suit / (d + 0.04);
       if (!(v > bestV)) return;
+      // food in hypoxic water is discounted by the forager's own oxygen tolerance (heritable pcrit): demersal animals
+      // leave hypoxic patches even when prey is rich there (Pihl et al. 1992; Wannamaker & Rice 2000). Full value at
+      // o2 suitability >= 0.9, none at <= 0.55 (where hypoxic damage is severe). Off: P.o2Forage = 0.
+      if (P.o2Forage) {
+        const o2s = (env.sample(F.O2, x, y) - P.o2Lethal) / (f.ph.pcrit - P.o2Lethal);
+        if (o2s < 0.9) { v *= clamp((o2s - 0.55) / 0.35, 0, 1); if (!(v > bestV)) return; }
+      }
       // crawlers only go for food lying on a surface they can walk to (sand, rock or a plant they can climb),
       // not items in mid-water or on ledges out of reach (tested only for a candidate that would lead)
       if (crawl && type !== 'plant' && type !== 'turf') {
@@ -537,7 +545,7 @@ export class Biota {
       const ei0 = clamp(Math.floor((f.x - R) / HC), 0, HX - 1), ei1 = clamp(Math.floor((f.x + R) / HC), 0, HX - 1);
       const ej0 = clamp(Math.floor((f.y - R) / HC), 0, HY - 1), ej1 = clamp(Math.floor((f.y + R) / HC), 0, HY - 1);
       const eg = this._eg, eSuit0 = 0.25 + 0.75 * f.ph.diet;
-      for (let j = ej0; j <= ej1; j++) for (let i = ei0; i <= ei1; i++) {
+      if (P.eggPredOn !== 0) for (let j = ej0; j <= ej1; j++) for (let i = ei0; i <= ei1; i++) {
         const c0 = i + j * HX;
         for (let k = eg.start[c0], k1 = eg.start[c0 + 1]; k < k1; k++) {   // flat copies of the first 40 per cell
           if (eg.dead[k]) continue;
@@ -582,7 +590,7 @@ export class Biota {
       // deposit feeding on the bed
       if (f.ph.diet < 0.7 && f.ph.depthPref < 0.6 && f.y - sand < 0.35) {
         const col = clamp(Math.floor(f.x / DX), 0, NX - 1);
-        consider('det', null, f.x + (u1 - 0.5) * 0.05, sand + 0.012 + f.L * f.ph.depthR * 0.4, f.z, env.SOC[col] * 0.02 * JC, f.aeDet, (0.75 - f.ph.diet) * (1 - f.ph.depthPref) ** 2 * 1.3);
+        consider('det', null, f.x + (u1 - 0.5) * 0.05, sand + 0.012 + f.L * f.ph.depthR * 0.4, f.z, (P.detLabile ? env.labile()[col] * (1 - P.detRefr) + env.SOC[col] * P.detRefr : env.SOC[col]) * 0.02 * JC, f.aeDet, (0.75 - f.ph.diet) * (1 - f.ph.depthPref) ** 2 * 1.3);
       }
       for (const co of this.corpses) consider('corpse', co, co.x, co.y, co.z, co.E, f.aeAnimal * 0.8, 0.3 + 0.6 * f.ph.diet);
     }
@@ -603,11 +611,17 @@ export class Biota {
     f.foodDir[0] = zx / zm; f.foodDir[1] = zy / zm;
     // habitat suitability gradient (O2, temperature)
     const suit = (x, y) => {
+      // a sample point inside sand or rock offers no water to breathe (it read the pore water or a clamped cell, and
+      // could point trapped animals into the bed)
+      if (P.o2Escape && Math.min(y - ter.sandAt(x, f.z), env.sampleIdx(ter.sdf, x / DX - 0.5, y / DX - 0.5)) < 0) return 0;
       const o = env.sample(F.O2, x, y), t = env.sample(F.T, x, y);
       return clamp((o - P.o2Lethal) / (f.ph.pcrit - P.o2Lethal), 0, 1.3) + this.perf(f, t) * 0.8;
     };
-    f.habx = suit(f.x + 0.1, f.y) - suit(f.x - 0.1, f.y);
-    f.haby = suit(f.x, f.y + 0.1) - suit(f.x, f.y - 0.1);
+    // sampled at body scale (animals sense O2 at their gills and skin): a 10 cm baseline read clean water on both sides
+    // of the 3-6 cm anoxic pockets at the rock foot, so the gradient was zero and trapped animals never found the way out
+    const hs = P.o2Escape ? clamp(0.6 * f.L + DX, DX, 0.1) : 0.1;
+    f.habx = suit(f.x + hs, f.y) - suit(f.x - hs, f.y);
+    f.haby = suit(f.x, f.y + hs) - suit(f.x, f.y - hs);
     // beyond sight, ready fish keep their last partner and follow chemical courtship cues from
     // ready conspecifics of the opposite sex (rare species would otherwise never meet in 3 m of water)
     if (myReady && !mate) {
@@ -933,8 +947,12 @@ export class Biota {
       const prefH = sand + 0.03 + ph.depthPref * (LY - sand - 0.12);
       const hy = clamp((prefH - f.y) * 4, -1, 1);
       const hm = hypot2(f.habx, f.haby) + 1e-6;
-      dx += dr[4] * (wx * 0.8 + f.habx / hm * f.dr[4] * (1 - f.o2f) * 2);
-      dy += dr[4] * (wy * 0.5 + hy * 0.8 + f.haby / hm * (1 - f.o2f) * 2);
+      // hypoxia escape is a reflex, not a choice: an animal short of oxygen climbs the O2 gradient whatever its drive
+      // (Wannamaker & Rice 2000; until 2026-12-07 it was gated by the explore drive, so resting animals suffocated in
+      // sheltered pockets). Strength grows with the oxygen deficit; P.o2Escape = 0 restores the old gating.
+      const esc = (P.o2Escape ? Math.max(dr[4], 1 - f.o2f) : dr[4] * f.dr[4]) * (1 - f.o2f) * 2;
+      dx += dr[4] * wx * 0.8 + f.habx / hm * esc;
+      dy += dr[4] * (wy * 0.5 + hy * 0.8) + f.haby / hm * (P.o2Escape ? esc : dr[4] * (1 - f.o2f) * 2);
       dz += dr[4] * wz * 0.8;
       // benthic fishes (gobies lack a swim bladder) are negatively buoyant and settle on the bed
       if (ph.depthPref < 0.3 && !(f.tgt && f.tgt.y > f.y + 0.05)) dy -= (0.3 - ph.depthPref) * 4 * (1 - dr[1]);
@@ -946,10 +964,13 @@ export class Biota {
       // paternal care: stay over the nest until the clutch hatches
       if (f.nest) {
         // filial abandonment: a male in poor condition deserts the clutch to feed (Manica 2002)
-        if (day > f.nest.until || f.E < 0.25 * this.reserveCap(f)) f.nest = null;
+        // how strongly he stays is the heritable locus care (P7/E9, 2026-12-07; was fixed at 1): guarding costs feeding
+        // time and pays only when eggs face predators or a hypoxic boundary layer, so selection sets it
+        const care = ph.care ?? 1;
+        if (day > f.nest.until || f.E < 0.25 * this.reserveCap(f) || care < 0.15) f.nest = null;
         else {
           const ex = f.nest.x - f.x, ey = f.nest.y + 0.03 - f.y, ez = f.nest.z - f.z, d = hypot3(ex, ey, ez) + 1e-6;
-          if (d > 0.05) { const w = 2.4 * (1 - 0.7 * dr[1]); dx = dx * 0.4 + ex / d * w; dy = dy * 0.4 + ey / d * w; dz = dz * 0.4 + ez / d * w; }
+          if (d > 0.05) { const w = 2.4 * care * (1 - 0.7 * dr[1]), k = Math.max(0, 1 - 0.6 * care); dx = dx * k + ex / d * w; dy = dy * k + ey / d * w; dz = dz * k + ez / d * w; }
           f.mode = 'guarding';
         }
       }
@@ -1109,7 +1130,19 @@ export class Biota {
           const A = F[key]; let pSum = 0; for (const q of nb) pSum += A[q];
           const takeP = Math.min(pSum * VC * 0.5, CRf * ret * dts * pSum / nb.length, (gutCap - f.gut) / (JC * f.aeAnimal * ae));
           if (!(takeP > 0)) continue;
-          const fr = takeP / (pSum * VC); for (const q of nb) A[q] -= A[q] * fr;
+          const fr = takeP / (pSum * VC);
+          if (key === 'PHY' && F.PHX) {
+            // size-selective straining: retention rises with cell size around the filter's 50 % cut-off, so removal
+            // shifts the surviving community's mean size by -V·fr·∂ln(ret)/∂x (moment closure). The cut-off follows the
+            // same mesh that sets bacterial retention: 0.3 µm (sponge choanocytes, ascidian mucus nets) to 4.3 µm (coarse
+            // gills) (Riisgård & Larsen 2010; Pile et al. 1996). Until 2026-12-07 it was 1.6-33 µm, which let every
+            // cell under ~7 µm escape and drove the community to the size floor.
+            const xm = Math.log(0.3 + 4 * (f.cap.mesh ?? 0.5));
+            for (const q of nb) {
+              const x = A[q] > 1e-9 ? F.PHX[q] / A[q] : 0, rt = 1 / (1 + Math.exp(-3 * (x - xm)));
+              A[q] -= A[q] * fr; F.PHX[q] = A[q] * Math.min(4.6, Math.max(0, x - P.phyTraitV * fr * 3 * (1 - rt)));
+            }
+          } else for (const q of nb) A[q] -= A[q] * fr;
           const J = takeP * JC;
           f.gut += J * f.aeAnimal * ae; f.ate += J;
           env.dep.DET[c] += takeP * (1 - f.aeAnimal * ae);
@@ -1187,13 +1220,17 @@ export class Biota {
       case 'det': {
         const col = clamp(Math.floor(f.x / DX), 0, NX - 1);
         const area = 0.25 * (f.L / 0.05) ** 2 * dts / 86400;     // m² of bed processed
-        const takeC = Math.min(env.SOC[col] * area / (DX * LZ) * DX * LZ, env.SOC[col] * DX * LZ * 0.02, space / (JC * Math.max(0.05, f.aeDet)));
+        // deposit feeders swallow bulk sediment: fresh (labile) organic matter is assimilated at aeDet, aged refractory
+        // matter at a small fraction of it (Lopez & Levinton 1987: 5-20 %); the rest passes through as faeces
+        const SL = env.labile(), soc = env.SOC[col], fl = soc > 0 ? clamp(SL[col] / soc, 0, 1) : 0;
+        const ae = f.aeDet * (P.detLabile ? fl + (1 - fl) * P.detRefr : 1);
+        const takeC = Math.min(soc * area, soc * DX * LZ * 0.02, space / (JC * Math.max(0.02, ae)));
         if (takeC <= 0) break;
-        env.SOC[col] -= takeC / (DX * LZ);
+        env.SOC[col] -= takeC / (DX * LZ); SL[col] = Math.max(0, SL[col] - takeC * fl / (DX * LZ));
         const J = takeC * JC;
-        f.gut += J * f.aeDet; f.ate += J;
-        env.dep.DET[c] += takeC * (1 - f.aeDet) * 0.3;          // resuspended faeces
-        env.SOC[col] += takeC * (1 - f.aeDet) * 0.7 / (DX * LZ);
+        f.gut += J * ae; f.ate += J;
+        env.dep.DET[c] += takeC * (1 - ae) * 0.3;          // resuspended faeces
+        env.SOC[col] += takeC * (1 - ae) * 0.7 / (DX * LZ);
         this.addFlow('det', f.sp, J);
         if (this.rng.f() < 0.02) f.tgt = null;
         break;
@@ -1216,7 +1253,11 @@ export class Biota {
         const nearRock = env.sampleIdx(this.ter.sdf, prey.x / DX - 0.5, prey.y / DX - 0.5) < 0.06;
         const refuge = nearRock ? (prey.mode === 'resting' ? 0.3 : 0.6) : 1;
         // predator interference (Beddington–DeAngelis): conspecific hunters in view spoil each other's strikes
-        const interf = 1 / (1 + P.predInterf * f.sch[0]);
+        // only conspecifics near enough to contest the same prey interfere: the count in view scaled to a strike
+        // range of 3 body lengths + 3 cm, (r / R)^3 under uniform density (until 2026-12-07: every conspecific in view,
+        // which cut a nereid's success in its own bed to ~3 %). P.predInterfR = 0 restores the old count.
+        const nI = P.predInterfR > 0 ? f.sch[0] * Math.min(1, (P.predInterfR * f.L + 0.03) / Math.max(0.05, f.visR || 0.3)) ** 3 : f.sch[0];
+        const interf = 1 / (1 + P.predInterf * nI);
         const def = this.defence(prey, f);
         // P6 interaction kernel (js/evo/interact.js): escape physics, gape fit, confusion, armour vs crushing, chemical
         // defence, x the shared context (light, refuge, interference); legacy lumped formula kept for P.strikeKernel = 0
@@ -1229,6 +1270,7 @@ export class Biota {
           const J = prey.M * P.eDens + prey.E + prey.repro + prey.gut;
           const eaten = Math.min(J, 2.5 * gutCap - f.gut + 1);
           f.gut += eaten * f.aeAnimal; f.ate += eaten; f.kills++;
+          if (P.searchImg > 0) { f.srchW = Math.min(1, (f.srchSp === prey.sp ? f.srchW : 0) + 0.35); f.srchSp = prey.sp; }
           env.dep.DET[c] += (J - eaten * f.aeAnimal) / JC;
           this.addFlow('fish:' + prey.sp, f.sp, eaten);
           // post-ingestion toxicity: harm scales with the toxic dose relative to the predator's size; the predator
@@ -1396,10 +1438,15 @@ export class Biota {
     if (env.H2S[col] > 40 && F.O2[c] < 25 && f.y - this.ter.sandAt(f.x, f.z) < 0.08) { const r = P.h2sTox * 0.6; dmg += r; if (r > big) { big = r; cause = 'sulfide'; } }
     // disease (SIR with MHC heterozygote and rare-allele advantage)
     if (f.infected) {
-      const r = P.pathVir * (1 - 0.5 * P.mhcAdv * ph.mhcHet);
+      const st = f.strain ? this.strainOf(f.strain) : null;    // evolving contact strain, or the generic waterborne pathogen
+      const rc = st ? this.recog(ph, st.key) : 0;              // a host that recognises the strain fights it off sooner
+      const r = st ? st.vir * (1 - 0.6 * rc) : P.pathVir * (1 - 0.5 * P.mhcAdv * ph.mhcHet);
       dmg += r; if (r > big) { big = r; cause = 'disease'; }
-      dep.PATH[c] += P.pathShed * f.M * dtd;
-      if (this.rng.f() < 1 - Math.exp(-P.pathRecover * (1 + ph.mhcHet) * dtd)) { f.infected = 0; f.immune = day + 12; }
+      if (!st) dep.PATH[c] += P.pathShed * f.M * dtd;
+      if (this.rng.f() < 1 - Math.exp(-P.pathRecover * (st ? 1 + 3 * rc : 1 + ph.mhcHet) * dtd)) {
+        if (st) { f.immKey = st.key; f.immune = day + P.pathImm; st.rec++; } else f.immune = day + 12;
+        f.infected = 0; f.strain = 0;
+      }
     } else if (day > f.immune && F.PATH[c] > 0.001) {
       const fm = this.mhcFreq.get(f.sp);
       const common = fm ? ((fm.get(ph.mhcA) || 0) + (fm.get(ph.mhcB) || 0) + (fm.get(ph.mhcC) || 0) + (fm.get(ph.mhcD) || 0)) / 4 : 0.5;
@@ -1411,11 +1458,17 @@ export class Biota {
     else f.health = Math.min(1, f.health + 0.25 * dtd * clamp(f.E / (cap + 1e-9) * 3, 0, 1));
     f.pain *= Math.exp(-3 * dtd);
     if (f.health <= 0) { this.kill(f, cause || (f.stungDay != null && day - f.stungDay < 0.1 ? 'stung' : f.poisonDay != null && day - f.poisonDay < 0.5 ? 'poisoned' : 'starvation'), day, true); return; }
+    if (f.srchW) { f.srchW *= Math.exp(-dtd / 3); if (f.srchW < 0.02) { f.srchW = 0; f.srchSp = -1; } }
     // ---- ageing and maturation
     f.age += dtd;
     // maturation reaction norm: the size threshold relaxes with age past the genetic age at maturity
     if (!f.mature && f.age >= ph.ageMat && f.M >= f.Mmax * Math.max(P.matMinFrac, 0.18 * Math.exp(-(f.age - ph.ageMat) / ph.ageMat))) f.mature = true;
-    const hz = P.gompA * Math.exp(P.gompB * ph.senesc * f.age);
+    // P8 ageing as accumulated damage (disposable soma; Kirkwood 1977): damage builds at the metabolic rate, i.e. faster
+    // in warm water (Arrhenius, normalised to 25 °C so tank lifespans are unchanged there) and for a fast metabolic
+    // pace, and is slowed by heritable repair investment (low ph.senesc), which costs maintenance energy (costMult).
+    if (f.ageD == null) f.ageD = ph.senesc * f.age;
+    f.ageD += ph.senesc * (ph.metab || 1) * arr / Math.exp(P.Ea / KB * (1 / 293.15 - 1 / 298.15)) * dtd;
+    const hz = P.gompA * Math.exp(P.gompB * f.ageD);
     const hs = P.sizeMort * Math.pow(f.M, -0.25);
     const u = this.rng.f();
     if (u < hz * dtd) { this.kill(f, 'senescence', day, true); return; }
@@ -1426,12 +1479,20 @@ export class Biota {
       const moon = ((day % 29.53) + 29.53) % 29.53, night = this.sim.hour > 19 || this.sim.hour < 2;
       if (moon > 16 && moon < 19 && night) {
         let best = null, bw = 0;
+        const sires = P.spermLim ? [] : null; let S = 0;
         for (const o of this.fish) {
           if (o.sp !== f.sp || !o.male || !o.sessile || o.dead || !this.ready(o, day)) continue;
+          if (sires) {
+            // P8 sperm limitation (Levitan 1995; Vogel et al. 1982): sperm released ∝ the male's mass, diluting with
+            // distance over ~P.spermL m; the share of eggs fertilised is 1 - e^(-S / spermK); each egg's father is
+            // drawn in proportion to his sperm at the female, so clutches have several sires
+            const w = o.M * Math.exp(-hypot3(o.x - f.x, o.y - f.y, o.z - f.z) / P.spermL);
+            if (w > 1e-6) { sires.push([o, w]); S += w; }
+          }
           const w = this.rng.f() / (0.3 + hypot2(o.x - f.x, o.y - f.y));
           if (w > bw) { bw = w; best = o; }
         }
-        if (best) { this.spawn(f, best, day, true); return; }
+        if (best) { this.spawn(f, best, day, true, sires && S > 0 ? { sires, S, F: 1 - Math.exp(-S / P.spermK) } : null); return; }
       }
     }
     // ---- spawning (female-initiated, male fertilises the clutch)
@@ -1447,12 +1508,12 @@ export class Biota {
     }
   }
 
-  spawn(fem, male, day, broadcast = false) {
+  spawn(fem, male, day, broadcast = false, fert = null) {
     const r = this.rng;
     const n = Math.min(P.maxClutch, Math.floor(fem.repro / fem.ph.eggE));
     if (n < 1) return;
     fem.repro -= n * fem.ph.eggE;
-    fem.lastSpawn = day; fem.eggsLaid += n; male.eggsLaid += n;
+    fem.lastSpawn = day; fem.eggsLaid += n; if (!fert) male.eggsLaid += n; else male.eggsLaid++;
     { const milt = Math.min(male.E, male.M * P.eDens * 0.01); male.E -= milt; this.env.dep.DOC[this.env.cellAt(male.x, male.y)] += milt / JC; }
     const dist = geneticDistance(fem.g, male.g) + P.devDistW * devDistance(fem.g, male.g);
     const viab = 1 / (1 + Math.pow(dist / P.hybridD50, 4));
@@ -1466,23 +1527,31 @@ export class Biota {
       const T = this.env.f.T[this.env.cellAt(fem.x, fem.y)];
       male.nest = { x: fem.x, y: this.ter.sandAt(fem.x, fem.z) + 0.02, z: fem.z, until: day + P.eggDD / Math.max(1, T - P.eggT0) * 1.1 };
     }
+    const viabOf = new Map([[male, viab]]);
     for (let k = 0; k < n; k++) {
-      const ha = meiosis(fem.g, r), hb = meiosis(male.g, r);
+      let sire = male, vb = viab;
+      if (fert) {
+        if (r.f() >= fert.F) { this.env.dep.DET[this.env.cellAt(fem.x, fem.y)] += fem.ph.eggE / JC; this.eggsDead++; continue; }   // never fertilised
+        let u = r.f() * fert.S; for (const [o, w] of fert.sires) { u -= w; if (u <= 0) { sire = o; break; } }
+        if (!viabOf.has(sire)) { const d2 = geneticDistance(fem.g, sire.g) + P.devDistW * devDistance(fem.g, sire.g); viabOf.set(sire, 1 / (1 + Math.pow(d2 / P.hybridD50, 4))); }
+        vb = viabOf.get(sire); if (sire !== male) sire.eggsLaid++;
+      }
+      const ha = meiosis(fem.g, r), hb = meiosis(sire.g, r);
       mutate(ha, r); mutate(hb, r);
       const g = { a: ha, b: hb };
-      if (fem.g.dev || male.g.dev) g.dev = childDev(fem.g, male.g, r, this.innov(), P.devMut, this.devEvents);
+      if (fem.g.dev || sire.g.dev) g.dev = childDev(fem.g, sire.g, r, this.innov(), P.devMut, this.devEvents);
       let x, y, z, onPlant = false;
       if (site) {
         const b = site.blades[r.int(site.blades.length)];
         x = site.x + (r.f() - 0.5) * 0.04; z = site.z + (r.f() - 0.5) * 0.04; y = site.yb + b.len * (0.2 + 0.6 * r.f()); onPlant = true;
       } else {
         x = clamp(fem.x + (r.f() - 0.5) * 0.06, 0.03, LX - 0.03); z = clamp(fem.z + (r.f() - 0.5) * 0.06, 0.04, LZ - 0.04);
-        y = this.ter.sandAt(x, z) + 0.003;
+        y = broadcast && P.pldOn ? Math.min(LY * 0.9, fem.y + 0.15 + 0.5 * r.f()) : this.ter.sandAt(x, z) + 0.003;
       }
       this.eggs.push({
-        id: this.nextId++, g, mom: fem.id, dad: male.id, sp: fem.sp, gen: Math.max(fem.gen, male.gen) + 1,
-        x, y, z, E: fem.ph.eggE, dd: 0, viable: r.f() < viab, laid: day, dead: false, onPlant,
-        midP: this.midParent(fem, male), guard: broadcast ? 0 : site ? 0 : male.id, larva: broadcast || undefined,
+        id: this.nextId++, g, mom: fem.id, dad: sire.id, sp: fem.sp, gen: Math.max(fem.gen, sire.gen) + 1,
+        x, y, z, E: fem.ph.eggE, dd: 0, viable: r.f() < vb, laid: day, dead: false, onPlant,
+        midP: this.midParent(fem, sire), guard: broadcast ? 0 : site ? 0 : male.id, larva: broadcast || undefined, pel: broadcast && P.pldOn ? day : undefined, E0: broadcast ? fem.ph.eggE : undefined,
         symTol: fem.cap && fem.cap.symb > 0.02 ? clamp((fem.symTol ?? 0.2) + this.rng.gauss() * 0.04, 0, 1) : undefined,
       });
     }
@@ -1499,6 +1568,7 @@ export class Biota {
   }
 
   kill(f, cause, day, corpse) {
+    if (f.strain && cause === 'disease') { const st = this.strainOf(f.strain); if (st) st.killed++; }
     if (f.dead) return;
     f.dead = true; f.cause = cause; f.deathDay = day;
     this.deaths[cause] = (this.deaths[cause] || 0) + 1;
@@ -1525,7 +1595,15 @@ export class Biota {
   // ------------------------------------------------------------------ biological-clock updates
   bioStep(dtBio, day) {
     const dtd = dtBio / 86400;
+    if (!this._genomesExt) {            // genomes saved before loci were appended (2026-12-07: focus)
+      this._genomesExt = true; let n = 0;
+      for (const f of this.fish) if (extendGenome(f.g, this.rng)) { n++; if (f.ph) for (const k of ['focus', 'care']) f.ph[k] = 0.5 * (f.g.a[LI[k]] + f.g.b[LI[k]]); }
+      for (const e of this.eggs) if (extendGenome(e.g, this.rng)) n++;
+      if (n) this.sim.log?.('info', `Genomes extended with new loci for ${n} animals and eggs.`);
+    }
     this.updateEggs(dtd, day);
+    this.transmit(dtd, day);
+    this.updateSoilPath(dtd);
     this.updatePlants(dtd, day);
     this.updatePellets(dtd);
     this.updateCorpses(dtd);
@@ -1551,13 +1629,13 @@ export class Biota {
     // P7 egg boundary layer: a dense clutch in still water draws down O2 around itself; current or a fanning parent's
     // fin beat renews it (Jones & Reynolds 1999). Deficit = 0.7 (1 - e^(-n/30)) U50 / (U50 + u), n = eggs in the cell.
     let nc = null;
-    if (P.eggBL) { nc = this._eggN || (this._eggN = new Int32Array(env.f.O2.length)); nc.fill(0); for (const e of this.eggs) if (!e.dead) nc[env.cellAt(e.x, e.y)]++; }
+    if (P.eggBL) { nc = this._eggN || (this._eggN = new Int32Array(env.f.O2.length)); nc.fill(0); for (const e of this.eggs) if (!e.dead && e.pel == null) nc[env.cellAt(e.x, e.y)]++; }
     for (const e of this.eggs) {
       if (e.dead) { this.eggsDead++; continue; }
       const c = env.cellAt(e.x, e.y);
       const T = F.T[c];
       let O2 = F.O2[c];
-      if (nc && nc[c] > 1) {
+      if (nc && e.pel == null && nc[c] > 1) {
         const k = 0.7 * (1 - Math.exp(-nc[c] / 30)), u0 = Math.hypot(env.u[c], env.v[c]);
         if (O2 * (1 - k * P.eggU50 / (P.eggU50 + u0)) < 90) { const u = u0 + this.fanAt(e.x, e.y, e.z); O2 *= 1 - k * P.eggU50 / (P.eggU50 + u); }
       }
@@ -1567,6 +1645,22 @@ export class Biota {
       if (r.f() < 1 - Math.exp(-haz * dtd)) {
         env.dep.DET[c] += e.E / JC; this.eggsDead++; continue;
       }
+      // P8 pelagic larval phase of broadcast spawners: the larva rises into the water, drifts with the current and eddy
+      // diffusion, burns yolk and dies at P.larvaMort; it is competent to settle after P.pldMin days (coral planulae
+      // ~4-5 d; Connolly & Baird 2010) and then settles at P.settleRate d^-1 near where it drifted
+      // Broadcast eggs are buoyant (coral egg-sperm bundles rise to the surface; Harrison et al. 1984): they develop
+      // adrift from fertilisation, and the hatched larva keeps drifting until it is competent and finds a spot.
+      if (e.larva && P.pldOn && (e.pel != null || e.dd >= P.eggDD)) {
+        if (e.pel == null) { e.pel = day; e.E0 = e.E; e.y = Math.min(LY * 0.9, e.y + 0.2 + 0.4 * r.f()); }
+        const dts = dtd * 86400, kh = Math.sqrt(2 * 1e-4 * dts);
+        const nx = clamp(e.x + env.u[c] * dts + r.gauss() * kh, 0.03, LX - 0.03), ny = clamp(e.y + env.v[c] * dts + r.gauss() * kh, 0.02, LY * 0.95);
+        if (!env.solid[env.cellAt(nx, ny)]) { e.x = nx; e.y = ny; }
+        if (e.dd < P.eggDD) { this.eggs[w++] = e; continue; }          // still an embryo: drifts, hazard as above
+        if (e.hatch == null) e.hatch = day;
+        const burn = Math.min(e.E, e.E0 * P.larvaBurn * dtd); e.E -= burn; this.respire(c, burn);
+        if (e.E < 0.5 * e.E0 || r.f() < 1 - Math.exp(-P.larvaMort * dtd)) { env.dep.DET[c] += e.E / JC; this.eggsDead++; continue; }
+        if (day - e.hatch < P.pldMin || r.f() >= 1 - Math.exp(-P.settleRate * dtd)) { this.eggs[w++] = e; continue; }
+      }
       if (e.dd >= P.eggDD) {
         if (this.fish.length < P.maxFish) {
           const M0 = e.E * 0.72 / P.eDens;
@@ -1575,15 +1669,42 @@ export class Biota {
           this.respire(c, e.E * 0.28 - f.E);                                     // the rest burned in development
           if (e.symTol !== undefined) f.symTol = e.symTol;
           if (f.sessile) this.settleLarva(f, e);
+          else if (P.birthScatter) {         // control of emergence test E7: hatchlings scattered, no kin neighbourhoods
+            for (let t = 0; t < 8; t++) {
+              const x = 0.1 + r.f() * (LX - 0.2), z = 0.1 + r.f() * (LZ - 0.2), y = this.ter.sandAt(x, z) + 0.04 + r.f() * 0.5;
+              if (y < LY * 0.95 && !env.solid[env.cellAt(x, y)]) { f.x = x; f.y = y; f.z = z; break; }
+            }
+          }
           this.fish.push(f);
           this.births++;
           this.sim.onBirth(f, e);
-        } else { env.dep.DET[c] += e.E / JC; this.eggsDead++; }
+        } else { env.dep.DET[c] += e.E / JC; this.eggsDead++; this.capLost = (this.capLost || 0) + 1; }   // computational ceiling hit
         continue;
       }
       this.eggs[w++] = e;
     }
     this.eggs.length = w;
+  }
+
+  /** Specialist soil pathogens of each plant form on a 48 x 15 grid of the sand (6 cm cells). Every shoot feeds the
+   *  load of its own form under it; the load spreads through the sediment (D ~ 0.3 cells^2 d^-1) and dies back with
+   *  time constant P.soilPathTau. Seagrass wasting disease (Labyrinthula) and root pathogens of land plants work this
+   *  way: they build up where their host is dense (Short et al. 1987; Mangan et al. 2010). */
+  soilField() { const n = PLANT_FORMS.length * 48 * 15; if (!this.soilP || this.soilP.length !== n) this.soilP = new Float32Array(n); return this.soilP; }
+  soilLoad(type, x, z) { const F = this.soilField(), i = clamp(Math.floor(x / LX * 48), 0, 47), k = clamp(Math.floor(z / LZ * 15), 0, 14); return F[type * 720 + k * 48 + i]; }
+  updateSoilPath(dtd) {
+    if (!(P.soilPath > 0)) return;
+    const F = this.soilField(), T = this._soilT || (this._soilT = new Float32Array(720)), D = Math.min(0.24, 0.3 * dtd), dec = Math.exp(-dtd / P.soilPathTau);
+    for (const pl of this.plants) { const i = clamp(Math.floor(pl.x / LX * 48), 0, 47), k = clamp(Math.floor(pl.z / LZ * 15), 0, 14); F[pl.type * 720 + k * 48 + i] += P.soilPath * dtd; }
+    for (let t = 0; t < PLANT_FORMS.length; t++) {
+      const o = t * 720;
+      for (let k = 0; k < 15; k++) for (let i = 0; i < 48; i++) {
+        const c = o + k * 48 + i, v = F[c];
+        const l = i > 0 ? F[c - 1] : v, rr = i < 47 ? F[c + 1] : v, u = k > 0 ? F[c - 48] : v, d = k < 14 ? F[c + 48] : v;
+        T[k * 48 + i] = (v + D * (l + rr + u + d - 4 * v)) * dec;
+      }
+      F.set(T, o);
+    }
   }
 
   updatePlants(dtd, day) {
@@ -1629,11 +1750,12 @@ export class Biota {
       if (gross > 0) {
         rootN = Math.max(0, gross * NC - wN); rootP = Math.max(0, gross / 106 - wP);
         env.SOC[col] = Math.max(0, env.SOC[col] - rootN * 106 / 16 / (DX * LZ));   // mineralised organic N
+        { const SL = env.labile(); if (SL[col] > env.SOC[col]) SL[col] = env.SOC[col]; }
         env.dep.DIC[cm] += rootN * 106 / 16;
         env.SEDP[col] = Math.max(0, env.SEDP[col] - rootP / (DX * LZ));
       }
       const resp = P.macResp * Math.pow(1.07, T - 20) * pl.C * dtd * (F.O2[cm] / (F.O2[cm] + 10));
-      const loss = P.macLoss * gp.lossMult * pl.C * dtd;
+      const loss = P.macLoss * gp.lossMult * pl.C * dtd * (P.soilPath > 0 ? 1 + 0.5 * this.soilLoad(pl.type, pl.x, pl.z) / P.soilPathK : 1);   // dieback in a diseased patch
       const dep = env.dep;
       if (gross > 0) {
         const fNH = F.NH4[cm] * 3 / (F.NH4[cm] * 3 + F.NO3[cm] + 1e-9);
@@ -1695,10 +1817,10 @@ export class Biota {
       }
       if (pl.C < 0.25 || !pl.blades.length) { env.dep.DET[cm] += pl.C + (pl.epiC || 0); ps.died += pl.C; continue; }
       // clonal recruitment
-      if (this.plants.length + born.length < 150 && r.f() < P.macSpread * pl.health * dtd * (pl.C / (pl.maxBlades * pl.maxLen * pl.dens))) {
+      if (this.plants.length + born.length < P.plantMax && r.f() < P.macSpread * pl.health * dtd * (pl.C / (pl.maxBlades * pl.maxLen * pl.dens))) {
         let g;
         if (r.f() < P.plantSex) {                    // seed / spore: outcross with a nearby shoot of the same form
-          const mates = this.plants.filter(o => o !== pl && o.type === pl.type && o.g && hypot2(o.x - pl.x, o.z - pl.z) < 0.6);
+          const mates = this.plants.filter(o => o !== pl && o.type === pl.type && o.g && hypot2(o.x - pl.x, o.z - pl.z) < 0.6 && plantDist(o.g, pl.g) < P.plantIso);   // gametes fuse only between compatible genomes
           g = mates.length ? crossPlantG(pl.g, mates[r.int(mates.length)].g, r) : clonePlantG(pl.g, r);
         } else g = clonePlantG(pl.g, r);               // rhizome / runner / fragment
         const disp = r.f() < P.plantSex ? 0.8 : 0.3;
@@ -1709,6 +1831,9 @@ export class Biota {
     this.plants.length = w;
     for (const [type, x, z, g, par] of born) {
       if (x < 0.05 || x > LX - 0.05 || z < 0.05 || z > LZ - 0.05) continue;
+      // Janzen-Connell by mechanism: a recruit dies with the load of its own form's specialist soil pathogen where it
+      // lands (Petermann et al. 2008; Mangan et al. 2010). Rare forms and forms that move away escape their enemies.
+      if (P.soilPath > 0 && r.f() > Math.exp(-this.soilLoad(type, x, z) / P.soilPathK)) continue;
       const np = this.addPlant(type, x, z, 0.15, g);
       if (!np) continue;
       // the recruit is built from the parent's tissue (runner, fragment or seed reserves)
@@ -1791,6 +1916,123 @@ export class Biota {
       if (co.y > s) { co.y = Math.max(s, co.y - 0.012 * dt); co.x = clamp(co.x + env.sample(env.u, co.x, co.y) * dt * 0.5, 0.03, LX - 0.03); }
       if (env.sampleIdx(ter.sdf, co.x / DX - 0.5, co.y / DX - 0.5) < 0.005) co.y += 0.01 * dt * 4;
     }
+  }
+
+  /** Evolving contact pathogens. Nothing here picks a target: each strain is a lineage with a small genome (a surface
+   *  key 0-63, a virulence and the host species it is adapted to) and everything else follows from contact and
+   *  selection.
+   *  - Origin: spillover from the environmental reservoir (live rock, water changes) at P.pathEmerge per animal per
+   *    day, into a random animal, with a random key and virulence. Most die out; a strain spreads only where its
+   *    reproduction number exceeds one, which needs crowded hosts that do not recognise it (Anderson & May 1979).
+   *  - Recognition: an MHC allele recognises keys near it (within ~P.pathKeyW). A host that recognises a strain
+   *    resists infection, suffers less and clears it sooner, so heterozygotes (more alleles) and rare alleles are
+   *    favoured without a bonus (Doherty & Zinkernagel 1975; Hamilton 1980), and the pathogen evolves away from the
+   *    commonest alleles: a Red Queen arms race.
+   *  - Trade-off: a faster-replicating strain is shed more (transmission ~ v/(v + v50)) but harms the host more,
+   *    shortening the infection; intermediate virulence evolves (Anderson & May 1982; Alizon et al. 2009).
+   *  - Mutation: each transmission may change the key by one step or the virulence by ~15 % (P.pathMut).
+   *  - Host jumps: contact with another species transmits at P.pathJump x e^(-genetic distance / hybridD50), so
+   *    strains shift mostly to close relatives (Longdon et al. 2014). A jump founds a new lineage on the new host.
+   *  - Immunity: a recovered host resists keys within P.pathCross of the one it survived for P.pathImm days. */
+  /** Divergence time (My) between the founder lineages of two species (0 within one founder's in-tank lineage). */
+  divergeMy(a, b) {
+    if (!(P.pathPhyloT > 0)) return 0;
+    const S = this.sim.species, kb = this._fkByGenus || (this._fkByGenus = FOUNDER_KEY_BY_GENUS());
+    const C = this._fkCache || (this._fkCache = new Map());
+    const key = id => {
+      if (C.has(id)) return C.get(id);
+      let sp = S.byId.get(id), n = 0; while (sp && !sp.founder && sp.parent != null && n++ < 500) sp = S.byId.get(sp.parent);
+      const k = sp && sp.founder ? kb[sp.genus] : undefined; C.set(id, k); return k;
+    };
+    return founderDivergence(key(a), key(b));
+  }
+  strainOf(id) { const M = this._stMap; if (M && M.size === (this.strains || []).length) { const s = M.get(id); if (s) return s; } const S = this.strains; if (!S) return null; for (let i = 0; i < S.length; i++) if (S[i].id === id) return S[i]; return null; }
+  recog(ph, key) {           // 0..1: how well this host's MHC recognises a pathogen key
+    let best = 0; const w = P.pathKeyW;
+    for (const a of [ph.mhcA, ph.mhcB, ph.mhcC, ph.mhcD]) { let d = Math.abs(a - key); d = Math.min(d, 64 - d); const v = Math.exp(-d / w); if (v > best) best = v; }
+    return best;
+  }
+  newStrain(par, sp, key, vir, day, how) {
+    const st = { id: (this.nextStrain = (this.nextStrain || 0) + 1), parent: par ? par.id : 0, root: par ? par.root : 0, sp, key: ((Math.round(key) % 64) + 64) % 64, vir: clamp(vir, 0.01, 2), born: day, how, n: 0, peak: 0, inf: 0, rec: 0, killed: 0, logged: false };
+    if (!st.root) st.root = st.id;
+    this.strains.push(st); return st;
+  }
+  infect(o, st) { o.infected = 1; o.strain = st.id; st.inf++; st.n++; }
+  transmit(dtd, day) {
+    // daily plant-diversity log for the observatory: shoots per form and number of varieties
+    if (!(day < this.nextPlantLog)) {
+      this.nextPlantLog = Math.floor(day) + 1;
+      const pl = this.plantLog || (this.plantLog = []);
+      const vars = plantVarieties(this.plants);
+      const R = updatePlantSpecies(this.plantSp || (this.plantSp = { list: [], next: 1 }), this.plants, vars, day, t => this.sim.log('speciation', t));
+      pl.push([Math.floor(day), ...PLANT_FORMS.map((_, t) => this.plants.filter(p => p.type === t).length), vars.length, R.list.filter(s => s.extinct == null).length]);
+      if (pl.length > 1500) pl.shift();
+    }
+    if (!P.hostPath) return;
+    const S = this.strains || (this.strains = []), r = this.rng, fish = this.fish;
+    if (!this.strainHist) this.strainHist = [];
+    for (const st of S) if (st.key == null) { st.key = st.mhc >= 0 ? st.mhc : r.int(64); st.root = st.root || st.id; st.how = st.how || 'reservoir'; }   // strains from the earlier model
+    this._stMap = new Map(S.map(s => [s.id, s]));
+    // spillover from the reservoir into a random animal
+    const live = []; for (const f of fish) if (!f.dead && !f.infected) live.push(f);
+    const nEm = r.poisson ? r.poisson(P.pathEmerge * live.length * dtd) : (r.f() < P.pathEmerge * live.length * dtd ? 1 : 0);
+    for (let k = 0; k < nEm && live.length; k++) {
+      const h = live[r.int(live.length)]; if (h.infected) continue;
+      const st = this.newStrain(null, h.sp, r.int(64), P.pathVir * (0.2 + 1.2 * r.f()), day, 'reservoir');
+      this._stMap.set(st.id, st); this.infect(h, st);
+    }
+    if (!S.length) return;
+    // contact transmission on the neighbour hash of this step
+    const g = this._g;
+    if (g) {
+      const newly = [];
+      for (const f of fish) {
+        if (!f.infected || !f.strain || f.dead) continue;
+        const st = this._stMap.get(f.strain); if (!st) { f.strain = 0; continue; }
+        const beta = P.pathContact * 2 * st.vir / (st.vir + P.pathVir);
+        const ci = clamp(Math.floor(f.x / HC), 0, HX - 1), cj = clamp(Math.floor(f.y / HC), 0, HY - 1);
+        for (let j = Math.max(0, cj - 1); j <= Math.min(HY - 1, cj + 1); j++) for (let i = Math.max(0, ci - 1); i <= Math.min(HX - 1, ci + 1); i++) {
+          const c0 = i + j * HX;
+          for (let k = g.start[c0], k1 = g.start[c0 + 1]; k < k1; k++) {
+            const o = g.ord[k];
+            if (o === f || !o || o.dead || o.infected) continue;
+            const dx = o.x - f.x, dy = o.y - f.y, dz = o.z - f.z, rc = 0.5 * (f.L + o.L) + 0.03;
+            if (dx * dx + dy * dy + dz * dz > rc * rc) continue;
+            if (day < (o.immune || 0) && o.immKey != null) { let d = Math.abs(o.immKey - st.key); d = Math.min(d, 64 - d); if (d <= P.pathCross) continue; }
+            let host = 1;
+            if (g.sp[k] !== st.sp) host = P.pathJump * Math.exp(-geneticDistance(f.g, o.g) / P.hybridD50 - this.divergeMy(st.sp, g.sp[k]) / P.pathPhyloT);
+            if (host < 1e-6) continue;
+            const p = beta * host * (1 - 0.9 * this.recog(o.ph, st.key));
+            if (r.f() < 1 - Math.exp(-p * dtd)) newly.push([o, st]);
+          }
+        }
+      }
+      for (const [o, st] of newly) {
+        if (o.infected) continue;
+        let s2 = st;
+        if (o.sp !== st.sp) { s2 = this.newStrain(st, o.sp, st.key, st.vir, day, 'jump'); this._stMap.set(s2.id, s2); }
+        else if (S.length < 400 && r.f() < P.pathMut) {
+          const kStep = r.f() < 0.6 ? (r.f() < 0.5 ? -1 : 1) : 0;
+          s2 = this.newStrain(st, st.sp, st.key + kStep, st.vir * Math.exp(0.15 * r.gauss()), day, 'mutation'); this._stMap.set(s2.id, s2);
+        }
+        this.infect(o, s2);
+      }
+    }
+    // census; retire strains without hosts (only lineages that took off are kept in the history)
+    for (const st of S) st.n = 0;
+    for (const f of fish) if (f.infected && f.strain && !f.dead) { const st = this._stMap.get(f.strain); if (st) st.n++; }
+    let w = 0;
+    for (const st of S) {
+      if (st.n > st.peak) st.peak = st.n;
+      if (!st.logged && st.peak >= 12) {
+        st.logged = true; const nm = this.sim.species.get?.(st.sp)?.name || ('species ' + st.sp);
+        this.sim.log('disease', st.how === 'jump' ? `Host jump: a pathogen lineage has crossed into ${nm} and is spreading (${st.peak} infected).` : `Epidemic in ${nm}: pathogen strain ${st.id} is spreading (${st.peak} infected).`);
+      }
+      if (st.n > 0) S[w++] = st;
+      else if (st.peak >= 3) { this.strainHist.push({ id: st.id, parent: st.parent, root: st.root, how: st.how, sp: st.sp, key: st.key, vir: st.vir, born: st.born, end: day, peak: st.peak, inf: st.inf, killed: st.killed }); if (this.strainHist.length > 300) this.strainHist.shift(); }
+    }
+    S.length = w;
+    this._stMap = new Map(S.map(s => [s.id, s]));
   }
 
   // MHC allele frequencies per species (for negative frequency-dependent selection)

@@ -16,8 +16,8 @@ export const CHROMS = [
   { id: 'sex', name: 'Sex chromosome', len: 0 },
 ];
 
-function add(name, chr, min, max, kind = 'q', label = name, unit = '') {
-  LOCI.push({ name, chr, min, max, kind, label, unit, pos: 0 });
+function add(name, chr, min, max, kind = 'q', label = name, unit = '', def) {
+  LOCI.push({ name, chr, min, max, kind, label, unit, pos: 0, def: def ?? (min + max) / 2 });
 }
 
 // --- Chr 1 morphology
@@ -92,6 +92,9 @@ for (let i = 0; i < N_MS; i++) add('ms' + (i + 1), 'neutral', 4, 60, 'ms', 'Micr
 
 // --- Sex: 0 = X, 1 = Y
 add('sex', 'sex', 0, 1, 'sex', 'Sex chromosome');
+// --- loci added after the tank was founded (appended so older genomes keep their indices; extendGenome fills them)
+add('focus', 'behav', 0, 2.5, 'q', 'Search-image strength (prey specialisation after a catch)', '', 1.2);
+add('care', 'behav', 0, 1.5, 'q', 'Paternal care (pull towards the clutch)', '', 1.0);
 
 export const NL = LOCI.length;
 LOCI.forEach((l, i) => { L[l.name] = i; });
@@ -104,7 +107,19 @@ for (const c of CHROMS) {
 }
 export const Q_LOCI = LOCI.map((l, i) => i).filter(i => LOCI[i].kind === 'q');
 // Loci used for species clustering & compatibility (exclude ornament: sex-limited).
-export const DIST_LOCI = Q_LOCI.filter(i => LOCI[i].name !== 'ornament');
+export const DIST_LOCI = Q_LOCI.filter(i => !['ornament', 'focus', 'care'].includes(LOCI[i].name));   // focus, care: added 2026-12-07, kept out so species clusters do not jump
+
+/** Bring a genome saved before loci were appended up to NL: each new allele gets the locus default with standing
+ *  variation (sd 4 % of the range) so selection has something to act on. Returns true if it changed anything. */
+export function extendGenome(g, rng) {
+  if (!g || !g.a || g.a.length >= NL) return false;
+  for (const k of ['a', 'b']) {
+    const o = g[k], h = new Float32Array(NL); h.set(o);
+    for (let i = o.length; i < NL; i++) { const l = LOCI[i]; h[i] = Math.min(l.max, Math.max(l.min, l.def + (rng ? rng.gauss() : 0) * 0.04 * (l.max - l.min))); }
+    g[k] = h;
+  }
+  return true;
+}
 
 // ---------------------------------------------------------------- operations
 export function newGenome() { return { a: new Float32Array(NL), b: new Float32Array(NL) }; }
@@ -125,7 +140,7 @@ export function meiosis(g, rng, out) {
       const li = loci[n];
       const pos = LOCI[li].pos;
       while (k < nco && coBuf[k] < pos) { strand ^= 1; k++; }
-      h[li] = strand ? g.b[li] : g.a[li];
+      h[li] = (strand ? g.b[li] : g.a[li]) ?? LOCI[li].def;
     }
   }
   return h;
@@ -336,3 +351,24 @@ export function founderPools(rng) {
   const mk = () => { const s = new Set(); while (s.size < 4 + rng.int(3)) s.add(rng.int(64)); return [...s]; };
   return { ms, mhc1: mk(), mhc2: mk() };
 }
+
+// ---- deep phylogeny of the founders (2026-12-07). Founders model real taxa, so their real divergence times are input
+// data like their body sizes. Ages in million years, approximate (TimeTree; Kumar et al. 2022). Used for pathogen host
+// jumps, which fall off steeply with host phylogenetic distance (Longdon et al. 2014). Within one founder's in-tank
+// lineage the genome distance does that job instead.
+const TAXA = [750, ['sponge'], [680, [600, ['softcoral'], [500, ['anemone'], [480, ['zoanthid'], [400, ['acropora'], ['platygyra']]]]],
+  [600, [590, [450, ['crab'], ['shrimp']], [550, [500, ['worm'], ['fanworm']], [520, ['snail'], ['bivalve']]]],
+    [560, ['urchin'], [550, ['tunicate'], [120, ['prima'], [120, ['fulvus'], ['ferox']]]]]]]];
+const _taxPath = new Map();
+(function walk(node, path) {
+  if (typeof node[0] === 'string') { _taxPath.set(node[0], path); return; }
+  for (let i = 1; i < node.length; i++) walk(node[i], [...path, node]);
+})(TAXA, []);
+/** Divergence time (My) between two founder keys; 0 if the same or unknown. */
+export function founderDivergence(a, b) {
+  if (a === b) return 0;
+  const pa = _taxPath.get(a), pb = _taxPath.get(b); if (!pa || !pb) return 0;
+  let age = 0; for (let i = 0; i < Math.min(pa.length, pb.length) && pa[i] === pb[i]; i++) age = pa[i][0];
+  return age;
+}
+export const FOUNDER_KEY_BY_GENUS = () => Object.fromEntries(FOUNDERS.map(f => [f.genus, f.key]));

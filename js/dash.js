@@ -8,7 +8,7 @@ const $ = s => document.querySelector(s);
 const INK = '#dfe8e6', MUTE = 'rgba(223,232,230,.72)', FAINT = 'rgba(223,232,230,.46)', HAIR = 'rgba(223,232,230,.11)', BG = '#05090b';
 const MONO = '500 11px "IBM Plex Mono", monospace', SANS = '11px "IBM Plex Sans", sans-serif', SERIF = 'italic 12px "IBM Plex Serif", serif';
 const VAR = { T: '#e8ab84', pH: '#a3b8ef', O2: '#7fcfc4', O2sat: '#7fcfc4', NH4: '#c8a2e0', NH3: '#c8a2e0', NO2: '#b7a6d9', NO3: '#a9cc8d', PO4: '#e3b3c8', PAR: '#e7d48c', light: '#e7d48c', bedPAR: '#e7d48c',
-  ZOO: '#8fc1d8', PHY: '#93d1a0', chl: '#93d1a0', BAC: '#d6c48a', DOC: '#c9b08a', DET: '#c9b08a', pCO2: '#a3b8ef', omega: '#8fc1d8', TA: '#a6b2b4', DIC: '#a6b2b4', S: '#a6b2b4', speed: '#8fc1d8',
+  ZOO: '#8fc1d8', PHY: '#93d1a0', chl: '#93d1a0', phyESD: '#93d1a0', BAC: '#d6c48a', DOC: '#c9b08a', DET: '#c9b08a', pCO2: '#a3b8ef', omega: '#8fc1d8', TA: '#a6b2b4', DIC: '#a6b2b4', S: '#a6b2b4', speed: '#8fc1d8',
   fishN: '#dfe8e6', fishB: '#dfe8e6', eggs: '#e7d48c', plantC: '#93d1a0' };
 const TIS = { MUS: '#e88a76', MIN: '#dfe8e6', EPI: '#c9b08a', CHR: '#e3b3c8', PHO: '#e7d48c', CHE: '#a9cc8d', MEC: '#8fc1d8', CIL: '#7fcfc4', GLA: '#c8a2e0', SYM: '#93d1a0', LIN: '#a3b8ef', NRV: '#f2d59b' };
 const TIS_NAME = { MUS: 'muscle', MIN: 'mineral skeleton', EPI: 'skin', CHR: 'pigment cells', PHO: 'light receptors', CHE: 'smell and taste receptors', MEC: 'touch and flow receptors', CIL: 'beating cilia', GLA: 'glands', SYM: 'symbiotic algae', LIN: 'gas-exchange lining', NRV: 'nerve' };
@@ -201,7 +201,7 @@ function web() {
 
 // ---------------------------------------------------------------- chemistry small multiples
 function chem() {
-  const want = ['T', 'O2', 'O2sat', 'pH', 'pCO2', 'omega', 'TA', 'DIC', 'NH4', 'NO2', 'NO3', 'PO4', 'ZOO', 'BAC', 'DOC', 'fishN'];
+  const want = ['T', 'O2', 'O2sat', 'pH', 'pCO2', 'omega', 'TA', 'phyESD', 'NH4', 'NO2', 'NO3', 'PO4', 'ZOO', 'BAC', 'DOC', 'fishN'];
   const S = D.series, keys = S.keys.filter(k => want.includes(k.k) && S.s[k.k]?.some(v => v !== null)).slice(0, 16), el = $('#chem'), moves = [];
   if (el.children.length !== keys.length) el.innerHTML = keys.map(k => `<div class="mult" data-k="${k.k}"><div class="h"><span>${k.l}</span><b></b></div><canvas></canvas></div>`).join('');
   for (const k of keys) {
@@ -409,19 +409,27 @@ function balance() {
     for (let i = 0; i < H.length; i += Math.max(1, Math.floor(H.length / 60))) { const r = H[i]; hit(cv, X(r[0]), Y(r[1]), 6, `day ${fmt(r[0], 1)}<br>${fmt(r[1], 1)} effective species · ${r[3]} present<br>commonest ${fmt(r[2] * 100, 0)} %`); }
     legend($('#p-bal'), [[INK, 'effective number of species'], ['rgba(143,193,216,.5)', 'species present'], ['#e0a458', 'share of the commonest (right axis)']]);
   }
-  // epidemics
-  const act = Bl.strains.slice().sort((a, b) => b.n - a.n), ended = Bl.ended.slice().reverse();
-  const dead = sum(Bl.strains.map(s => s.killed)) + sum(Bl.ended.map(s => s.killed));
-  $('#balS').innerHTML = `<h4>Epidemics · one strain, one host species</h4>` +
-    (act.length ? act.slice(0, 7).map(s => `<div class="row"><span class="nm" data-sp="${s.sp}" style="cursor:pointer">${em(esc(spName(s.sp)))}</span><span class="bar" data-tip="${s.n} infected now · peak ${s.peak} · ${s.inf} infected in total · ${s.rec} recovered · ${s.killed} died"><i style="width:${Math.min(100, s.n / Math.max(1, s.peak) * 100)}%;background:${spCol(s.sp)}"></i></span><span class="num">${s.n}</span></div>`).join('') : '<p class="note">No strain is circulating right now.</p>') +
-    (ended.length ? `<p class="note">${plural(ended.length, 'earlier outbreak', 'earlier outbreaks')} burned out; the largest reached ${Math.max(...ended.map(s => s.peak))} animals of ${em(esc(spName(ended.slice().sort((a, b) => b.peak - a.peak)[0].sp)))}. Deaths from these strains: ${dead}.</p>` : '');
+  // epidemics: evolving pathogen lineages, grouped by the host species they live in
+  const act = Bl.strains, ended = Bl.ended.slice().reverse();
+  const dead = sum(act.map(s => s.killed)) + sum(Bl.ended.map(s => s.killed));
+  const byHost = new Map();
+  for (const s of act) { const h = byHost.get(s.sp) || { sp: s.sp, n: 0, strains: 0, roots: new Set(), vir: 0, jump: 0 }; h.n += s.n; h.strains++; h.roots.add(s.root); h.vir += s.vir * s.n; if (s.how === 'jump') h.jump++; byHost.set(s.sp, h); }
+  const hosts = [...byHost.values()].sort((a, b) => b.n - a.n), hm = Math.max(1, ...hosts.map(h => h.n));
+  const jumps = [...act, ...Bl.ended].filter(s => s.how === 'jump' && s.peak >= 3);
+  $('#balS').innerHTML = `<h4>Pathogens · evolving lineages, by host</h4>` +
+    (hosts.length ? hosts.slice(0, 7).map(h => `<div class="row"><span class="nm" data-sp="${h.sp}" style="cursor:pointer">${em(esc(spName(h.sp)))}</span><span class="bar" data-tip="${h.n} infected now · ${plural(h.strains, 'strain', 'strains')} from ${plural(h.roots.size, 'lineage', 'lineages')} · mean virulence ${fmt(h.vir / Math.max(1, h.n), 2)} health/day${h.jump ? ` · ${h.jump} arrived by host jump` : ''}"><i style="width:${h.n / hm * 100}%;background:${spCol(h.sp)}"></i></span><span class="num">${h.n}</span></div>`).join('') : '<p class="note">No pathogen is circulating right now.</p>') +
+    `<p class="note">${plural(Bl.nStrains ?? act.length, 'strain', 'strains')} circulating${ended.length ? `; ${plural(ended.length, 'outbreak', 'outbreaks')} have burned out, the largest reaching ${Math.max(...ended.map(s => s.peak))} animals` : ''}. ${jumps.length ? `${plural(jumps.length, 'host jump', 'host jumps')} so far, most recently into ${em(esc(spName(jumps.sort((a, b) => b.born - a.born)[0].sp)))}. ` : ''}Deaths from these pathogens: ${dead}.${Bl.pool != null ? ` Free-living parasite larvae: ${fmt(Bl.pool, 0)}.` : ''}</p>`;
   // plant bed
   const pm = Math.max(1, ...Bl.plants.map(p => p.n));
   $('#balP').innerHTML = `<h4>Plant bed · ${sum(Bl.plants.map(p => p.n))} shoots · ${plural(Bl.varieties, 'variety', 'varieties')}</h4>` +
     Bl.plants.map(p => `<div class="row"><span class="nm" data-tip="${esc(p.what)}">${em(esc(p.name))}</span><span class="bar" data-tip="${p.n} shoots · ${fmt(p.C / 1000, 2)} mol C · ${p.vars} ${p.vars === 1 ? 'variety' : 'varieties'}"><i style="width:${p.n / pm * 100}%;background:#7fb069"></i></span><span class="num">${p.n}</span></div>`).join('') +
+    (Bl.plantSp && Bl.plantSp.length ? (() => {
+      const live = Bl.plantSp.filter(p => p.extinct == null), fresh = live.filter(p => !p.census), gone = Bl.plantSp.filter(p => p.extinct != null);
+      return `<p class="note">${plural(live.length, 'plant species', 'plant species')} living${fresh.length ? `, ${fresh.length} formed since the census: ${fresh.slice(-4).map(p => `${em(esc(p.name))} (day ${fmt(p.born, 0)}, ${p.n} shoots)`).join(', ')}` : '; none has formed since the census yet'}${gone.length ? `. Lost recently: ${gone.map(p => em(esc(p.name))).join(', ')}` : ''}.</p>`;
+    })() : '') +
     (Bl.labile != null ? `<p class="note">Fresh detritus on the sand: ${fmt(Bl.labile, 0)} of ${fmt(Bl.soc, 0)} mmol C/m² is still digestible.</p>` : '');
   const cur = H[H.length - 1], old = H[0];
-  NOW.bal = cur ? `The tank holds ${cur[3]} species, but they count as ${fmt(cur[1], 1)} equally common ones; the commonest is ${fmt(cur[2] * 100, 0)} % of all animals${old && old !== cur ? ` (${fmt(old[2] * 100, 0)} % at the start of this window)` : ''}. ${act.length ? `${plural(act.length, 'strain is', 'strains are')} circulating, the largest in ${sp$(act[0].sp)}.` : 'No epidemic is running.'} ${plural(Bl.varieties, 'plant variety', 'plant varieties')} across ${Bl.plants.filter(p => p.n).length} forms.` : '';
+  NOW.bal = cur ? `The tank holds ${cur[3]} species, but they count as ${fmt(cur[1], 1)} equally common ones; the commonest is ${fmt(cur[2] * 100, 0)} % of all animals${old && old !== cur ? ` (${fmt(old[2] * 100, 0)} % at the start of this window)` : ''}. ${hosts.length ? `Pathogens are circulating in ${plural(hosts.length, 'species', 'species')}, most in ${sp$(hosts[0].sp)} (${hosts[0].n} infected).` : 'No pathogen is circulating.'} ${plural(Bl.varieties, 'plant variety', 'plant varieties')} across ${Bl.plants.filter(p => p.n).length} forms.` : '';
 }
 
 // ---------------------------------------------------------------- genetics (dumbbells)
@@ -530,7 +538,7 @@ const READ = {
   'p-organs': { how: 'The observatory groups every organ in the tank by shape and tissue into types. Grey cards are forms the founders started with; green cards are forms evolution invented later. A type counts as established once at least 5 % of animals have carried it for 30 days. The star shape is the type\'s fingerprint.',
     now: () => { const T = D.organTypes || []; const nw = T.filter(t => !t.founder), est = nw.filter(t => t.est !== null), last = nw.slice().sort((a, b) => b.first - a.first)[0];
       return `${plural(T.length, 'organ type')} recorded, ${nw.length} of them new inventions${est.length ? `, ${est.length} established` : ''}.${last ? ` Most recent: "${esc(last.label)}", first seen on day ${fmt(last.first, 0)}.` : ''}`; } },
-  'p-bal': { how: 'The white line is the effective number of species: how many equally common species would give the same diversity (the exponential of Shannon\'s index). With 17 species where one makes up most animals it can be as low as 3. The dashed line is the share of the single commonest species. Real reefs stay diverse because whatever becomes common attracts its own enemies: diseases that only spread in crowds, predators that learn to hunt it, and its own leftovers running out. The lists show the strains now circulating (each infects one species only) and the plant forms on the sand.',
+  'p-bal': { how: 'The white line is the effective number of species: how many equally common species would give the same diversity (the exponential of Shannon\'s index). With 17 species where one makes up most animals it can be as low as 3. The dashed line is the share of the single commonest species. Real reefs stay diverse because whatever becomes common attracts its own enemies, and nothing here is told whom to target. Pathogens are evolving lineages: each has a surface key that the host\'s immune (MHC) genes may or may not recognise, a virulence, and a host species. They spread by touch, so they take off only where hosts are crowded; they mutate, evolve away from the commonest immune genes, settle on an intermediate virulence and now and then jump to a related species. Plants suffer the same way from soil pathogens that build up under their own kind. Predators carry a heritable gene for how strongly they fix on prey they know. The left list shows the pathogens now circulating by host, the right one the plant forms on the sand.',
     now: () => NOW.bal || '' },
   'p-field': { how: 'A vertical slice through the tank: left to right is the tank\'s length, bottom to top is sand to surface. Rock is the checkered grey. Choose a quantity with the chips; pale colours are high values, dark ones low. Every dot is an animal in its species colour (squares are fixed to the reef). Point anywhere for the exact value.',
     now: () => NOW.field || '' },

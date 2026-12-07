@@ -257,6 +257,7 @@ class Science {
     return this.head('Plankton') +
       this.row('Chlorophyll-a', d.chl, 2, 'mg/m³', { k: 'chl', col: C.chl, ok: [0, 3], warn: [0, 10] }) +
       this.row('Phytoplankton C', d.PHY, 2, 'µM C', { k: 'PHY', col: C.chl }) +
+      (d.phyESD ? this.row('Mean cell size (evolving)', d.phyESD, 1, 'µm · started at 5', { col: C.chl }) : '') +
       this.row('Zooplankton C', d.ZOO, 2, 'µM C', { k: 'ZOO', col: C.ZOO }) +
       this.row('Bacterioplankton C', d.BAC, 2, 'µM C', { k: 'BAC', col: C.bio }) +
       this.row('Zoo : phyto', d.PHY > 1e-6 ? d.ZOO / d.PHY : NaN, 2, '', { col: C.ZOO }) +
@@ -410,6 +411,7 @@ class Science {
       this.row('Births (5 d mean)', births, 1, '/d', { col: C.NO3 }) + this.row('Deaths (5 d mean)', deaths, 1, '/d', { col: C.warm }) +
       this.row('Net change', births - deaths, 1, '/d', { col: C.neu }) +
       this.row('Eggs in the tank', b.eggs.length, 0, '', { col: C.PO4 }) +
+      (() => { const pe = b.eggs.filter(e => e.pel != null && !e.dead), lv = pe.filter(e => e.hatch != null); return pe.length ? this.row('Life stages adrift (P8)', pe.length, 0, '', { col: C.ZOO, txt: `${pe.length - lv.length} embryos · ${lv.length} larvae · ${lv.filter(e => sim.day - e.hatch >= P.pldMin).length} ready to settle` }) : ''; })() +
       this.row('Generations (max)', live.reduce((m, f) => Math.max(m, f.gen), 0), 0, '', { col: C.bio }) +
       this.head('Structure') +
       this.row('Animals', live.length, 0, `· ${mob.length} mobile · ${live.length - mob.length} sessile`, { k: 'fishN', col: C.ZOO }) +
@@ -529,6 +531,7 @@ class Science {
       this.row('Pain · mode', 0, 0, '', { col: C.neu, txt: `${fmt(f.pain, 2)} · ${String(f.mode || '')}` }) +
       (f.cnsF != null && f.brain ? this.row('Nervous system', 0, 0, '', { col: C.neu, txt: `${fmt(f.cnsF * 100, 2)} % of mass · ${Math.min(f.brain.N - f.brain.nIn - f.brain.nOut, f.brain.hCap ?? 1e9)}/${f.brain.hCap ?? '–'} hidden neurons · upkeep ×${fmt(f.brainMult, 3)}` }) : '') +
       (f.disp > 0.02 ? this.row('Colour display', 0, 0, '', { col: C.PAR, txt: `chromatophores ${(f.disp * 100).toFixed(0)} % expanded (seen ${(1 + 3 * f.disp).toFixed(1)}x brighter)` }) : '') +
+      (f.infected && f.strain && sim.biota.strainOf ? (() => { const st = sim.biota.strainOf(f.strain); return st ? this.row('Infection', 0, 0, '', { col: C.warm, txt: `strain ${st.id} (${st.how === 'jump' ? 'jumped from another species' : st.how === 'mutation' ? 'a mutant' : 'from the reservoir'}) · key ${st.key} · virulence ${st.vir.toFixed(2)}/d · MHC recognition ${(sim.biota.recog(f.ph, st.key) * 100).toFixed(0)} %` }) : ''; })() : '') +
       (f.par > 0.05 ? this.row('Ectoparasites', 0, 0, '', { col: C.NH4, txt: `${f.par.toFixed(1)} attached · ${((sim.parasites?.pool) || 0).toFixed(0)} free larvae in the tank` }) : '') +
       (f.stungDay != null && sim.day - f.stungDay < 0.05 ? this.row('Stung', 0, 0, '', { col: C.warm, txt: `by a stinging host ${((sim.day - f.stungDay) * 1440).toFixed(0)} min ago` }) : '') +
       (f.shelterDay != null && sim.day - f.shelterDay < 0.05 ? this.row('Sheltering', 0, 0, '', { col: C.O2, txt: 'inside a stinging host it is tolerated by (mucus match)' }) : '') +

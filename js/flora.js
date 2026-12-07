@@ -104,3 +104,46 @@ export function plantVarieties(plants, iso = (P.plantIso ?? 1.2) * 0.5) {   // r
   }
   return out.sort((a, b) => a.type - b.type || b.n - a.n);
 }
+
+// ---------------------------------------------------------------- plant species (2026-12-07)
+// A plant species is a variety (genetic cluster, plantVarieties) that has drifted at least P.plantIso x 0.75 from every
+// living species of its form, so its gametes no longer fuse with theirs (plantIso). Named from the trait in which it
+// differs most from its parent. Registry: { list: [{ id, type, name, g, parent, born, extinct, n, peak, last }], next }.
+const ADJ = { len: ['longifolia', 'brevifolia'], wid: ['latifolia', 'angustifolia'], nb: ['multifida', 'pauciflora'], tough: ['coriacea', 'tenera'],
+  pig: ['rubescens', 'pallida'], lum: ['lucida', 'obscura'], branch: ['ramosissima', 'simplex'], curl: ['crispa', 'plana'], calc: ['calcarea', 'mollis'] };
+export function plantEpithet(g, ref, used) {
+  let bk = 'len', bd = 0;
+  for (const k of PLANT_TRAITS) { const d = g[k] - (ref ? ref[k] : 0.5); if (Math.abs(d) > Math.abs(bd)) { bd = d; bk = k; } }
+  let e = ADJ[bk][bd >= 0 ? 0 : 1], n = 2, base = e;
+  while (used.has(e)) e = base + ' ' + ['', '', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][Math.min(10, n++)];
+  return e;
+}
+export function updatePlantSpecies(R, plants, vars, day, log) {
+  const census = !R.init; R.init = true; const log0 = log; if (census) log = null;   // first call: register what exists, quietly
+  const near = (t, g) => { let b = null, bd = 1e9; for (const s of R.list) if (s.type === t && s.extinct == null) { const d = plantDist(g, s.g); if (d < bd) { bd = d; b = s; } } return [b, bd]; };
+  const used = t => new Set(R.list.filter(s => s.type === t).map(s => s.name.split(' ').slice(1).join(' ')));
+  for (let t = 0; t < PLANT_FORMS.length; t++) {     // founders: the form's first species
+    if (R.list.some(s => s.type === t && s.extinct == null)) continue;
+    const ps = plants.filter(p => p.type === t && p.g); if (!ps.length) continue;
+    const g = Object.fromEntries(PLANT_TRAITS.map(k => [k, ps.reduce((a, p) => a + p.g[k], 0) / ps.length]));
+    R.list.push({ id: R.next++, type: t, name: PLANT_FORMS[t].name + ' prima', g, parent: 0, born: day, extinct: null, n: ps.length, peak: ps.length, last: day, founder: true });
+  }
+  for (const s of R.list) s.n = 0;
+  for (const v of vars) {
+    const [s, d] = near(v.type, v.g);
+    if (s && d < P.plantIso * 0.75) { s.n += v.n; s.last = day; for (const k of PLANT_TRAITS) s.g[k] = 0.9 * s.g[k] + 0.1 * v.g[k]; continue; }
+    if (v.n < 5) continue;
+    const sp = { id: R.next++, type: v.type, name: PLANT_FORMS[v.type].name + ' ' + plantEpithet(v.g, s ? s.g : null, used(v.type)), g: { ...v.g }, parent: s ? s.id : 0, born: day, extinct: null, n: v.n, peak: v.n, last: day };
+    R.list.push(sp);
+    log && log(`A new plant species has formed: ${sp.name}, ${v.n} shoots, no longer interbreeding with ${s ? s.name : 'its relatives'}.`);
+  }
+  for (const s of R.list) s.n = 0;                      // shoot counts: each shoot belongs to the nearest living species of its form
+  for (const p of plants) { if (!p.g) continue; const [s, d] = near(p.type, p.g); if (s && d < P.plantIso * 0.75) { s.n++; s.last = day; } }
+  for (const s of R.list) {
+    if (s.extinct != null) continue;
+    if (s.n > s.peak) s.peak = s.n;
+    if (day - s.last > 30 && !plants.some(p => p.type === s.type && p.g && plantDist(p.g, s.g) < P.plantIso * 0.75)) { s.extinct = day; log && log(`Plant species ${s.name} has died out.`); }
+  }
+  if (census && log0) { const L = R.list.filter(s => s.extinct == null); log0(`Plant census: ${L.length} plant species recognised across ${new Set(L.map(s => s.type)).size} forms; from now on new ones are logged as they form.`); for (const s of L) s.census = true; }
+  return R;
+}

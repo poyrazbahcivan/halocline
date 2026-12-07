@@ -8,9 +8,26 @@ import { o2sat, solveCarb, solveWith, carbConsts, nh3Fraction, omegaAragonite } 
 import { NX, NY, N, LX, LY, LZ, DX, VC, EQUIP } from './terrain.js';
 import { hypot2, hypot3 } from './fmath.js';
 
-export const FIELDS = ['T', 'S', 'O2', 'DIC', 'TA', 'NH4', 'NO2', 'NO3', 'PO4', 'DOC', 'DET', 'PHY', 'ZOO', 'BAC', 'AOB', 'NOB', 'PATH'];
-const ADVECTED = ['T', 'S', 'O2', 'DIC', 'TA', 'NH4', 'NO2', 'NO3', 'PO4', 'DOC', 'DET', 'PHY', 'ZOO', 'BAC', 'PATH'];
-const CONSERVATIVE = ['S', 'DIC', 'TA', 'NH4', 'NO2', 'NO3', 'PO4', 'DOC', 'DET', 'PHY', 'ZOO', 'BAC', 'PATH'];
+export const FIELDS = ['T', 'S', 'O2', 'DIC', 'TA', 'NH4', 'NO2', 'NO3', 'PO4', 'DOC', 'DET', 'PHY', 'ZOO', 'BAC', 'AOB', 'NOB', 'PATH', 'PHX'];
+const ADVECTED = ['T', 'S', 'O2', 'DIC', 'TA', 'NH4', 'NO2', 'NO3', 'PO4', 'DOC', 'DET', 'PHY', 'ZOO', 'BAC', 'PATH', 'PHX'];
+const CONSERVATIVE = ['S', 'DIC', 'TA', 'NH4', 'NO2', 'NO3', 'PO4', 'DOC', 'DET', 'PHY', 'ZOO', 'BAC', 'PATH', 'PHX'];
+
+// P8 trait-based phytoplankton (M7; Norberg et al. 2001, Merico et al. 2009): every cell carries the community's mean
+// log cell diameter x = ln(ESD / µm), stored as the extensive field PHX = PHY · x so that transport and mixing weight it
+// by biomass. Allometric trade-offs, each 1 at the starting size X0 (5 µm) so the bulk model is unchanged there:
+//   max growth peaks near 7 µm (Marañón et al. 2013); nutrient half-saturation ∝ ESD (Edwards et al. 2012);
+//   light-harvesting slope falls with the package effect (Finkel et al. 2010); sinking ∝ ESD² (Stokes; Smayda 1970);
+//   copepods clear 10-20 µm prey best (Hansen et al. 1994).
+// The mean evolves along the fitness gradient, dx̄/dt = V ∂r/∂x (adaptive dynamics with fixed variance V).
+export const PHY_X0 = Math.log(5);
+export function phyTrait(x, o = {}) {
+  const d = x - PHY_X0, xm = Math.log(7), xg = Math.log(15);
+  o.mu = Math.exp(-((x - xm) ** 2 - (PHY_X0 - xm) ** 2) / (2 * 1.5 * 1.5));
+  o.ks = Math.exp(d); o.al = Math.exp(-0.15 * d); o.sk = Math.exp(2 * d);
+  o.gz = Math.exp(-((x - xg) ** 2 - (PHY_X0 - xg) ** 2) / (2 * 1.0 * 1.0));
+  return o;
+}
+const _pt = {};
 export const DEPOSITS = ['O2', 'DIC', 'TA', 'NH4', 'PO4', 'DET', 'DOC', 'PATH', 'NO3'];
 
 const RHO_CP = 1025 * 3990;     // J m⁻³ K⁻¹
@@ -160,7 +177,7 @@ export class Environment {
       F.DIC[c] = 2045; F.TA[c] = 2370;
       F.NH4[c] = 0.4; F.NO2[c] = 0.08; F.NO3[c] = 3.5; F.PO4[c] = 0.12;
       F.DOC[c] = 65; F.DET[c] = 3; F.PHY[c] = c === N ? 4 : 1.0; F.ZOO[c] = c === N ? 8 : 3.0; F.BAC[c] = 1.6;
-      F.PATH[c] = 0;
+      F.PATH[c] = 0; F.PHX[c] = F.PHY[c] * PHY_X0;
       const cap = this.biofilmCap(c);
       F.AOB[c] = cap * 0.08; F.NOB[c] = cap * 0.05;
     }
@@ -394,27 +411,67 @@ export class Environment {
     }
   }
 
+  // Exchange along z (2026-12-07). The water grid is x-y, but the rock is a slab around ROCK_Z with open water in
+  // front of and behind it, so caves, overhangs and notches that are sealed in the x-y plane are flushed along z by
+  // the current in the real tank. Without this they went anoxic (9-67 µM O2 inside the cave at 0.9 m) and trapped
+  // animals died there. Each rock-bound water cell (>= 4 of 8 neighbours solid, or rock within 6 cells overhead)
+  // swaps water with the nearest open cell of its row (<= 2 solid neighbours, not covered) at 1/zVentTau.
+  // Equal-volume pairwise exchange: exactly conservative.
+  zVent(dtBio) {
+    if (!(P.zVentTau > 0)) return;
+    if (!this.ventRows) {
+      const sol = this.solid, isS = (i, j) => i < 0 || i >= NX || j < 0 || j >= NY || sol[i + j * NX];
+      const n8 = (i, j) => { let n = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if ((a || b) && isS(i + a, j + b)) n++; return n; };
+      const covered = (i, j) => { for (let b = 1; b <= 6 && j + b < NY; b++) if (sol[i + (j + b) * NX]) return true; return false; };
+      const rows = [];
+      for (let j = 0; j < NY; j++) {
+        const pk = [], op = [];
+        for (let i = 0; i < NX; i++) {
+          const c = i + j * NX; if (sol[c]) continue;
+          const n = n8(i, j), cov = covered(i, j);
+          if (n >= 4 || cov) pk.push(c); else if (n <= 2) op.push(c);
+        }
+        if (pk.length && op.length) rows.push(Int32Array.from(pk), Int32Array.from(op));
+      }
+      this.ventRows = rows;
+    }
+    // each pocket relaxes toward the mean of its row's open water (the water in front of and behind the slab); the
+    // total it gains is taken evenly from that open water, so the exchange is exactly conservative
+    const fr = 1 - Math.exp(-dtBio / P.zVentTau), Rw = this.ventRows;
+    for (const k of ADVECTED) {
+      const f = this.f[k];
+      for (let q = 0; q < Rw.length; q += 2) {
+        const pk = Rw[q], op = Rw[q + 1];
+        let mean = 0; for (let t = 0; t < op.length; t++) mean += f[op[t]]; mean /= op.length;
+        let gain = 0; for (let t = 0; t < pk.length; t++) { const a = pk[t], m = fr * (mean - f[a]); f[a] += m; gain += m; }
+        const d = gain / op.length; for (let t = 0; t < op.length; t++) f[op[t]] -= d;
+      }
+    }
+  }
+
   // vertical transport: w > 0 sinks (m d⁻¹). deposit -> sediment organic carbon
-  vertical(field, w, dtd, deposit) {
+  vertical(field, w, dtd, deposit, mul) {
     if (w === 0) return;
     const f = this.f[field], s = this.solid;
-    const cfl = Math.abs(w) * dtd / DX;
+    let mm = 1; if (mul) for (const c of this.water) if (mul[c] > mm) mm = mul[c];
+    const cfl = Math.abs(w) * mm * dtd / DX;
     const n = Math.max(1, Math.ceil(cfl / 0.8));
-    const fr = cfl / n;
+    const fr0 = cfl / n / mm;
     for (let sub = 0; sub < n; sub++) {
       for (let i = 0; i < NX; i++) {
         if (w > 0) {
           for (let j = 0; j < NY; j++) {
             const c = i + j * NX; if (s[c]) continue;
-            const m = fr * f[c];
+            const m = fr0 * (mul ? mul[c] : 1) * f[c];
             const below = j > 0 ? c - NX : -1;
             if (below >= 0 && !s[below]) { f[below] += m; f[c] -= m; }
-            else if (deposit) { this.SOC[i] += m * DX; f[c] -= m; }   // µM·m = mmol m⁻²
+            else if (deposit === 'drop') f[c] -= m;              // trait content leaves with the cells it belongs to
+            else if (deposit) { this.SOC[i] += m * DX; this.labile()[i] += m * DX; f[c] -= m; }   // µM·m = mmol m⁻²; fresh deposit is labile
           }
         } else {
           for (let j = NY - 1; j >= 0; j--) {
             const c = i + j * NX; if (s[c]) continue;
-            const m = fr * f[c];
+            const m = fr0 * (mul ? mul[c] : 1) * f[c];
             const above = j < NY - 1 ? c + NX : -1;
             if (above >= 0 && !s[above]) { f[above] += m; f[c] -= m; }
           }
@@ -473,12 +530,23 @@ export class Environment {
   stepChem(dtReal, dtBio, hour, roomT) {
     const dtd = dtBio / 86400;
     const F = this.f;
+    if (!this.phxInit) {                                  // tanks saved before trait plankton: start every cell at 5 µm
+      if (!F.PHX || F.PHX.length !== N + 1) F.PHX = new Float32Array(N + 1);
+      for (let c = 0; c <= N; c++) F.PHX[c] = F.PHY[c] * PHY_X0;
+      this.phxInit = true;
+    }
     this.applyDeposits();
     this.advectScalars(dtReal);
     this.diffuseScalars(dtBio);
+    this.zVent(dtBio);
     odourStep(this, dtReal, dtBio);                       // P3 shadow: odour bins (js/env-signal.js)
     this.vertical('DET', P.detSink, dtd, true);
-    this.vertical('PHY', P.phySink, dtd, true);
+    {
+      const sk = this._sk || (this._sk = new Float32Array(N + 1));
+      for (const c of this.water) sk[c] = P.phyTrait ? phyTrait(F.PHY[c] > 1e-9 ? Math.min(4.6, Math.max(0, F.PHX[c] / F.PHY[c])) : PHY_X0, _pt).sk : 1;
+      this.vertical('PHY', P.phySink, dtd, true, sk);
+      this.vertical('PHX', P.phySink, dtd, 'drop', sk);
+    }
     this.vertical('ZOO', (this.lightLevel > 0.2 ? 1 : -1) * P.zooDVM * 14, dtd, false);
     this.computeLight(hour);
     spectralLight(this);                                  // P3 shadow: 4-band light field for senses (js/env-signal.js)
@@ -518,13 +586,18 @@ export class Environment {
     const o2lim = O2 / (O2 + 4);
     let resp = 0, gpp = 0;
 
-    // --- phytoplankton (Platt 1980 P–I, Eppley 1972 temperature, Liebig nutrient limitation)
+    // --- phytoplankton (Platt 1980 P–I, Eppley 1972 temperature, Liebig nutrient limitation), at the community's
+    //     mean cell size (trait multipliers are 1 at 5 µm)
     const muT = P.phyMu * Math.pow(P.eppley, th);
+    const xb = PHY > 1e-9 ? Math.min(4.6, Math.max(0, F.PHX[c] / PHY)) : PHY_X0, tr = P.phyTrait ? phyTrait(xb, _pt) : null;
+    const tMu = tr ? tr.mu : 1, tKs = tr ? tr.ks : 1, tAl = tr ? tr.al : 1, tGz = tr ? tr.gz : 1, tSk = tr ? tr.sk : 1;
+    const DIN0 = NH4 + NO3, PO40 = PO4, PHY0 = PHY;
+    let grazPC = 0;
     if (PHY > 1e-6) {
-      const DIN = NH4 + NO3;
-      const fN = DIN / (P.phyKsN + DIN), fP = PO4 / (P.phyKsP + PO4);
-      const fI = muT > 0 ? (1 - Math.exp(-P.phyAlpha * I / muT)) * Math.exp(-P.phyBeta * I / muT) : 0;
-      let g = muT * fI * Math.min(fN, fP) * PHY * dtd;
+      const DIN = NH4 + NO3, muX = muT * tMu;
+      const fN = DIN / (P.phyKsN * tKs + DIN), fP = PO4 / (P.phyKsP * tKs + PO4);
+      const fI = muX > 0 ? (1 - Math.exp(-P.phyAlpha * tAl * I / muX)) * Math.exp(-P.phyBeta * I / muX) : 0;
+      let g = muX * fI * Math.min(fN, fP) * PHY * dtd;
       g = Math.min(g, 0.8 * DIN / NC, 0.8 * PO4 / PC, 0.5 * DIC);
       if (g > 0) {
         const wNH = 3 * NH4, fNH = wNH / (wNH + NO3 + 1e-9);
@@ -544,12 +617,12 @@ export class Environment {
     // --- zooplankton (Holling III on phyto + bacteria: copepods reduce clearance at low prey density and switch
     //     prey, giving phytoplankton a low-density refuge; Gentleman et al. 2003, Fasham et al. 1990)
     if (ZOO > 1e-6) {
-      const food = PHY + P.zooPrefBac * BAC, f2 = food * food;
+      const food = PHY * tGz + P.zooPrefBac * BAC, f2 = food * food;   // copepods see phyto by how well its size suits them
       let G = P.zooG * Math.pow(1.07, th) * ZOO * f2 / (P.zooKs * P.zooKs + f2) * dtd * o2lim;
       G = Math.min(G, 0.7 * food);
       if (G > 0 && food > 0) {
-        const fp = PHY / food;
-        PHY -= G * fp; BAC -= G * (1 - fp) / Math.max(1e-6, P.zooPrefBac) * P.zooPrefBac;
+        const fp = PHY * tGz / food;
+        PHY -= G * fp; grazPC = PHY0 > 1e-9 ? G * fp / PHY0 / Math.max(1e-9, dtd) / tGz : 0;   // per unit grazing suitability BAC -= G * (1 - fp) / Math.max(1e-6, P.zooPrefBac) * P.zooPrefBac;
         const ass = P.zooAE * G, growth = P.zooNGE * ass, r = ass - growth;
         ZOO += growth; DET += G - ass;
         const gb = G * (1 - fp);                         // bacterial C eaten (C:N 5, C:P 80) becomes Redfield matter
@@ -608,7 +681,21 @@ export class Environment {
 
     F.O2[c] = Math.max(0, O2); F.DIC[c] = Math.max(0, DIC); F.TA[c] = Math.max(0, TA);
     F.NH4[c] = Math.max(0, NH4); F.NO2[c] = Math.max(0, NO2); F.NO3[c] = Math.max(0, NO3); F.PO4[c] = Math.max(0, PO4);
+    // --- trait selection: the mean size climbs the per-capita growth gradient (growth minus grazing and sinking)
+    let xn = xb;
+    if (P.phyTrait && PHY0 > 1e-6 && c < N) {
+      const sinkPC = P.phySink / LY;
+      const fit = x => {
+        const t = phyTrait(x, _pt), mu = muT * t.mu;
+        const fN = DIN0 / (P.phyKsN * t.ks + DIN0), fP = PO40 / (P.phyKsP * t.ks + PO40);
+        const fI = mu > 0 ? (1 - Math.exp(-P.phyAlpha * t.al * I / mu)) * Math.exp(-P.phyBeta * I / mu) : 0;
+        return mu * fI * Math.min(fN, fP) - grazPC * t.gz - sinkPC * t.sk;
+      };
+      const grad = (fit(xb + 0.05) - fit(xb - 0.05)) / 0.1;
+      xn = Math.min(4.6, Math.max(0, xb + Math.max(-0.02, Math.min(0.02, P.phyTraitV * grad * dtd))));
+    }
     F.DOC[c] = Math.max(0, DOC); F.DET[c] = Math.max(0, DET); F.PHY[c] = Math.max(1e-4, PHY); F.ZOO[c] = Math.max(1e-3, ZOO);
+    F.PHX[c] = F.PHY[c] * xn;
     F.BAC[c] = Math.max(1e-3, BAC); F.AOB[c] = AOB; F.NOB[c] = NOB; F.PATH[c] = Math.max(0, PATH);
     const vol = c === N ? P.filterVol : VC;
     this.flux.gpp += gpp * vol; this.flux.resp += resp * vol;
@@ -640,6 +727,14 @@ export class Environment {
     F.DIC[c] = Math.max(0, F.DIC[c] + dC); this.flux.airCO2 += dC * VC;
   }
 
+  /** Labile (fresh, digestible) part of the sediment organic carbon, mmol C m⁻² (a sub-pool of SOC: it never changes
+   *  the C, N or P totals). Tanks saved before 2026-12-07 start with 8 % of their stock labile. */
+  labile() {
+    let L = this.SOCL;
+    if (!L || L.length !== NX) { L = new Float32Array(NX); for (let i = 0; i < NX; i++) L[i] = this.SOC[i] * 0.08; this.SOCL = L; }
+    return L;
+  }
+
   // sediment diagenesis under every column: O2 -> NO3 -> SO4 oxidant cascade
   sediment(dtd, res) {
     const F = this.f;
@@ -648,7 +743,10 @@ export class Environment {
       const T = F.T[c];
       const M = P.sedDecay * Math.pow(1.07, T - 20) * this.SOC[i] * dtd;   // mmol C m⁻²
       const bur = P.sedBurial * this.SOC[i] * dtd;
+      const L = this.labile(), s0 = this.SOC[i];
       this.SOC[i] = Math.max(0, this.SOC[i] - M - bur);
+      // the labile part loses its share of mineralisation and burial and ages into refractory matter
+      L[i] = Math.min(this.SOC[i], L[i] * (s0 > 1e-9 ? this.SOC[i] / s0 : 0) * Math.exp(-P.socAge * dtd));
       this.flux.burial += bur * DX * LZ;
       const Mv = M / DX;                                // mmol m⁻³ of the bed cell
       const O2 = F.O2[c];
@@ -864,6 +962,7 @@ export class Environment {
           this.flux.skimP = (this.flux.skimP || 0) + m * Vf * (k === 'BAC' ? 1 / 80 : 1 / 106);
         }
       }
+      if (P.skimOn && P.skimEff > 0) F.PHX[N] *= 1 - Math.min(0.95, P.skimEff * pass) * 0.15;   // trait content leaves with the cells
       const zs = F.ZOO[N] * P.zooShear * mix;              // pump shear mortality per pass (adults largely avoid the overflow)
       F.ZOO[N] -= zs; F.DET[N] += zs;
       if (P.uvOn && P.uvKill > 0) {
@@ -871,7 +970,7 @@ export class Environment {
         F.PATH[N] *= 1 - r;
         // UV-killed cells become organic matter (bacterial N and P above Redfield mineralised)
         const kb = F.BAC[N] * 0.5 * r, kp = F.PHY[N] * 0.5 * r;
-        F.BAC[N] -= kb; F.PHY[N] -= kp; F.DOC[N] += kb; F.DET[N] += kp;
+        F.BAC[N] -= kb; F.PHY[N] -= kp; F.PHX[N] *= 1 - 0.5 * r; F.DOC[N] += kb; F.DET[N] += kp;
         F.NH4[N] += kb * (1 / 5 - 16 / 106); F.PO4[N] += kb * (1 / 80 - 1 / 106);
       }
     }
@@ -882,7 +981,7 @@ export class Environment {
     const F = this.f;
     const fresh = {
       T: null, S: P.salSet, O2: null, DIC: P.dicInit, TA: P.taInit, NH4: 0, NO2: 0, NO3: 0.2, PO4: 0.02,
-      DOC: 40, DET: 0, PHY: null, ZOO: null, BAC: 0.4, PATH: 0,
+      DOC: 40, DET: 0, PHY: null, ZOO: null, BAC: 0.4, PATH: 0, PHX: null,
     };
     for (const k of ADVECTED) {
       const a = F[k];
@@ -890,7 +989,7 @@ export class Environment {
         let tgt = fresh[k];
         if (k === 'T') tgt = a[c];
         else if (k === 'O2') tgt = o2sat(F.T[c], P.salSet);
-        else if (k === 'PHY' || k === 'ZOO') tgt = a[c] * 0.5;
+        else if (k === 'PHY' || k === 'ZOO' || k === 'PHX') tgt = a[c] * 0.5;
         const old = a[c];
         a[c] = old * (1 - frac) + tgt * frac;
         if (k === 'NO3') this.flux.wc += (old - a[c]) * (c === N ? P.filterVol : VC);
@@ -928,6 +1027,7 @@ export class Environment {
     d.pCO2 = res.pCO2; d.CO3 = res.CO3; d.HCO3 = res.HCO3;
     d.omega = omegaAragonite(d.T, d.S, res.CO3);
     d.chl = d.PHY * 12 * P.chlC;
+    d.phyESD = d.PHY > 1e-9 ? Math.exp(d.PHX / d.PHY) : null;   // biomass-weighted mean log cell size (µm)
     d.DIN = d.NH4 + d.NO2 + d.NO3;
     // light at the bed
     let pb = 0; nb = 0;

@@ -22,7 +22,7 @@ export function dashExport(sim, extra = {}) {
   // ---- water chemistry: current diagnostics and the analytics history (thinned)
   out.diag = Object.fromEntries(Object.entries(E.diag).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, r(v, 4)]));
   const idx = thin(A.t.map((_, i) => i), 480);
-  out.series = { t: idx.map(i => r(A.t[i], 3)), keys: CHEM_SERIES.map(([k, l, u]) => ({ k, l, u })), s: Object.fromEntries(CHEM_SERIES.map(([k]) => [k, idx.map(i => r(A.s[k][i], 4))])) };
+  out.series = { t: idx.map(i => r(A.t[i], 3)), keys: CHEM_SERIES.map(([k, l, u]) => ({ k, l, u })), s: Object.fromEntries(CHEM_SERIES.map(([k]) => [k, idx.map(i => A.s[k] && Number.isFinite(A.s[k][i]) ? r(A.s[k][i], 4) : null)])) };
   // ---- species, phylogeny, populations over time
   const bySp = new Map(); for (const f of live) { if (!bySp.has(f.sp)) bySp.set(f.sp, []); bySp.get(f.sp).push(f); }
   out.phylo = sim.species.list.map(s => ({ id: s.id, p: s.parent, b: r(s.born, 2), x: s.extinct === null ? null : r(s.extinct, 2), name: s.name, n: bySp.get(s.id)?.length || 0, c: hex(s.color), f: !!s.founder, tl: r(s.tl, 2) }));
@@ -82,8 +82,10 @@ export function dashExport(sim, extra = {}) {
     const vars = plantVarieties(B.plants);
     out.balance = {
       hist, plantHist: (B.plantLog || []).slice(-400),
-      strains: (B.strains || []).map(s => ({ id: s.id, sp: s.sp, n: s.n, peak: s.peak, inf: s.inf, rec: s.rec, killed: s.killed, vir: r(s.vir, 3), born: r(s.born, 1) })),
-      ended: (B.strainHist || []).slice(-30).map(s => ({ id: s.id, sp: s.sp, born: r(s.born, 1), end: r(s.end, 1), peak: s.peak, inf: s.inf, killed: s.killed })),
+      strains: (B.strains || []).filter(s => s.n > 0).sort((a, b) => b.n - a.n).slice(0, 120).map(s => ({ id: s.id, root: s.root, parent: s.parent, how: s.how, key: s.key, sp: s.sp, n: s.n, peak: s.peak, inf: s.inf, rec: s.rec, killed: s.killed, vir: r(s.vir, 3), born: r(s.born, 1) })),
+      ended: (B.strainHist || []).slice(-120).map(s => ({ id: s.id, root: s.root, how: s.how, key: s.key, vir: r(s.vir, 3), sp: s.sp, born: r(s.born, 1), end: r(s.end, 1), peak: s.peak, inf: s.inf, killed: s.killed })),
+      plantSp: (B.plantSp?.list || []).filter(s => s.extinct == null || sim.day - s.extinct < 60).map(s => ({ id: s.id, type: s.type, name: s.name, n: s.n, peak: s.peak, born: r(s.born, 1), parent: s.parent, extinct: s.extinct == null ? null : r(s.extinct, 1), census: !!s.census || !!s.founder })),
+      nStrains: (B.strains || []).length, pool: r(sim.parasites?.pool, 0),
       plants: PLANT_FORMS.map((F, t) => { const ps = B.plants.filter(p => p.type === t); return { name: F.name, what: F.what, n: ps.length, C: r(ps.reduce((a, p) => a + p.C, 0), 0), vars: vars.filter(v => v.type === t).length }; }),
       varieties: vars.length, soc: r(soc / env.SOC.length, 0), labile: SL ? r(socl / SL.length, 1) : null,
     };
