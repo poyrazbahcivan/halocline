@@ -11,20 +11,30 @@ const { importSnapshot } = await import(root + '/js/persist.js');
 const { N, DX, LZ, VC } = await import(root + '/js/terrain.js');
 const JC = 467, NC = 16 / 106, PC = 1 / 106;
 
+// PRE="name=value,..." sets parameters before a fresh tank is built (e.g. PRE=sections=3)
+for (const kv of (process.env.PRE || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); if (!(k in P)) throw new Error('unknown param ' + k); P[k] = +v; }
 const sim = SNAP ? importSnapshot(readFileSync(SNAP, 'utf8')).sim : new Sim(+SEED);
 // PSET="name=value,..." overrides parameters after the load (importSnapshot resets them to defaults)
 for (const kv of (process.env.PSET || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); if (!(k in P)) throw new Error('unknown param ' + k); P[k] = +v; }
-const env = sim.env, b = sim.biota;
+const env = sim.env, b = sim.biota, ENVS = sim.envs || [env];   // M9: every water section
 const nPerJ = () => P.feedProtein * 0.16 / 14 * 1000 / 18000, pPerJ = () => P.feedP / 31 * 1000 / 18000;
 
 /** Totals in mmol: [N, P], split by pool for the report. */
 function stocks(detail) {
-  const F = env.f, pools = {};
+  const pools = {};
   const add = (k, n, p) => { const q = pools[k] || (pools[k] = [0, 0]); q[0] += n; q[1] += p; };
+  for (const env of ENVS) secStocks(env, add);
+  addBiota(add);
+  let tn = 0, tp = 0; for (const k in pools) { tn += pools[k][0]; tp += pools[k][1]; }
+  return detail ? { tn, tp, pools } : [tn, tp];
+}
+function secStocks(env, add) {
+  const F = env.f, VCs = env.VC ?? VC, LZs = env.LZs ?? LZ, eq = env.equip ?? true;
   let wn = 0, wp = 0, on = 0, op = 0, bn = 0, bp = 0;
   for (let c = 0; c <= N; c++) {
     if (c < N && env.solid[c]) continue;
-    const v = c === N ? P.filterVol : VC;
+    if (c === N && !eq) continue;
+    const v = c === N ? P.filterVol : VCs;
     wn += (F.NH4[c] + F.NO2[c] + F.NO3[c]) * v; wp += F.PO4[c] * v;
     const org = F.DOC[c] + F.DET[c] + F.PHY[c] + F.ZOO[c];
     on += org * NC * v; op += org * PC * v;
@@ -33,19 +43,19 @@ function stocks(detail) {
   }
   add('water inorganic', wn, wp); add('water organic', on, op); add('microbes', bn, bp);
   const D = env.dep; let dn = 0, dp = 0;
-  for (let c = 0; c <= N; c++) { dn += D.NH4[c] + D.NO3[c] + (D.DET[c] + D.DOC[c]) * NC; dp += D.PO4[c] + (D.DET[c] + D.DOC[c]) * PC; }
+  for (let c = 0; c <= N; c++) { if (c === N && !eq) continue; dn += D.NH4[c] + D.NO3[c] + (D.DET[c] + D.DOC[c]) * NC; dp += D.PO4[c] + (D.DET[c] + D.DOC[c]) * PC; }
   add('pending deposits', dn, dp);
   let sc = 0, sp = 0; for (let i = 0; i < env.SOC.length; i++) { sc += env.SOC[i]; sp += env.SEDP[i]; }
-  add('sediment', sc * DX * LZ * NC, (sc * PC + sp) * DX * LZ);
-  add('refugium copepods', (env.refZ || 0) * NC, (env.refZ || 0) * PC);
+  add('sediment', sc * DX * LZs * NC, (sc * PC + sp) * DX * LZs);
+  if (eq) add('refugium copepods', (env.refZ || 0) * NC, (env.refZ || 0) * PC);
+}
+function addBiota(add) {
   const bn2 = sim.benthos; if (bn2) { let s = 0; for (let k = 0; k < bn2.n; k++) s += (bn2.turf[k] + bn2.mat[k]) * bn2.area[k]; add('benthos', s * NC, s * PC); }
   let pc = 0; for (const pl of b.plants) pc += pl.C + (pl.epiC ?? pl.epi * pl.C * 0.15); add('plants', pc * NC, pc * PC);
   let ac = 0; for (const f of b.fish) ac += (f.nInd || 1) * (f.M * P.eDens + f.E + f.repro + f.gut) / JC; add('animals', ac * NC, ac * PC);
   let ec = 0; for (const e of b.eggs) if (!e.dead) ec += e.E / JC; add('eggs', ec * NC, ec * PC);
   let ce = 0; for (const co of b.corpses) ce += co.E / JC; add('corpses', ce * NC, ce * PC);
   let pe = 0; for (const p of b.pellets) pe += p.E; add('pellets', pe * nPerJ(), pe * pPerJ());
-  let tn = 0, tp = 0; for (const k in pools) { tn += pools[k][0]; tp += pools[k][1]; }
-  return detail ? { tn, tp, pools } : [tn, tp];
 }
 
 // accumulate the change in totals caused by each wrapped phase
@@ -59,11 +69,13 @@ function wrap(obj, name, label) {
   };
 }
 if (!sim.flags.flora2) sim.advance(1);                // the one-time keeper planting
+for (const env of ENVS) {
 wrap(env, 'refugium', 'BOUNDARY refugium harvest');
 for (const m of ['copepods', 'pump', 'applyDeposits', 'advectScalars', 'diffuseScalars', 'vertical', 'surfaceExchange', 'sediment', 'calcification', 'evaporation', 'thermal', 'computeLight']) wrap(env, m, 'env.' + m);
 wrap(env, 'stepChem', 'env.stepChem (total)');
 wrap(env, 'stepFluid', 'env.stepFluid');
 wrap(env, 'waterChange', 'BOUNDARY water change');
+}
 for (const m of ['step', 'movePellets', 'moveCorpses', 'updateEggs', 'updatePlants', 'updatePellets', 'updateCorpses']) wrap(b, m, 'biota.' + m);
 wrap(b, 'dropFood', 'BOUNDARY feeding');
 if (process.env.DETAIL) for (const m of ['interact', 'physiology', 'spawn', 'kill', 'settle', 'settleLarva', 'grazePlant']) wrap(b, m, '  biota.step > ' + m);
@@ -71,7 +83,8 @@ wrap(sim, 'stock', 'BOUNDARY keeper stock');
 if (!sim.benthos) sim.advance(64);                // the living surfaces are created on the first chemistry step
 wrap(sim.benthos, 'step', 'benthos.step');
 const s0 = stocks(true);
-const flux0 = { ...env.flux };
+const fluxSum = () => { const o = {}; for (const e of ENVS) for (const k in e.flux) o[k] = (o[k] || 0) + (e.flux[k] || 0); return o; };
+const flux0 = fluxSum();
 const day0 = sim.day; let keepDay = sim.day;
 while (sim.day - day0 < +DAYS) {
   sim.advance(64);
@@ -84,7 +97,7 @@ for (const [k, v] of led) if ((k.startsWith('env.') && k !== 'env.stepChem (tota
 led.set('env.react (+ rest of stepChem)', [ch[0] - inner[0], ch[1] - inner[1]]); led.delete('env.stepChem (total)');
 // boundaries inside internal phases, from the engine's own counters: burial (Redfield SOC), denitrification (N2 out),
 // mat N2 fixation (N in), skimmer export
-const fl = env.flux, f0 = flux0;
+const fl = fluxSum(), f0 = flux0;
 const bur = (fl.burial - f0.burial), den = fl.denit - f0.denit, nfix = (fl.nfix || 0) - (f0.nfix || 0);
 const skN = (fl.skimN || 0) - (f0.skimN || 0), skP = (fl.skimP || 0) - (f0.skimP || 0);
 led.set('BOUNDARY burial', [-bur * NC, -bur * PC]); led.set('BOUNDARY denitrification', [-den, 0]);
@@ -92,6 +105,7 @@ led.set('BOUNDARY mat N2 fixation', [nfix, 0]); led.set('BOUNDARY skimmer', [-sk
 const sub2 = (k, v) => { const q = led.get(k) || [0, 0]; q[0] -= v[0]; q[1] -= v[1]; led.set(k, q); };
 sub2('env.sediment', [-bur * NC - den, -bur * PC]); sub2('benthos.step', [nfix, 0]); sub2('env.pump', [-skN, -skP]);
 
+{ let an = 0, ap = 0; for (const [, v] of led) { an += v[0]; ap += v[1]; } led.set('unattributed (section exchange + rest of advance)', [s1.tn - s0.tn - an, s1.tp - s0.tp - ap]); }
 const bs = led.get('biota.step') || [0, 0];
 console.log(`days ${(sim.day - day0).toFixed(2)}  animals ${b.fish.length}`);
 console.log(`total N ${s0.tn.toFixed(1)} -> ${s1.tn.toFixed(1)} mmol   total P ${s0.tp.toFixed(2)} -> ${s1.tp.toFixed(2)} mmol`);

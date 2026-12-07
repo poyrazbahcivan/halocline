@@ -938,8 +938,12 @@ export class Environment {
     let remaining = Q * dtBio;
     const maxSub = 0.25 * Vf;
     let n = 0;
-    while (remaining > 1e-9 && n < 40) {
-      const q = Math.min(remaining, Math.max(maxSub, remaining / 40)); remaining -= q; n++;
+    // M9: a section's cells are 1/S of the volume while the whole tank's turnover passes them; cap the sub-step so
+    // neither mixing clamp below (0.9) binds, which keeps the pass mass-exact
+    let qCap = Infinity, nMax = 40;
+    if (this.S > 1) { let wm = 0; for (const c of rc) if (rw[c] > wm) wm = rw[c]; qCap = 0.85 * Math.min(this.VC / Math.max(wm, 1e-9), ni * this.VC); nMax = 400; }
+    while (remaining > 1e-9 && n < nMax) {
+      const q = Math.min(remaining, Math.max(maxSub, remaining / 40), qCap); remaining -= q; n++;
       const mix = 1 - Math.exp(-q / Vf);
       const Vr = ni * this.VC;
       for (const k of ADVECTED) {
