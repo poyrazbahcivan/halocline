@@ -1665,7 +1665,7 @@ export class Biota {
     f.nInd = k - d;
     this.deaths[cause] = (this.deaths[cause] || 0) + d;
     this.deathsRecent[cause] = (this.deathsRecent[cause] || 0) + d;
-    if (corpse) this.corpses.push({ x: f.x, y: f.y, z: f.z, E: d * (f.M * P.eDens + f.E + f.repro + f.gut), M: f.M, ph: f.ph, L: f.L, yaw: f.yaw, sp: f.sp, age: 0, infected: f.infected, id: this.nextId++, male: f.male });
+    if (corpse) this.corpses.push({ x: f.x, y: f.y, z: f.z, E: d * (f.M * P.eDens + f.E + f.repro + f.gut), M: f.M, ph: f.ph, L: f.L, yaw: f.yaw, sp: f.sp, age: 0, infected: f.infected && !f.strain ? 1 : 0, id: this.nextId++, male: f.male });   // only the generic waterborne pathogen leaks from a carcass; contact strains die with it (bug fix: they seeded the generic field, notebook 54)
     return false;
   }
   /** Feeding for a super-individual: every member feeds in turn from the same per-capita state (each against its own
@@ -1709,7 +1709,7 @@ export class Biota {
     this.deathsRecent[cause] = (this.deathsRecent[cause] || 0) + k;
     clearVecCache(f.id);
     if (corpse) {
-      this.corpses.push({ x: f.x, y: f.y, z: f.z, E: k * (f.M * P.eDens + f.E + f.repro + f.gut), M: f.M, ph: f.ph, L: f.L, yaw: f.yaw, sp: f.sp, age: 0, infected: f.infected, id: f.id, male: f.male });
+      this.corpses.push({ x: f.x, y: f.y, z: f.z, E: k * (f.M * P.eDens + f.E + f.repro + f.gut), M: f.M, ph: f.ph, L: f.L, yaw: f.yaw, sp: f.sp, age: 0, infected: f.infected && !f.strain ? 1 : 0, id: f.id, male: f.male });
     }
     this.sim.onDeath(f);
   }
