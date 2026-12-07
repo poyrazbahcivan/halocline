@@ -184,5 +184,14 @@ export function buildTerrain(seed) {
     const z0 = s / S * LZ, z1 = (s + 1) / S * LZ, ov = Math.max(0, Math.min(z1, ROCK_Z + ROCK_HALF) - Math.max(z0, ROCK_Z - ROCK_HALF)) / (z1 - z0);
     const m = masks(z0, z1, ov >= 0.5, new RNG(seed * 31 + 7 + s)); m.rockFrac = ov; secCache.set(key, m); return m;
   };
-  return { sand, sandAt, rock, rockH, rockAt, solid, sandMid, bedCell, sdf, shelters, blobs, holes, section };
+  const T = { sand, sandAt, rock, rockH, rockAt, solid, sandMid, bedCell, sdf, shelters, blobs, holes, section };
+  // a terrain view for one section: the 3D terrain with that section's water masks (S = 1: the terrain itself)
+  const views = new Map();
+  T.sectionTer = (s, S) => {
+    if (S <= 1) return T;
+    const key = s + '/' + S;
+    if (!views.has(key)) views.set(key, Object.assign(Object.create(T), section(s, S), { secIndex: s, secCount: S }));
+    return views.get(key);
+  };
+  return T;
 }

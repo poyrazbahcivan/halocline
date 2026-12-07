@@ -211,8 +211,9 @@ export class Environment {
   stepFluid(dt, meanT, meanS) {
     const { u, v, solid } = this;
     // momentum sources
-    if (this.equip && P.pumpOn && P.pumpVel > 0) {
-      const a = P.pumpAngle * Math.PI / 180, ju = Math.cos(a) * P.pumpVel, jv = Math.sin(a) * P.pumpVel;
+    const js = this.jetScale ?? 1;                       // M9: the return jet spreads across the depth, weaker away from the back
+    if (js > 0 && P.pumpOn && P.pumpVel > 0) {
+      const a = P.pumpAngle * Math.PI / 180, ju = Math.cos(a) * P.pumpVel * js, jv = Math.sin(a) * P.pumpVel * js;
       const nx = EQUIP.nozzle.x, ny = EQUIP.nozzle.y;
       for (let j = 0; j < NY; j++) for (let i = 0; i < 8; i++) {
         const c = i + j * NX; if (solid[c]) continue;

@@ -90,7 +90,7 @@ async function tx(mode, fn) {
 export async function saveTank(sim, extra = {}) {
   const snap = {
     v: 1, savedAt: Date.now(), day: sim.day, fish: sim.biota.fish.length,
-    params: changedParams(), pv: 2, founders: FOUNDERS.map(f => f.spId), seed: sim.seed, graph: encode(sim, new Map([[sim.ter, 'terrain']])), ...extra,
+    params: changedParams(), pv: 2, founders: FOUNDERS.map(f => f.spId), seed: sim.seed, graph: encode(sim, terTags(sim)), ...extra,
   };
   await tx('readwrite', s => s.put(snap, KEY));
   return snap;
@@ -103,7 +103,7 @@ export async function loadTank() {
   ensureRadiation();                                   // a radiation tank rebuilds its generated founders before ids map
   snap.founders.forEach((id, k) => { if (FOUNDERS[k]) FOUNDERS[k].spId = id; });
   const ter = buildTerrain(snap.seed);
-  const sim = decode(snap.graph, tag => tag === 'terrain' ? ter : undefined);
+  const sim = decode(snap.graph, terOf(ter));
   if (!(sim instanceof Simulation)) return null;
   return { sim, snap };
 }
@@ -124,8 +124,12 @@ function unb64(s) {
 const num = v => typeof v === 'number' && !Number.isFinite(v) ? { $n: String(v) } : v;
 const unnum = v => (v && typeof v === 'object' && '$n' in v) ? Number(v.$n) : v;
 
+// M9: the terrain (and each water section's terrain view) is rebuilt from the seed, never stored
+const terTags = sim => new Map([[sim.ter, 'terrain'], ...(sim.envs || []).filter(e => e.ter !== sim.ter).map(e => [e.ter, 'terrain:' + e.sec + '/' + e.S])]);
+const terOf = ter => tag => tag === 'terrain' ? ter : tag.startsWith('terrain:') ? ter.sectionTer(...tag.slice(8).split('/').map(Number)) : undefined;
+
 export function exportSnapshot(sim, extra = {}) {
-  const graph = encode(sim, new Map([[sim.ter, 'terrain']])).map(r => {
+  const graph = encode(sim, terTags(sim)).map(r => {
     if (r.t === 'ta') return { t: 'ta', k: r.v.constructor.name, b: b64(new Uint8Array(r.v.buffer, r.v.byteOffset, r.v.byteLength)) };
     if (r.t === 'a' || r.t === 's') return { t: r.t, v: r.v.map(num) };
     if (r.t === 'm') return { t: 'm', v: r.v.map(([k, x]) => [num(k), num(x)]) };
@@ -148,7 +152,7 @@ export function importSnapshot(text) {
   ensureRadiation();                                   // a radiation tank rebuilds its generated founders before ids map
   snap.founders.forEach((id, k) => { if (FOUNDERS[k]) FOUNDERS[k].spId = id; });
   const ter = buildTerrain(snap.seed);
-  const sim = decode(recs, tag => tag === 'terrain' ? ter : undefined);
+  const sim = decode(recs, terOf(ter));
   return sim instanceof Simulation ? { sim, snap } : null;
 }
 

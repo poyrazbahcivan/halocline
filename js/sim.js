@@ -6,6 +6,7 @@ import { Innovation } from './evo/genome.js';
 import { Benthos } from './benthos.js';
 import { buildTerrain, LX, LY, LZ } from './terrain.js';
 import { Environment } from './env.js';
+import { secCount, buildSections, exchangeScalars, exchangeMomentum, aggregateDiag } from './sections.js';
 import { Biota } from './biota.js';
 import { SpeciesRegistry } from './species.js';
 import { Analytics } from './analytics.js';
@@ -20,8 +21,9 @@ export class Simulation {
     this.seed = seed;
     this.rng = new RNG(seed);
     this.ter = buildTerrain(seed);
-    this.env = new Environment(this.ter);
-    this.env.init(this.rng);
+    const S = secCount();                                 // M9: 1 = one water slice (all tanks before 2026-12-07)
+    if (S > 1) { this.envs = buildSections(this, S); this.env = this.envs[S - 1]; }
+    else { this.env = new Environment(this.ter); this.env.init(this.rng); }
     this.events = [];
     this.species = new SpeciesRegistry(this.rng);
     this.byId = new Map();
@@ -46,13 +48,16 @@ export class Simulation {
     this.selected = null;
     this.frame = 0;
     // spin up circulation and chemistry
-    this.env.computeLight(this.hour);
-    for (let k = 0; k < 240; k++) this.env.stepFluid(1 / 30, 25.3, 35);
-    this.env.computeDiag();
+    for (const e of this.allEnvs) e.computeLight(this.hour);
+    for (let k = 0; k < 240; k++) { for (const e of this.allEnvs) e.stepFluid(1 / 30, 25.3, 35); exchangeMomentum(this.allEnvs, 1 / 30); }
+    this.computeDiag();
     this.species.census(this.biota.fish, this.biota.eggs, this.day);
     this.analytics.sample(this.day);
     this.log('system', `Mesocosm filled: ${(this.env.volume * 1000).toFixed(0)} L display tank + ${(P.filterVol * 1000).toFixed(0)} L sump, ${this.biota.plants.length} macrophyte shoots, ${this.biota.fish.length} founders of ${FOUNDERS.length} species.`);
   }
+
+  get allEnvs() { return this.envs || [this.env]; }
+  computeDiag() { for (const e of this.allEnvs) e.computeDiag(); if (this.envs) aggregateDiag(this.envs); return this.env.diag; }
 
   get hour() { return ((this.day % 1) + 1) % 1 * 24; }
   roomT() { return P.roomT + P.roomSwing * Math.cos(2 * Math.PI * (this.hour - 15) / 24) + (this.heat ? this.heat.amp : 0); }
@@ -62,11 +67,11 @@ export class Simulation {
   forcing() {
     if (!(P.heatEvery > 0)) { this.heat = null; return; }
     if (this.nextHeat == null) this.nextHeat = this.day + P.heatEvery * (0.5 + this.rng.f());
-    if (this.heat && this.day > this.heat.until) { this.heat = null; this.env.heatOffset = 0; this.log('system', 'The heatwave has passed.'); }
+    if (this.heat && this.day > this.heat.until) { this.heat = null; for (const e of this.allEnvs) e.heatOffset = 0; this.log('system', 'The heatwave has passed.'); }
     if (!this.heat && this.day >= this.nextHeat) {
       const amp = P.heatAmp * (0.7 + 0.6 * this.rng.f()), dur = P.heatDur * (0.6 + 0.8 * this.rng.f());
       this.heat = { amp, until: this.day + dur };
-      this.env.heatOffset = amp;
+      for (const e of this.allEnvs) e.heatOffset = amp;
       this.nextHeat = this.day + dur - Math.log(1 - this.rng.f() * 0.999) * P.heatEvery;
       this.log('alarm', `Marine heatwave: +${amp.toFixed(1)} °C for ${dur.toFixed(0)} days.`);
     }
@@ -93,7 +98,7 @@ export class Simulation {
     const realDt = n * DT_B;
     const nf = Math.min(3, Math.max(1, Math.ceil(realDt / (1 / 20))));
     const d = env.diag;
-    for (let k = 0; k < nf; k++) env.stepFluid(realDt / nf, d.T || 25, d.S || 35);
+    for (let k = 0; k < nf; k++) { for (const e of this.allEnvs) e.stepFluid(realDt / nf, d.T || 25, d.S || 35); if (this.envs) exchangeMomentum(this.envs, realDt / nf); }
     // chemistry & slow biology integrate accumulated biological time (≥ 60 s, ≤ 600 s per call)
     this.chemAcc = (this.chemAcc || 0) + realDt;
     let ran = 0;
@@ -101,14 +106,15 @@ export class Simulation {
       const bio = this.chemAcc * P.chrono;
       const nc = Math.max(1, Math.ceil(bio / 600));
       for (let k = 0; k < nc; k++) {
-        env.stepChem(this.chemAcc / nc, bio / nc, this.hour, this.roomT());
+        for (const e of this.allEnvs) e.stepChem(this.chemAcc / nc, bio / nc, this.hour, this.roomT());
+        if (this.envs) exchangeScalars(this.envs, bio / nc);
         b.bioStep(bio / nc, this.day);
         (this.benthos || (this.benthos = new Benthos(this))).step(bio / nc);
       }
       this.chemAcc = 0; ran = nc;
     }
     this.frame++;
-    if (ran && (this.frame % 4 === 0 || ran > 1 || n > 8)) env.computeDiag();
+    if (ran && (this.frame % 4 === 0 || ran > 1 || n > 8)) this.computeDiag();
     this.forcing();
     this.periodic();
   }
@@ -209,7 +215,7 @@ export class Simulation {
   // ------------------------------------------------------------------ interventions
   feedNow() { this.biota.dropFood(Math.max(0.5, P.feedGrams / P.feedTimes)); this.log('keeper', 'Keeper added a feeding.'); }
   waterChange(frac, auto = false) {
-    this.env.waterChange(frac, this.rng);
+    for (const e of this.allEnvs) e.waterChange(frac, this.rng);
     this.lastWC = this.day;
     this.log('keeper', `${auto ? 'Scheduled' : 'Manual'} water change: ${(frac * 100).toFixed(0)} % of system volume replaced.`);
   }
