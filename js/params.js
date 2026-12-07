@@ -223,6 +223,7 @@ const R = [
   ['stingDmg', 'Disease', 'Sting dose', '', 0.08, 0, 0.5, 0.005, 'Health lost per discharge of a full-strength stinger (∝ sting²) on a 3 cm unarmoured animal; smaller animals suffer more.'],
   ['stingRefr', 'Disease', 'Discharge interval', 'd', 0.02, 0.002, 0.2, 0.002, 'A toucher is stung again only after this long in contact: fired nematocysts are spent and replaced.'],
   ['stingTol', 'Disease', 'Mucus tolerance window', '', 0.04, 0, 0.3, 0.005, 'A host does not sting a toucher whose mucus signature lies this close to its own (Mebs 2009).'],
+  ['parSites', 'Disease', 'Attachment sites', 'per 25 cm²', 6, 0.5, 50, 0.5, 'Most parasites a host can carry per 25 cm² of soft surface; armour removes up to 90% (Grutter 1999: tens of gnathiids on a 20 cm wrasse). Without it (until 2026-12-07) the pool reached 2 million and a 2 cm worm carried 450.'],
   ['parDrain', 'Disease', 'Blood drain per parasite', 'J d⁻¹', 1.5, 0, 10, 0.1, 'Energy each attached parasite takes from its host per day.'],
   ['pathBeta', 'Disease', 'Transmission coefficient', 'unit⁻¹ d⁻¹', 0.02, 0, 0.3, 0.002, 'Infection hazard per unit pathogen concentration.'],
   ['pathVir', 'Disease', 'Virulence', 'health d⁻¹', 0.22, 0, 2, 0.01, 'Damage rate of an infected host.'],

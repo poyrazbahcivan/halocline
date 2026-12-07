@@ -1293,8 +1293,12 @@ export class Biota {
     if (P.parOn && !f.sessile) {
       const ps = this.sim.parasites || (this.sim.parasites = { pool: P.parImm });
       const S = (f.L / 0.05) ** 2, night = env.light[c] < 5 ? 2 : 0.5;
-      const att = Math.min(ps.pool * 0.5, P.parAttack * ps.pool * S * night * dtd);
-      const drop = f.par * dtd / P.parFeedDays * (1 + f.par / (10 * S));
+      // a host has a finite number of attachment sites (soft gill and fin membranes, joints) in proportion to its
+      // surface; a calcified or chitinous integument leaves few soft spots (gnathiids feed on fish skin and gills,
+      // not on crabs or urchins; Smit & Davies 2004). Heterozygous MHC speeds the host's immune rejection.
+      const arm = f.cap ? f.cap.armour || 0 : 0, cap = P.parSites * S * (1 - 0.9 * Math.min(1, arm));
+      const att = cap > f.par ? Math.min(ps.pool * 0.5, cap - f.par, P.parAttack * ps.pool * S * night * dtd * (1 - f.par / cap)) : 0;
+      const drop = f.par * dtd / P.parFeedDays * (1 + f.par / (10 * S)) * (1 + 0.5 * (ph.mhcHet || 0));
       f.par = Math.max(0, f.par + att - drop); ps.pool += P.parFec * drop - att;
       parJ = f.par * P.parDrain * dtd;
       if (f.par > 0) f.health -= 0.004 * f.par / S * dtd;
