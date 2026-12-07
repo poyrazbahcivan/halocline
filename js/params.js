@@ -83,6 +83,7 @@ const R = [
   ['nitrTheta', 'Nitrogen & phosphorus', 'Nitrifier temperature coefficient θ', '–', 1.072, 1, 1.15, 0.001, 'Rate multiplier per °C (θ^(T−20)).'],
   ['detLabile', 'Nitrogen & phosphorus', 'Deposit feeders digest only labile C', 'on/off', 1, 0, 1, 1, 'On: deposit feeders digest fresh (labile) sediment carbon fully and aged carbon at the refractory fraction; off: all carbon equally, as before 2026-12-07.'],
   ['detRefr', 'Nitrogen & phosphorus', 'Refractory detritus digestibility', 'x aeDet', 0.12, 0, 1, 0.01, 'Deposit feeders assimilate aged (refractory) sediment carbon at this fraction of their efficiency on fresh carbon (Lopez & Levinton 1987: roughly 5-20 %).'],
+  ['radiation', 'Founders', 'Founder radiation (M8)', 'on/off', 0, 0, 1, 1, 'Found the tank with about 200 lineages: the 17 templates plus generated congeneric and confamilial relatives (js/evo/radiation.js). Only takes effect for a new tank.'],
   ['clonalOn', 'Life history', 'Clonal reproduction', 'on/off', 1, 0, 1, 1, 'Corals, soft corals, zoanthids, sponges and anemones shed fragments or divide; the rate is the heritable clonal investment.'],
   ['fragRate', 'Life history', 'Fragmentation rate at clonal = 1', 'd⁻¹', 0.03, 0, 0.5, 0.005, 'Daily chance a well-fed colony above the minimum size sheds a fragment, times its clonal gene (anemone fission every few weeks; Sebens 1979).'],
   ['fragFrac', 'Life history', 'Fragment share of the colony', '', 0.3, 0.05, 0.5, 0.01, 'Fraction of mass and reserve a fragment takes.'],

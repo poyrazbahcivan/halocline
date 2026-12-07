@@ -370,10 +370,15 @@ const _taxPath = new Map();
   for (let i = 1; i < node.length; i++) walk(node[i], [...path, node]);
 })(TAXA, []);
 /** Divergence time (My) between two founder keys; 0 if the same or unknown. */
+// M8 lineage variants hang off their template's tip: a star of congeneric/confamilial lineages, each with its own age (My)
+const _varTax = new Map();
+export function registerTaxon(key, tpl, ageMy) { _varTax.set(key, { tpl, age: ageMy }); }
 export function founderDivergence(a, b) {
   if (a === b) return 0;
+  const va = _varTax.get(a), vb = _varTax.get(b);
+  if (va || vb) { const ta = va ? va.tpl : a, tb = vb ? vb.tpl : b; if (ta === tb) return Math.max(va ? va.age : 0, vb ? vb.age : 0); return founderDivergence(ta, tb); }
   const pa = _taxPath.get(a), pb = _taxPath.get(b); if (!pa || !pb) return 0;
   let age = 0; for (let i = 0; i < Math.min(pa.length, pb.length) && pa[i] === pb[i]; i++) age = pa[i][0];
   return age;
 }
-export const FOUNDER_KEY_BY_GENUS = () => Object.fromEntries(FOUNDERS.map(f => [f.genus, f.key]));
+export const FOUNDER_KEY_BY_GENUS = () => Object.fromEntries(FOUNDERS.map(f => [f.genus + ' ' + f.epithet, f.key]));   // keyed by full name (M8: congeners share a genus)

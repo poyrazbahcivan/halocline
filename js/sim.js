@@ -10,6 +10,7 @@ import { Biota } from './biota.js';
 import { SpeciesRegistry } from './species.js';
 import { Analytics } from './analytics.js';
 import { FOUNDERS, founderPools } from './genome.js';
+import { ensureRadiation } from './evo/radiation.js';
 import { hypot2, hypot3 } from './fmath.js';
 
 export const DT_B = 1 / 60;
@@ -31,6 +32,7 @@ export class Simulation {
     this.day = startHour / 24;
     this.steps = 0;
     this.spawns = 0; this.hybridSpawns = 0;
+    ensureRadiation();                                   // M8: about 200 founding lineages when P.radiation is set
     this.pools = FOUNDERS.map(() => founderPools(this.rng));
     this.biota.seedPlants();
     this.biota.seedFounders(this.day, this.pools);

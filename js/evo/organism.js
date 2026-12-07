@@ -11,13 +11,13 @@ import { migrateDev, addFishSenses, addGate, placeFins, addCNS, addMuc } from '.
 import { P } from '../params.js';
 import { seedOrganTypes } from '../organ-types.js';
 import { buildBrain } from './brain.js';
-import { founderDevGenome, BODY_TEMPLATES } from './founders.js';
+import { founderDevGenome, BODY_TEMPLATES, hasBody } from './founders.js';
 
 export { Innovation };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 /** Founder: give genome g the developmental genome of body template `key` (if one exists). */
-export function attachFounderDev(g, key, rng) { if (BODY_TEMPLATES[key]) { g.dev = P.organGenomes ? migrateDev(founderDevGenome(key, rng)) : founderDevGenome(key, rng); if (P.organGenomes) { addCNS(g.dev.a, key); addCNS(g.dev.b, key); addMuc(g.dev.a, key); addMuc(g.dev.b, key); } } return g; }
+export function attachFounderDev(g, key, rng) { if (hasBody(key)) { g.dev = P.organGenomes ? migrateDev(founderDevGenome(key, rng)) : founderDevGenome(key, rng); if (P.organGenomes) { addCNS(g.dev.a, key); addCNS(g.dev.b, key); addMuc(g.dev.a, key); addMuc(g.dev.b, key); } } return g; }
 const hasModules = dev => dev.a.some(g => g.t === 'mod' && g.k !== 0) || dev.b.some(g => g.t === 'mod' && g.k !== 0);
 
 /** Offspring developmental genome from two parent genomes (either may lack g.dev: older saved fish). */

@@ -8,6 +8,7 @@ import { SpeciesRegistry } from './species.js';
 import { Analytics } from './analytics.js';
 import { RNG } from './rng.js';
 import { P, PARAMS } from './params.js';
+import { ensureRadiation } from './evo/radiation.js';
 import { FOUNDERS } from './genome.js';
 import { buildTerrain } from './terrain.js';
 import { Innovation } from './evo/genome.js';
@@ -99,6 +100,7 @@ export async function loadTank() {
   const snap = await tx('readonly', s => s.get(KEY));
   if (!snap || snap.v !== 1) return null;
   applyParams(snap);
+  ensureRadiation();                                   // a radiation tank rebuilds its generated founders before ids map
   snap.founders.forEach((id, k) => { if (FOUNDERS[k]) FOUNDERS[k].spId = id; });
   const ter = buildTerrain(snap.seed);
   const sim = decode(snap.graph, tag => tag === 'terrain' ? ter : undefined);
@@ -143,6 +145,7 @@ export function importSnapshot(text) {
     const o = {}; for (const k in r.v) o[k] = unnum(r.v[k]); return { t: 'o', c: r.c, v: o };
   });
   applyParams(snap);
+  ensureRadiation();                                   // a radiation tank rebuilds its generated founders before ids map
   snap.founders.forEach((id, k) => { if (FOUNDERS[k]) FOUNDERS[k].spId = id; });
   const ter = buildTerrain(snap.seed);
   const sim = decode(recs, tag => tag === 'terrain' ? ter : undefined);

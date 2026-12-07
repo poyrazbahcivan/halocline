@@ -9,6 +9,7 @@ import { meiosis, mutate, express, extendGenome, geneticDistance, founderDiverge
 import { nh3Fraction } from './chem.js';
 import { clearVecCache } from './species.js';
 import { grow, childDev, attachFounderDev, devDistance, speedShapeOf, Innovation } from './evo/organism.js';
+import { templateOf } from './evo/founders.js';
 import { think } from './evo/brain.js';
 import { fillPorts } from './evo/sense.js';
 import { develop as devDevelop } from './evo/develop.js';
@@ -1558,7 +1559,7 @@ export class Biota {
       if (u < hz * dtd) { this.kill(f, 'senescence', day, true); return; }
       if (u < (hz + hs) * dtd) { this.kill(f, 'background', day, true); return; }
     }
-    if (P.clonalOn && f.sessile && f.M > P.fragMin && f.E > 0.5 * this.reserveCap(f) && (f.nInd || 1) === 1 && CLONAL_KEYS.has(this.founderKey(f.sp))
+    if (P.clonalOn && f.sessile && f.M > P.fragMin && f.E > 0.5 * this.reserveCap(f) && (f.nInd || 1) === 1 && CLONAL_KEYS.has(templateOf(this.founderKey(f.sp)))
       && this.rng.f() < 1 - Math.exp(-P.fragRate * (ph.clonal ?? 0.3) * dtd)) this.fragment(f, day);
     // ---- broadcast spawning (sessile animals): synchronised a few nights after full moon (Harrison et al. 1984);
     //      sperm from any ready conspecific in the tank, weighted by proximity
@@ -2088,7 +2089,7 @@ export class Biota {
     const C = this._fkCache || (this._fkCache = new Map());
     if (C.has(id)) return C.get(id);
     let sp = S.byId.get(id), n = 0; while (sp && !sp.founder && sp.parent != null && n++ < 500) sp = S.byId.get(sp.parent);
-    const k = sp && sp.founder ? kb[sp.genus] : undefined; C.set(id, k); return k;
+    const k = sp && sp.founder ? kb[sp.genus + ' ' + String(sp.epithet).replace(/ \(restocked\)$/, '')] : undefined; C.set(id, k); return k;
   }
   divergeMy(a, b) {
     if (!(P.pathPhyloT > 0)) return 0;

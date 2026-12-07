@@ -239,31 +239,40 @@ function bivalve(o) {
 }
 
 const sortH = h => h.sort((a, b) => a.id - b.id);
-export const BODY_TEMPLATES = {
-  // the three existing fish species (parameters follow their old morphology loci)
-  prima: () => sortH(fish({ elong: 0.42, depth: 0.55, size: (0.42 + 2.5) / 6, gut: 0.3, eye: 0.7, jaw: 0.3, bite: 0.3, teeth: 0.3, beak: 0, pect: 0.3, caudal: 0.55, aspect: 0.8 })),
-  fulvus: () => sortH(fish({ elong: 0.5, depth: 0.4, size: (0.85 + 2.5) / 6, gut: 0.55, eye: 0.7, jaw: 0.35, bite: 0.5, teeth: 0.2, beak: 0.3, pect: 0.85, caudal: 0.45, aspect: 0.2, flat: 0.45 })),
-  ferox: () => sortH(fish({ elong: 0.48, depth: 0.45, size: (1.55 + 2.5) / 6, gut: 0.15, eye: 0.65, jaw: 0.85, bite: 0.7, teeth: 0.9, beak: 0, pect: 0.3, caudal: 0.65, aspect: 0.55, spines: 0.3 })),
-  // new body plans (used by later milestones; here to prove the language can express them)
-  crab: () => sortH(crab({ size: (1.0 + 2.5) / 6 })),
-  shrimp: () => sortH(shrimp({ size: (0.2 + 2.5) / 6 })),
-  snail: () => sortH(snail({ size: (0.6 + 2.5) / 6 })),
-  worm: () => sortH(worm({ size: (-0.3 + 2.5) / 6 })),
-  anemone: () => sortH(anemone({ size: (1.2 + 2.5) / 6 })),
-  urchin: () => sortH(urchin({ size: (1.5 + 2.5) / 6 })),
-  acropora: () => sortH(coral({ size: (2.2 + 2.5) / 6, thick: 0.4, compact: 0.2, branch: 0.95, pig: 0.7 })),
-  platygyra: () => sortH(coral({ size: (2.6 + 2.5) / 6, thick: 0.9, compact: 0.95, branch: 0.05, pig: 0.4 })),
-  sponge: () => sortH(sponge({ size: (1.6 + 2.5) / 6 })),
-  fanworm: () => sortH(fanworm({ size: (0.3 + 2.5) / 6 })),
-  softcoral: () => sortH(softcoral({ size: (1.9 + 2.5) / 6, tox: 0.7 })),
-  zoanthid: () => sortH(zoanthid({ size: (0.9 + 2.5) / 6, tox: 0.5 })),
-  tunicate: () => sortH(tunicate({ size: (0.9 + 2.5) / 6, tox: 0.45 })),
-  bivalve: () => sortH(bivalve({ size: (1.3 + 2.5) / 6 })),
-};
+// Template body parameters (M8: lineage variants perturb these; js/evo/radiation.js)
+export const TEMPLATE_PARAMS = {};
+const BUILDERS = { fish, crab, shrimp, snail, worm, anemone, urchin, coral, sponge, fanworm, softcoral, zoanthid, tunicate, bivalve };
+export const TEMPLATE_BUILDER = {};
+TEMPLATE_PARAMS.prima = { elong: 0.42, depth: 0.55, size: (0.42 + 2.5) / 6, gut: 0.3, eye: 0.7, jaw: 0.3, bite: 0.3, teeth: 0.3, beak: 0, pect: 0.3, caudal: 0.55, aspect: 0.8 }; TEMPLATE_BUILDER.prima = 'fish';
+TEMPLATE_PARAMS.fulvus = { elong: 0.5, depth: 0.4, size: (0.85 + 2.5) / 6, gut: 0.55, eye: 0.7, jaw: 0.35, bite: 0.5, teeth: 0.2, beak: 0.3, pect: 0.85, caudal: 0.45, aspect: 0.2, flat: 0.45 }; TEMPLATE_BUILDER.fulvus = 'fish';
+TEMPLATE_PARAMS.ferox = { elong: 0.48, depth: 0.45, size: (1.55 + 2.5) / 6, gut: 0.15, eye: 0.65, jaw: 0.85, bite: 0.7, teeth: 0.9, beak: 0, pect: 0.3, caudal: 0.65, aspect: 0.55, spines: 0.3 }; TEMPLATE_BUILDER.ferox = 'fish';
+TEMPLATE_PARAMS.crab = { size: (1.0 + 2.5) / 6 }; TEMPLATE_BUILDER.crab = 'crab';
+TEMPLATE_PARAMS.shrimp = { size: (0.2 + 2.5) / 6 }; TEMPLATE_BUILDER.shrimp = 'shrimp';
+TEMPLATE_PARAMS.snail = { size: (0.6 + 2.5) / 6 }; TEMPLATE_BUILDER.snail = 'snail';
+TEMPLATE_PARAMS.worm = { size: (-0.3 + 2.5) / 6 }; TEMPLATE_BUILDER.worm = 'worm';
+TEMPLATE_PARAMS.anemone = { size: (1.2 + 2.5) / 6 }; TEMPLATE_BUILDER.anemone = 'anemone';
+TEMPLATE_PARAMS.urchin = { size: (1.5 + 2.5) / 6 }; TEMPLATE_BUILDER.urchin = 'urchin';
+TEMPLATE_PARAMS.acropora = { size: (2.2 + 2.5) / 6, thick: 0.4, compact: 0.2, branch: 0.95, pig: 0.7 }; TEMPLATE_BUILDER.acropora = 'coral';
+TEMPLATE_PARAMS.platygyra = { size: (2.6 + 2.5) / 6, thick: 0.9, compact: 0.95, branch: 0.05, pig: 0.4 }; TEMPLATE_BUILDER.platygyra = 'coral';
+TEMPLATE_PARAMS.sponge = { size: (1.6 + 2.5) / 6 }; TEMPLATE_BUILDER.sponge = 'sponge';
+TEMPLATE_PARAMS.fanworm = { size: (0.3 + 2.5) / 6 }; TEMPLATE_BUILDER.fanworm = 'fanworm';
+TEMPLATE_PARAMS.softcoral = { size: (1.9 + 2.5) / 6, tox: 0.7 }; TEMPLATE_BUILDER.softcoral = 'softcoral';
+TEMPLATE_PARAMS.zoanthid = { size: (0.9 + 2.5) / 6, tox: 0.5 }; TEMPLATE_BUILDER.zoanthid = 'zoanthid';
+TEMPLATE_PARAMS.tunicate = { size: (0.9 + 2.5) / 6, tox: 0.45 }; TEMPLATE_BUILDER.tunicate = 'tunicate';
+TEMPLATE_PARAMS.bivalve = { size: (1.3 + 2.5) / 6 }; TEMPLATE_BUILDER.bivalve = 'bivalve';
+/** Body of a template, optionally with parameter overrides (M8 variants). */
+export const BODY_TEMPLATES = Object.fromEntries(Object.keys(TEMPLATE_PARAMS).map(k => [k, (o = {}) => sortH(BUILDERS[TEMPLATE_BUILDER[k]]({ ...TEMPLATE_PARAMS[k], ...o }))]));
+
+// M8 lineage variants: key -> { tpl, body (parameter overrides), shift (fixed per-lineage offsets of organ-gene parameters) }
+export const VARIANT_SPECS = new Map();
+export function registerVariant(key, spec) { VARIANT_SPECS.set(key, spec); }
+export const templateOf = key => VARIANT_SPECS.get(key)?.tpl ?? key;
+export const hasBody = key => !!BODY_TEMPLATES[templateOf(key)];
 
 /** A founder's diploid developmental genome: two copies of its template, lightly varied. */
 export function founderDevGenome(key, rng, spread = 0.03) {
-  const t = BODY_TEMPLATES[key]();
+  const v = VARIANT_SPECS.get(key), t = BODY_TEMPLATES[templateOf(key)](v?.body);
+  if (v?.shift) { let i = 0; for (const g of t) if (g.p) for (let k = 0; k < g.p.length; k++, i++) g.p[k] = Math.min(1, Math.max(0, g.p[k] + v.shift[i % v.shift.length])); }
   const vary = h => { for (const g of h) { if (g.p) for (let k = 0; k < g.p.length; k++) g.p[k] = Math.min(1, Math.max(0, g.p[k] + rng.gauss() * spread)); if (g.t === 'conn') g.w += rng.gauss() * spread * 4; } return h; };
   return { a: vary(cloneHaplotype(t)), b: vary(cloneHaplotype(t)) };
 }
