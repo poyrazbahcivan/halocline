@@ -11,7 +11,7 @@ export function buildSections(sim, S) {
   const envs = [], eq = S - 1;
   for (let s = 0; s < S; s++) {
     const e = new Environment(sim.ter.sectionTer(s, S), { S, s, equip: s === eq });
-    e.jetScale = Math.pow(0.6, eq - s);                 // back 1, slope 0.6, lagoon 0.36
+    e.jetScale = Math.max(0.2, 1 - 0.3 * (eq - s));       // the jet spreads forward: back 1, crest 0.7, lagoon 0.4
     e.init(sim.rng);
     envs.push(e);
   }

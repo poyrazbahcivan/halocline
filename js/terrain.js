@@ -118,7 +118,7 @@ export function buildTerrain(seed) {
       const y = (j + 0.5) * DX;
       // rock cell if a majority of a 3x3 sub-sample is rock
       let rc = 0;
-      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) if (rockAt(x + (a - 1) * DX / 3, y + (b - 1) * DX / 3) > 0.02) rc++;
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { const h = rockAt(x + (a - 1) * DX / 3, y + (b - 1) * DX / 3); if (h > 0.02 && (withRock === true || withRock(h))) rc++; }
       if (y < sandMid[i]) solid[i + j * NX] = 1;
       else if (withRock && rc >= 5) solid[i + j * NX] = 2;
     }
@@ -175,14 +175,16 @@ export function buildTerrain(seed) {
   return { solid, sandMid, bedCell, sdf, shelters, z0, z1 };
   };
   const M0 = masks(0, LZ, true, rng), { solid, sandMid, bedCell, sdf, shelters } = M0;
-  // M9 sections: water slices along z. The rockwork stands in the band ROCK_Z +- ROCK_HALF; a section carries rock where
-  // at least half its depth lies in that band (front: open sand lagoon; back: the reef). Own RNG: the S = 1 world is untouched.
-  const ROCK_HALF = 0.15, secCache = new Map();
+  // M9 sections: water slices along z. The rock body spans z = ROCK_Z - rockFront(h) .. ROCK_Z + rockBack(h) (the same
+  // relief the renderer draws); a section carries rock where that span covers at least 40 % of its depth. S = 3: open-sand
+  // lagoon (front), the crest (the rockwork), the back reef (behind the rock, thick rock tops). Own RNG per section.
+  const secCache = new Map();
   const section = (s, S) => {
     if (S <= 1) return M0;
     const key = s + '/' + S; if (secCache.has(key)) return secCache.get(key);
-    const z0 = s / S * LZ, z1 = (s + 1) / S * LZ, ov = Math.max(0, Math.min(z1, ROCK_Z + ROCK_HALF) - Math.max(z0, ROCK_Z - ROCK_HALF)) / (z1 - z0);
-    const m = masks(z0, z1, ov >= 0.5, new RNG(seed * 31 + 7 + s)); m.rockFrac = ov; secCache.set(key, m); return m;
+    const z0 = s / S * LZ, z1 = (s + 1) / S * LZ;
+    const covers = h => Math.max(0, Math.min(z1, ROCK_Z + rockBack(h)) - Math.max(z0, ROCK_Z - rockFront(h))) >= 0.4 * (z1 - z0);
+    const m = masks(z0, z1, covers, new RNG(seed * 31 + 7 + s)); secCache.set(key, m); return m;
   };
   const T = { sand, sandAt, rock, rockH, rockAt, solid, sandMid, bedCell, sdf, shelters, blobs, holes, section };
   // a terrain view for one section: the 3D terrain with that section's water masks (S = 1: the terrain itself)

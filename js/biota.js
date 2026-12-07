@@ -119,7 +119,7 @@ export class Biota {
     for (let t = 0; t < tries; t++) {
       const x = e.pel != null ? clamp(e.x + (r.f() - 0.5) * 0.4, 0.05, LX - 0.05) : e.larva ? 0.1 + r.f() * (LX - 0.2) : clamp(f.x + (r.f() - 0.5) * 0.2, 0.05, LX - 0.05);   // a pelagic larva settles near where it drifted
       const y = 0.1 + r.f() * (LY * 0.7);
-      const k = bn ? bn.near(x, y, 0.15) : -1;
+      const k = bn ? bn.near(x, y, 0.15, f.z) : -1;
       const sc = (k >= 0 ? bn.cca[k] + 0.2 * (1 - bn.turf[k] / P.turfMax) + 0.05 * r.f() : r.f() * 0.05) - (P.spaceOn ? 0.5 * this.occupied(x, y) : 0);
       if (sc > bs) { bs = sc; if (k >= 0) { const c = bn.cell[k]; bx = (c % NX + 0.5) * DX; by = (Math.floor(c / NX) + 0.9) * DX; } else { bx = x; by = y; } }
     }
@@ -137,9 +137,12 @@ export class Biota {
     }
     return o;
   }
+  /** M9: the water section an entity at depth z lives in (the one Environment of a single-section tank). */
+  envOf(o) { const es = this.sim.envs; return es ? es[Math.min(es.length - 1, Math.max(0, Math.floor(o.z / LZ * es.length)))] : this.env; }
+
   /** Sessile bodies attach to the first hard or sandy surface below them (larval settlement). */
   settle(f) {
-    const env = this.env, ter = this.ter;
+    const env = this.envOf(f), ter = env.ter;
     for (let k = 0; k < 400; k++) {
       const sand = ter.sandAt(f.x, f.z);
       if (f.y <= sand + 0.006) { f.y = sand + 0.006; break; }
@@ -148,6 +151,7 @@ export class Biota {
         // the section rock is a slab around ROCK_Z; settlers sit on its front face (same bulge as the render mesh)
         const h = ter.rockAt(f.x, f.y - 0.012);
         if (h > 0) f.z = ROCK_Z - rockFront(h) - 0.008;
+        if (env.S > 1) f.z = clamp(f.z, env.ter.z0 + 0.01, env.ter.z1 - 0.01);   // M9: stays on the rock of its own section
         break;
       }
       f.y -= 0.004;
@@ -156,17 +160,17 @@ export class Biota {
   }
 
   /** Water cells of the 3×3 neighbourhood of cell c (cached). */
-  catchment(c) {
-    const cache = this._catch || (this._catch = new Map());
-    let r = cache.get(c); if (r) return r;
+  catchment(c, env = this.env) {
+    const cache = this._catch || (this._catch = new Map()), key = c + (env.sec || 0) * (N + 1);
+    let r = cache.get(key); if (r) return r;
     r = [];
-    const i = c % NX, j = (c - i) / NX, sol = this.env.solid;
+    const i = c % NX, j = (c - i) / NX, sol = env.solid;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NY) continue;
       const q = ii + jj * NX; if (!sol[q]) r.push(q);
     }
     if (!r.length) r.push(c);
-    cache.set(c, r); return r;
+    cache.set(key, r); return r;
   }
 
   innov() { return this.sim.innov || (this.sim.innov = new Innovation(100000)); }
@@ -265,7 +269,7 @@ export class Biota {
 
   placeFree(f) {
     for (let k = 0; k < 30; k++) {
-      const s = this.env.sampleIdx(this.ter.sdf, f.x / DX - 0.5, f.y / DX - 0.5);
+      const e = this.envOf(f), s = e.sampleIdx(e.ter.sdf, f.x / DX - 0.5, f.y / DX - 0.5);
       if (s > 0.06) return;
       f.x = 0.2 + this.rng.f() * (LX - 0.4);
       f.y = this.ter.sandAt(f.x, f.z) + 0.1 + this.rng.f() * 0.8;
@@ -442,7 +446,7 @@ export class Biota {
   // (threat, mate, prey, schooling sums, separation, target, gradients) and this animal's slot in the scratch store.
   // Random numbers come in pre-drawn (u1, u2), so perception can run in any order or on any thread (M1c).
   perceive(f, day, hour, u1, u2, slot) {
-    const env = this.env, ter = this.ter, F = env.f;
+    const env = this.envOf(f), ter = env.ter, F = env.f;
     const c = env.cellAt(f.x, f.y);
     const I = env.light[c];
     const lightF = 0.12 + 0.88 * I / (I + 25);
@@ -596,7 +600,7 @@ export class Biota {
       // body: sessile suspension feeders and polyps cannot graze (Steneck 1988 grazer functional groups)
       const gz0 = f.cap ? f.cap.graze : 0.25;
       if (bn && f.ph.diet < 0.8 && !f.sessile && gz0 > 0.1) {
-        const k = bn.near(f.x, f.y, Math.max(R * 0.8, 0.06));
+        const k = bn.near(f.x, f.y, Math.max(R * 0.8, 0.06), f.z);
         if (k >= 0) {
           const gz = gz0;
           const c2 = bn.cell[k];
@@ -665,7 +669,7 @@ export class Biota {
 
   /** Decision from perception: build the 14 sensory channels and run the nervous system. */
   decide(f, day, hour, slot) {
-    const env = this.env, F = env.f;
+    const env = this.envOf(f), F = env.f;
     const c = env.cellAt(f.x, f.y), I = env.light[c];
     const sand = this.ter.sandAt(f.x, f.z);
     const { best, thrD, mateS, myReady, R, thr, mate } = slot;
@@ -954,6 +958,7 @@ export class Biota {
       if (off && ((stepIndex + f.sense) & 7) !== 0) continue;
       const kq = off ? 8 : 1, dt = dt0 * kq, dts = dts0 * kq, dtd = dtd0 * kq;
       if (di < nd && due[di] === n) { if (slots[di].f === f) this.decide(f, day, hour, slots[di]); di++; }
+      const env = this.envOf(f), F = env.f, ter = env.ter;     // M9: this animal's water section
       const dr = f.dr, ph = f.ph;
       const c = env.cellAt(f.x, f.y);
       const T = F.T[c];
@@ -1098,6 +1103,10 @@ export class Biota {
       else { f.x += (f.vx + 0.45 * uw) * dt; f.y += (f.vy + 0.45 * vw) * dt; f.z += f.vz * dt; }
       // hard constraints
       f.x = clamp(f.x, 0.03, LX - 0.03); f.z = clamp(f.z, 0.04, LZ - 0.04);
+      if (env.S > 1) {                                       // M9: crossing into the next section only through open water
+        const e2 = this.envOf(f);
+        if (e2 !== env && e2.solid[e2.cellAt(f.x, f.y)]) { f.z = clamp(f.z, env.ter.z0 + 0.005, env.ter.z1 - 0.005); f.vz = 0; }
+      }
       const s2 = ter.sandAt(f.x, f.z);
       if (f.y < s2 + halfD + 0.004) { f.y = s2 + halfD + 0.004; if (f.vy < 0) f.vy = 0; }
       if (f.y > LY - 0.015) { f.y = LY - 0.015; if (f.vy > 0) f.vy = 0; }
@@ -1110,7 +1119,7 @@ export class Biota {
           // on the rock: in the section model rock spans x-y, so the body sits on its front face at this height
           // (as settled larvae do), not floating at an arbitrary depth
           const h = Math.max(ter.rockAt(f.x, f.y - 0.02), ter.rockAt(f.x - 0.02, f.y), ter.rockAt(f.x + 0.02, f.y));
-          if (h > 0) { const zt = ROCK_Z - rockFront(h) - halfD; f.z += (zt - f.z) * Math.min(1, 3 * dt); }
+          if (h > 0) { let zt = ROCK_Z - rockFront(h) - halfD; if (env.S > 1) zt = clamp(zt, env.ter.z0 + 0.005, env.ter.z1 - 0.005); f.z += (zt - f.z) * Math.min(1, 3 * dt); }
         }
       }
       const sd2 = env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX - 0.5);
@@ -1156,7 +1165,7 @@ export class Biota {
   }
 
   interact(f, dt, dts, dtd, day, c, m75, rm) {
-    const env = this.env, F = env.f, ph = f.ph, tg = f.tgt;
+    const env = this.envOf(f), F = env.f, ph = f.ph, tg = f.tgt, VC = env.VC;
     const gutCap = rm * 0.3;
     const reach = 0.012 + f.L * 0.55;
     // planktivory (continuous, clearance-rate formulation)
@@ -1171,7 +1180,7 @@ export class Biota {
       // which held phytoplankton at its floor for hundreds of days while nitrate accumulated.)
       if (f.cap && f.cap.filter > 0.05) CR += f.cap.filter * 1e-6 * m75 * DRY75 * (1 + 2 * f.cap.sting);
       // the feeding current draws from the surrounding 3×3 water cells (the catchment), not only the home cell
-      const nb = this.catchment(c);
+      const nb = this.catchment(c, env);
       let zSum = 0; for (const q of nb) zSum += F.ZOO[q];
       const zMean = zSum / nb.length, avail = zSum * VC * 0.5;          // mmol C
       const take = Math.min(avail, CR * dts * zMean * (f.cap && f.cap.filter > 0.3 ? 1 : Math.min(1, f.dr[0] * 1.5)), (gutCap - f.gut) / (JC * f.aeAnimal));
@@ -1237,7 +1246,7 @@ export class Biota {
         if (bite <= 0) break;
         p.E -= bite; f.gut += bite * 0.78; f.ate += bite;
         env.dep.DET[c] += bite * 0.22 / JC;
-        this.pelletExcess(c, bite);
+        this.pelletExcess(c, bite, env);
         this.addFlow('pellet', f.sp, bite);
         if (p.E <= 0.5) f.tgt = null;
         break;
@@ -1305,11 +1314,11 @@ export class Biota {
         const ae = f.aeDet * (P.detLabile ? fl + (1 - fl) * P.detRefr : 1);
         const takeC = Math.min(soc * area, soc * DX * LZ * 0.02, space / (JC * Math.max(0.02, ae)));
         if (takeC <= 0) break;
-        env.SOC[col] -= takeC / (DX * LZ); SL[col] = Math.max(0, SL[col] - takeC * fl / (DX * LZ));
+        env.SOC[col] -= takeC / (DX * env.LZs); SL[col] = Math.max(0, SL[col] - takeC * fl / (DX * env.LZs));
         const J = takeC * JC;
         f.gut += J * ae; f.ate += J;
         env.dep.DET[c] += takeC * (1 - ae) * 0.3;          // resuspended faeces
-        env.SOC[col] += takeC * (1 - ae) * 0.7 / (DX * LZ);
+        env.SOC[col] += takeC * (1 - ae) * 0.7 / (DX * env.LZs);
         this.addFlow('det', f.sp, J);
         if (this.rng.f() < 0.02) f.tgt = null;
         break;
@@ -1329,7 +1338,7 @@ export class Biota {
         const lightC = env.light[c];
         const lightAdv = 0.35 + 0.65 * lightC / (lightC + 30);
         const speedR = Math.sqrt((f.U + 0.02) / (prey.U + 0.02 + 0.5 * (prey.dr[1] || 0) * prey.L));
-        const nearRock = env.sampleIdx(this.ter.sdf, prey.x / DX - 0.5, prey.y / DX - 0.5) < 0.06;
+        const nearRock = env.sampleIdx(env.ter.sdf, prey.x / DX - 0.5, prey.y / DX - 0.5) < 0.06;
         const refuge = nearRock ? (prey.mode === 'resting' ? 0.3 : 0.6) : 1;
         // predator interference (Beddington–DeAngelis): conspecific hunters in view spoil each other's strikes
         // only conspecifics near enough to contest the same prey interfere: the count in view scaled to a strike
@@ -1393,7 +1402,7 @@ export class Biota {
   }
 
   physiology(f, dts, dtd, day, c, T, m75, rm) {
-    const env = this.env, F = env.f, ph = f.ph, k = f.nInd || 1;   // k: members of a super-individual (every exchange with the water x k)
+    const env = this.envOf(f), F = env.f, ph = f.ph, k = f.nInd || 1, VC = env.VC;   // k: members of a super-individual (every exchange with the water x k)
     // metabolic theory of ecology: B = b₀ M^¾ e^{−E/kT}
     const Tk = T + 273.15;
     const arr = Math.exp(P.Ea / KB * (1 / 293.15 - 1 / Tk));
@@ -1439,10 +1448,10 @@ export class Biota {
       // symbiont shuffling under stress: the community shifts toward tolerant types
       if (f.bleach > 0.3) f.symTol = Math.min(1, tol + (1 - tol) * 0.05 * f.bleach * dtd);
       else f.symTol = Math.max(0, tol - 0.002 * dtd);                       // slowly back toward productive types
-      const I = (this.env.light[c] || 0) * (1 - (f.shade || 0));   // overtopped by a taller sessile neighbour (P6 space)
+      const I = (env.light[c] || 0) * (1 - (f.shade || 0));   // overtopped by a taller sessile neighbour (P6 space)
       const J = P.symbRate * f.cap.symb * m75 * I / (I + P.symbIk) * (1 - (f.bleach || 0)) * (1 - 0.35 * (f.symTol ?? 0.2)) * dtd;   // J
       if (J > 0) {
-        const mol = J / JC, Ff = this.env.f;                                  // mmol C fixed
+        const mol = J / JC, Ff = env.f;                                  // mmol C fixed
         const dn = mol * 16 / 106, dp = mol / 106, have = Ff.NH4[c] * VC + Ff.NO3[c] * VC, haveP = Ff.PO4[c] * VC;
         // nutrient-limited symbionts: fixed carbon carries Redfield N and P taken from the water (released again
         // when the host respires it, so the budget closes)
@@ -1470,11 +1479,11 @@ export class Biota {
         // calcifiers: skeleton growth slows as aragonite saturation falls (Langdon & Atkinson 2005) and draws down
         // alkalinity and DIC (CaCO3: 2 TA + 1 DIC per mol)
         const mf = f.cap ? f.cap.mineralFrac : 0;
-        const om = this.env.diag.omega || 3;
+        const om = (env.secDiag || env.diag).omega || 3;
         const calcF = mf > 0.02 ? clamp((om - 1) / 2.5, 0.05, 1.2) : 1;
         let dM = Math.min(gmax * (mf > 0.02 ? Math.min(1, 1 - mf + mf * calcF) : 1), net / (P.eDens * 1.3));
         if (mf > 0.02 && dM > 0) {
-          const Ff = this.env.f, caco3 = dM * mf / 100 * 1000;               // mmol
+          const Ff = env.f, caco3 = dM * mf / 100 * 1000;               // mmol
           const room = Math.max(0, Ff.TA[c] * VC - 1500 * VC) / 2 / k;      // never strip the cell below 1500 µM TA
           if (caco3 > room) dM *= room / caco3;
           const used = Math.min(caco3, room);
@@ -1490,7 +1499,7 @@ export class Biota {
       if (f.E < 0) {
         f.M += f.E / P.eDens; f.E = 0;
         f.health -= 0.4 * dtd;
-        if (f.M < 0.55 * f.Mpeak || f.M <= 1e-4) { this.respire(c, k * (smr * dts + swim * dts + sda + burn)); this.kill(f, 'starvation', day, true); return; }
+        if (f.M < 0.55 * f.Mpeak || f.M <= 1e-4) { this.respire(c, k * (smr * dts + swim * dts + sda + burn), env); this.kill(f, 'starvation', day, true); return; }
       }
     }
     f.L = this.lengthOf(f);
@@ -1603,7 +1612,7 @@ export class Biota {
     fem.repro -= n1 * fem.ph.eggE;
     const n = n1 * (fem.nInd || 1);                     // every member of a super-individual lays its clutch
     fem.lastSpawn = day; fem.eggsLaid += n; if (!fert) male.eggsLaid += n; else male.eggsLaid++;
-    { const milt = Math.min(male.E, male.M * P.eDens * 0.01); male.E -= milt; this.env.dep.DOC[this.env.cellAt(male.x, male.y)] += (male.nInd || 1) * milt / JC; }
+    { const milt = Math.min(male.E, male.M * P.eDens * 0.01); male.E -= milt; const em = this.envOf(male); em.dep.DOC[em.cellAt(male.x, male.y)] += (male.nInd || 1) * milt / JC; }
     const dist = geneticDistance(fem.g, male.g) + P.devDistW * devDistance(fem.g, male.g);
     const viab = 1 / (1 + Math.pow(dist / P.hybridD50, 4));
     // spawning site: bed or vegetation
@@ -1613,14 +1622,14 @@ export class Biota {
       for (const pl of this.plants) { const d = hypot2(pl.x - fem.x, pl.z - fem.z); if (d < bd && pl.blades.length) { bd = d; site = pl; } }
     }
     if (!site && !broadcast) {
-      const T = this.env.f.T[this.env.cellAt(fem.x, fem.y)];
+      const ef = this.envOf(fem), T = ef.f.T[ef.cellAt(fem.x, fem.y)];
       male.nest = { x: fem.x, y: this.ter.sandAt(fem.x, fem.z) + 0.02, z: fem.z, until: day + P.eggDD / Math.max(1, T - P.eggT0) * 1.1 };
     }
     const viabOf = new Map([[male, viab]]);
     for (let k = 0; k < n; k++) {
       let sire = male, vb = viab;
       if (fert) {
-        if (r.f() >= fert.F) { this.env.dep.DET[this.env.cellAt(fem.x, fem.y)] += fem.ph.eggE / JC; this.eggsDead++; continue; }   // never fertilised
+        if (r.f() >= fert.F) { const ef = this.envOf(fem); ef.dep.DET[ef.cellAt(fem.x, fem.y)] += fem.ph.eggE / JC; this.eggsDead++; continue; }   // never fertilised
         let u = r.f() * fert.S; for (const [o, w] of fert.sires) { u -= w; if (u <= 0) { sire = o; break; } }
         if (!viabOf.has(sire)) { const d2 = geneticDistance(fem.g, sire.g) + P.devDistW * devDistance(fem.g, sire.g); viabOf.set(sire, 1 / (1 + Math.pow(d2 / P.hybridD50, 4))); }
         vb = viabOf.get(sire); if (sire !== male) sire.eggsLaid++;
@@ -1694,7 +1703,7 @@ export class Biota {
       if (!t) return false;
     }
     const n = t.nInd || 1, M0 = e.E * 0.72 / P.eDens, E0 = Math.min(this.reserveCap(t) * 0.9, e.E * 0.28);
-    this.respire(c, e.E * 0.28 - E0);                                   // the rest of the yolk burned in development
+    this.respire(c, e.E * 0.28 - E0, this.envOf(e));                    // the rest of the yolk burned in development
     t.M = (n * t.M + M0) / (n + 1); t.E = (n * t.E + E0) / (n + 1);
     t.gut = n * t.gut / (n + 1); t.repro = n * t.repro / (n + 1); t.Mpeak = Math.max(t.M, (n * t.Mpeak + M0) / (n + 1));
     t.nInd = n + 1; t.L = this.lengthOf(t);
@@ -1716,14 +1725,14 @@ export class Biota {
   }
 
   /** Aerobic respiration of J joules of Redfield organic matter in cell c (deposited with the next chemistry step). */
-  respire(c, J) {
+  respire(c, J, env = this.env) {
     if (!(J > 0)) return;
-    const dep = this.env.dep, Cb = J / JC;
+    const dep = env.dep, Cb = J / JC;
     dep.O2[c] -= J / P.oxyCal / 32; dep.DIC[c] += Cb; dep.NH4[c] += Cb * NCR; dep.TA[c] += Cb * NCR; dep.PO4[c] += Cb * PCR;
   }
   /** Pellet matter of energy dE turned into Redfield organic matter: its N and P above Redfield leave as NH4 and PO4. */
-  pelletExcess(c, dE) {
-    const C = dE / JC, dep = this.env.dep;
+  pelletExcess(c, dE, env = this.env) {
+    const C = dE / JC, dep = env.dep;
     dep.NH4[c] += dE * pelletN() - C * NCR; dep.PO4[c] += dE * pelletP() - C * PCR;
   }
 
@@ -1759,19 +1768,20 @@ export class Biota {
     return u;
   }
   updateEggs(dtd, day) {
-    const env = this.env, F = env.f, r = this.rng;
+    const r = this.rng;
     let w = 0;
     // P7 egg boundary layer: a dense clutch in still water draws down O2 around itself; current or a fanning parent's
     // fin beat renews it (Jones & Reynolds 1999). Deficit = 0.7 (1 - e^(-n/30)) U50 / (U50 + u), n = eggs in the cell.
     let nc = null;
-    if (P.eggBL) { nc = this._eggN || (this._eggN = new Int32Array(env.f.O2.length)); nc.fill(0); for (const e of this.eggs) if (!e.dead && e.pel == null) nc[env.cellAt(e.x, e.y)]++; }
+    if (P.eggBL) { const L = (N + 1) * (this.sim.envs ? this.sim.envs.length : 1); nc = this._eggN && this._eggN.length === L ? this._eggN : (this._eggN = new Int32Array(L)); nc.fill(0); for (const e of this.eggs) if (!e.dead && e.pel == null) { const ee = this.envOf(e); nc[ee.cellAt(e.x, e.y) + (ee.sec || 0) * (N + 1)]++; } }
     for (const e of this.eggs) {
       if (e.dead) { this.eggsDead++; continue; }
+      const env = this.envOf(e), F = env.f, nco = (env.sec || 0) * (N + 1);   // M9: the egg's water section
       const c = env.cellAt(e.x, e.y);
       const T = F.T[c];
       let O2 = F.O2[c];
-      if (nc && e.pel == null && nc[c] > 1) {
-        const k = 0.7 * (1 - Math.exp(-nc[c] / 30)), u0 = Math.hypot(env.u[c], env.v[c]);
+      if (nc && e.pel == null && nc[c + nco] > 1) {
+        const k = 0.7 * (1 - Math.exp(-nc[c + nco] / 30)), u0 = Math.hypot(env.u[c], env.v[c]);
         if (O2 * (1 - k * P.eggU50 / (P.eggU50 + u0)) < 90) { const u = u0 + this.fanAt(e.x, e.y, e.z); O2 *= 1 - k * P.eggU50 / (P.eggU50 + u); }
       }
       e.dd += Math.max(0, T - P.eggT0) * dtd;
@@ -1792,7 +1802,7 @@ export class Biota {
         if (!env.solid[env.cellAt(nx, ny)]) { e.x = nx; e.y = ny; }
         if (e.dd < P.eggDD) { this.eggs[w++] = e; continue; }          // still an embryo: drifts, hazard as above
         if (e.hatch == null) e.hatch = day;
-        const burn = Math.min(e.E, e.E0 * P.larvaBurn * dtd); e.E -= burn; this.respire(c, burn);
+        const burn = Math.min(e.E, e.E0 * P.larvaBurn * dtd); e.E -= burn; this.respire(c, burn, env);
         if (e.E < 0.5 * e.E0 || r.f() < 1 - Math.exp(-P.larvaMort * dtd)) { env.dep.DET[c] += e.E / JC; this.eggsDead++; continue; }
         // heritable competence age (pld) and settlement selectivity (settle): a choosy larva samples more spots but
         // accepts one more slowly, so it spends longer at risk in the plankton (P8 lh)
@@ -1806,7 +1816,7 @@ export class Biota {
           const M0 = e.E * 0.72 / P.eDens;
           const f = this.makeFish(e.g, e.sp, e.x, e.y + 0.01, e.z, M0, e.gen, e.mom, e.dad, day);
           f.E = Math.min(this.reserveCap(f) * 0.9, e.E * 0.28);                 // yolk left as the larva's reserve
-          this.respire(c, e.E * 0.28 - f.E);                                     // the rest burned in development
+          this.respire(c, e.E * 0.28 - f.E, env);                                     // the rest burned in development
           if (e.symTol !== undefined) f.symTol = e.symTol;
           if (e.hatch != null) {           // realised pelagic larval duration, for the P8 PLD check (display only)
             if (!this._pldLog) Object.defineProperty(this, '_pldLog', { value: [], writable: true, enumerable: false, configurable: true });
@@ -1816,7 +1826,7 @@ export class Biota {
           else if (P.birthScatter) {         // control of emergence test E7: hatchlings scattered, no kin neighbourhoods
             for (let t = 0; t < 8; t++) {
               const x = 0.1 + r.f() * (LX - 0.2), z = 0.1 + r.f() * (LZ - 0.2), y = this.ter.sandAt(x, z) + 0.04 + r.f() * 0.5;
-              if (y < LY * 0.95 && !env.solid[env.cellAt(x, y)]) { f.x = x; f.y = y; f.z = z; break; }
+              const ez = this.envOf({ z }); if (y < LY * 0.95 && !ez.solid[ez.cellAt(x, y)]) { f.x = x; f.y = y; f.z = z; break; }
             }
           }
           this.fish.push(f);
@@ -1856,12 +1866,13 @@ export class Biota {
   }
 
   updatePlants(dtd, day) {
-    const env = this.env, F = env.f, r = this.rng;
-    env.canopy.fill(0);
+    const r = this.rng;
+    for (const e of this.sim.envs || [this.env]) e.canopy.fill(0);
     const NC = 16 / 106;
     const born = [];
     let w = 0;
     for (const pl of this.plants) {
+      const env = this.envOf(pl), F = env.f, VC = env.VC;    // M9: the plant's water section
       const gp = pl.ph && pl.g ? pl.ph : this.plantForm(pl);
       // average light along the canopy, sampled at mid-height of each blade
       let I = 0, nb = 0, maxLen = 0;
@@ -1892,15 +1903,15 @@ export class Biota {
       let gross = mu * pl.C * dtd * Math.max(0, 1 - (pl.C / (capC * 1.05)) ** 2);
       // leaf uptake from the water around the canopy (≈3 cells), remainder from roots
       const wN = DIN * VC * 1.5, wP = PO4 * VC * 1.5;
-      const rN = sg ? env.SOC[col] * DX * LZ * 0.05 * 16 / 106 : 0, rP = sg ? env.SEDP[col] * DX * LZ * 0.05 : 0;
+      const rN = sg ? env.SOC[col] * DX * env.LZs * 0.05 * 16 / 106 : 0, rP = sg ? env.SEDP[col] * DX * env.LZs * 0.05 : 0;
       gross = Math.max(0, Math.min(gross, (wN + rN) / NC, (wP + rP) * 106, F.DIC[cm] * VC * 0.6));
       let rootN = 0, rootP = 0;
       if (gross > 0) {
         rootN = Math.max(0, gross * NC - wN); rootP = Math.max(0, gross / 106 - wP);
-        env.SOC[col] = Math.max(0, env.SOC[col] - rootN * 106 / 16 / (DX * LZ));   // mineralised organic N
+        env.SOC[col] = Math.max(0, env.SOC[col] - rootN * 106 / 16 / (DX * env.LZs));   // mineralised organic N
         { const SL = env.labile(); if (SL[col] > env.SOC[col]) SL[col] = env.SOC[col]; }
         env.dep.DIC[cm] += rootN * 106 / 16;
-        env.SEDP[col] = Math.max(0, env.SEDP[col] - rootP / (DX * LZ));
+        env.SEDP[col] = Math.max(0, env.SEDP[col] - rootP / (DX * env.LZs));
       }
       const resp = P.macResp * Math.pow(1.07, T - 20) * pl.C * dtd * (F.O2[cm] / (F.O2[cm] + 10));
       const loss = P.macLoss * gp.lossMult * pl.C * dtd * (P.soilPath > 0 ? 1 + 0.5 * this.soilLoad(pl.type, pl.x, pl.z) / P.soilPathK : 1);   // dieback in a diseased patch
@@ -2002,9 +2013,9 @@ export class Biota {
   }
 
   movePellets(dt) {
-    const env = this.env, ter = this.ter;
     for (const p of this.pellets) {
       if (p.landed) continue;
+      const env = this.envOf(p), ter = env.ter;
       const uw = env.sample(env.u, p.x, p.y), vw = env.sample(env.v, p.x, p.y);
       p.vy += (-0.016 - p.vy) * Math.min(1, dt * 3);
       p.x = clamp(p.x + uw * dt * 0.9, 0.02, LX - 0.02);
@@ -2018,9 +2029,9 @@ export class Biota {
   }
 
   updatePellets(dtd) {
-    const env = this.env;
     let w = 0;
     for (const p of this.pellets) {
+      const env = this.envOf(p);
       p.age += dtd;
       const c = env.cellAt(p.x, p.y);
       // leaching and microbial decay (faster once on the bed)
@@ -2029,19 +2040,19 @@ export class Biota {
       if (dE > 0) {
         const C = dE / JC;
         env.dep.DOC[c] += 0.4 * C; env.dep.DET[c] += 0.6 * C;
-        this.pelletExcess(c, dE);                     // protein N and P above Redfield leach as NH4 and PO4
+        this.pelletExcess(c, dE, env);                     // protein N and P above Redfield leach as NH4 and PO4
         p.E -= dE;
       }
       if (p.E > 0.5) this.pellets[w++] = p;
-      else if (p.E > 0) { env.dep.DET[c] += p.E / JC; this.pelletExcess(c, p.E); }
+      else if (p.E > 0) { env.dep.DET[c] += p.E / JC; this.pelletExcess(c, p.E, env); }
     }
     this.pellets.length = w;
   }
 
   updateCorpses(dtd) {
-    const env = this.env, ter = this.ter;
     let w = 0;
     for (const co of this.corpses) {
+      const env = this.envOf(co), ter = env.ter;
       co.age += dtd;
       const s = ter.sandAt(co.x, co.z);
       const c = env.cellAt(co.x, co.y);
@@ -2058,8 +2069,8 @@ export class Biota {
   }
 
   moveCorpses(dt) {
-    const env = this.env, ter = this.ter;
     for (const co of this.corpses) {
+      const env = this.envOf(co), ter = env.ter;
       const s = ter.sandAt(co.x, co.z) + co.L * 0.1;
       if (co.y > s) { co.y = Math.max(s, co.y - 0.012 * dt); co.x = clamp(co.x + env.sample(env.u, co.x, co.y) * dt * 0.5, 0.03, LX - 0.03); }
       if (env.sampleIdx(ter.sdf, co.x / DX - 0.5, co.y / DX - 0.5) < 0.005) co.y += 0.01 * dt * 4;
@@ -2101,7 +2112,7 @@ export class Biota {
    *  probability m / (m + fragM50) (size-dependent fragment survival; Highsmith 1982, Lirman 2000) and only on free
    *  space. Mass is conserved: a dead fragment goes to detritus. */
   fragment(f, day) {
-    const r = this.rng, env = this.env, fr = P.fragFrac, mF = f.M * fr, eF = f.E * fr;
+    const r = this.rng, env = this.envOf(f), fr = P.fragFrac, mF = f.M * fr, eF = f.E * fr;
     f.M -= mF; f.E -= eF; f.Mpeak = Math.max(f.M, f.Mpeak * (1 - fr)); f.L = this.lengthOf(f);
     const a = r.f() * 2 * Math.PI, d = 0.05 + 0.1 * r.f();
     const x = clamp(f.x + Math.cos(a) * d, 0.05, LX - 0.05), y = clamp(f.y + Math.sin(a) * d * 0.5, 0.02, LY * 0.9);
@@ -2230,6 +2241,6 @@ export class Biota {
   outbreak(n = 4) {
     const r = this.rng;
     for (let k = 0; k < n && this.fish.length; k++) { const f = this.fish[r.int(this.fish.length)]; f.infected = 1; }
-    for (const c of this.env.water) this.env.f.PATH[c] += 0.4;
+    for (const e of this.sim.envs || [this.env]) for (const c of e.water) e.f.PATH[c] += 0.4;
   }
 }

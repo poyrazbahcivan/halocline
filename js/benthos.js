@@ -19,19 +19,22 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export class Benthos {
   constructor(sim) {
     this.sim = sim;
-    const env = sim.env, sol = env.solid, cells = [], sub = [], area = [];
+    // M9: patches on every water section's surfaces; psec[k] is the section of patch k (absent on single-section tanks)
+    const envs = sim.envs || [sim.env], cells = [], sub = [], area = [], secs = [];
+    for (const env of envs) { const sol = env.solid, S1 = envs.length === 1;
     for (let c = 0; c < N; c++) {
       if (sol[c]) continue;
       const i = c % NX, j = (c - i) / NX;
       const below = j > 0 ? sol[c - NX] : 1, left = i > 0 ? sol[c - 1] : 0, right = i < NX - 1 ? sol[c + 1] : 0, above = j < NY - 1 ? sol[c + NX] : 0;
       if (!below && !left && !right && !above) continue;
       const rock = below === 2 || left === 2 || right === 2 || above === 2;
-      cells.push(c); sub.push(rock ? 2 : 1);
-      // patch area: sand floor spans the tank depth; rock faces span the rockwork depth (~60 % of the tank)
-      area.push(DX * LZ * (rock ? 0.6 : 1) * ((below ? 1 : 0) + 0.5 * ((left ? 1 : 0) + (right ? 1 : 0) + (above ? 1 : 0))));
+      cells.push(c); sub.push(rock ? 2 : 1); secs.push(env.sec || 0);
+      // patch area: sand floor spans the section depth; rock faces span the rockwork depth (~60 % of the tank; a whole section when S > 1)
+      area.push(DX * (S1 ? LZ : env.LZs) * (rock && S1 ? 0.6 : 1) * ((below ? 1 : 0) + 0.5 * ((left ? 1 : 0) + (right ? 1 : 0) + (above ? 1 : 0))));
+    }
     }
     const n = cells.length;
-    this.n = n; this.cell = Int32Array.from(cells); this.sub = Uint8Array.from(sub); this.area = Float32Array.from(area);
+    this.n = n; this.cell = Int32Array.from(cells); if (envs.length > 1) this.psec = Uint8Array.from(secs); this.sub = Uint8Array.from(sub); this.area = Float32Array.from(area);
     this.turf = new Float32Array(n); this.cca = new Float32Array(n); this.mat = new Float32Array(n);
     this.def = new Float32Array(n); this.grazed = new Float32Array(n);     // J d⁻¹ (EMA) taken by grazers per patch
     const rng = sim.rng;
@@ -43,19 +46,19 @@ export class Benthos {
       this.def[k] = 0.15 + 0.1 * rng.f();
     }
     // index: section column -> patches (for grazers' spatial lookups)
-    this.byCol = Array.from({ length: NX }, () => []);
-    for (let k = 0; k < n; k++) this.byCol[this.cell[k] % NX].push(k);
+    this.byCol = Array.from({ length: NX * envs.length }, () => []);
+    for (let k = 0; k < n; k++) this.byCol[this.cell[k] % NX + (this.psec ? this.psec[k] * NX : 0)].push(k);
     this.flux = { gpp: 0, graze: 0, slough: 0 };
   }
 
   /** Slow step: dt seconds of biological time. */
   step(dts) {
-    const env = this.sim.env, F = env.f, dtd = dts / 86400;
-    const T = env.diag.T || 25, th = T - 20;
+    const envs = this.sim.envs || [this.sim.env], ps = this.psec, dtd = dts / 86400;
+    const T = this.sim.env.diag.T || 25, th = T - 20;
     const muT = P.turfMu * Math.pow(1.066, th), muM = P.matMu * Math.pow(1.07, th), muC = P.ccaMu * Math.pow(1.05, th);
     let gpp = 0, slough = 0;
     for (let k = 0; k < this.n; k++) {
-      const c = this.cell[k], A = this.area[k], V = VC;
+      const env = ps ? envs[ps[k]] : envs[0], F = env.f, c = this.cell[k], A = this.area[k], V = env.VC;
       const I = env.light[c] || 0;
       const DIN = F.NH4[c] + F.NO3[c], PO4 = F.PO4[c];
       const fN = DIN / (P.turfKsN + DIN), fP = PO4 / (P.turfKsP + PO4), fI = I / (I + P.turfIk);
@@ -111,10 +114,11 @@ export class Benthos {
   }
 
   /** Nearest patch to (x, y) within reach, or -1. */
-  near(x, y, reach) {
+  near(x, y, reach, z) {
+    const off = this.psec && z != null ? Math.min(this.sim.envs.length - 1, Math.max(0, Math.floor(z / LZ * this.sim.envs.length))) * NX : 0;
     const i0 = Math.max(0, Math.floor((x - reach) / DX)), i1 = Math.min(NX - 1, Math.floor((x + reach) / DX));
     let best = -1, bd = reach;
-    for (let i = i0; i <= i1; i++) for (const k of this.byCol[i]) {
+    for (let i = i0; i <= i1; i++) for (const k of this.byCol[i + off]) {
       const c = this.cell[k], cx = (c % NX + 0.5) * DX, cy = (Math.floor(c / NX) + 0.5) * DX;
       const d = hypot2(cx - x, cy - y);
       if (d < bd) { bd = d; best = k; }
