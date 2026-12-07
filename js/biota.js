@@ -70,8 +70,11 @@ const sig = x => 1 / (1 + Math.exp(-x));
 // hot loops stay monomorphic. Fields some animals only acquire later (symbiont state, anchoring, death day) are
 // declared up front with values that behave exactly like "absent" at every use (?? / || / boolean tests).
 // loci appended after the original genome (old saves get them filled in at load)
-const APPENDED = ['focus', 'care', 'batch', 'pld', 'settle'];
-export const ANIMAL_EXTRA = { nInd: 1, fightD: null, homeX: null, homeY: null, homeZ: null, homeD: null, chaseId: null, chaseUntil: 0, par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0, disp: 0, sec: 0, ageD: null, strain: 0, immKey: null, srchSp: -1, srchW: 0 };
+const APPENDED = ['focus', 'care', 'batch', 'pld', 'settle', 'clonal'];
+// body plans that reproduce clonally in nature: anemone fission, coral and soft-coral fragmentation, zoanthid and
+// sponge budding/fragmentation (Highsmith 1982; Sebens 1979). Solitary ascidians, bivalves and urchins do not.
+const CLONAL_KEYS = new Set(['anemone', 'acropora', 'platygyra', 'sponge', 'softcoral', 'zoanthid']);
+export const ANIMAL_EXTRA = { genet: null, nInd: 1, fightD: null, homeX: null, homeY: null, homeZ: null, homeD: null, chaseId: null, chaseUntil: 0, par: 0, anchored: false, symTol: null, dhd: 0, bleach: 0, photo: 0, deathDay: null, g03: null, mot: null, poisonDay: null, stungDay: null, shelterDay: null, shade: 0, cleaned: 0, disp: 0, sec: 0, ageD: null, strain: 0, immKey: null, srchSp: -1, srchW: 0 };
 const FLOWKEY = new Map();
 export const isAnimalKeys = ks => ks.includes('hid') && ks.includes('dr') && ks.includes('sch') && ks.includes('ph');
 export function canonAnimal(f) {
@@ -1555,6 +1558,8 @@ export class Biota {
       if (u < hz * dtd) { this.kill(f, 'senescence', day, true); return; }
       if (u < (hz + hs) * dtd) { this.kill(f, 'background', day, true); return; }
     }
+    if (P.clonalOn && f.sessile && f.M > P.fragMin && f.E > 0.5 * this.reserveCap(f) && (f.nInd || 1) === 1 && CLONAL_KEYS.has(this.founderKey(f.sp))
+      && this.rng.f() < 1 - Math.exp(-P.fragRate * (ph.clonal ?? 0.3) * dtd)) this.fragment(f, day);
     // ---- broadcast spawning (sessile animals): synchronised a few nights after full moon (Harrison et al. 1984);
     //      sperm from any ready conspecific in the tank, weighted by proximity
     if (f.sessile && !f.male && this.ready(f, day)) {
@@ -2077,16 +2082,37 @@ export class Biota {
    *    strains shift mostly to close relatives (Longdon et al. 2014). A jump founds a new lineage on the new host.
    *  - Immunity: a recovered host resists keys within P.pathCross of the one it survived for P.pathImm days. */
   /** Divergence time (My) between the founder lineages of two species (0 within one founder's in-tank lineage). */
-  divergeMy(a, b) {
-    if (!(P.pathPhyloT > 0)) return 0;
+  /** Founder body-plan key (e.g. 'anemone') of a species, through its parent chain (cached). */
+  founderKey(id) {
     const S = this.sim.species, kb = this._fkByGenus || (this._fkByGenus = FOUNDER_KEY_BY_GENUS());
     const C = this._fkCache || (this._fkCache = new Map());
-    const key = id => {
-      if (C.has(id)) return C.get(id);
-      let sp = S.byId.get(id), n = 0; while (sp && !sp.founder && sp.parent != null && n++ < 500) sp = S.byId.get(sp.parent);
-      const k = sp && sp.founder ? kb[sp.genus] : undefined; C.set(id, k); return k;
-    };
-    return founderDivergence(key(a), key(b));
+    if (C.has(id)) return C.get(id);
+    let sp = S.byId.get(id), n = 0; while (sp && !sp.founder && sp.parent != null && n++ < 500) sp = S.byId.get(sp.parent);
+    const k = sp && sp.founder ? kb[sp.genus] : undefined; C.set(id, k); return k;
+  }
+  divergeMy(a, b) {
+    if (!(P.pathPhyloT > 0)) return 0;
+    return founderDivergence(this.founderKey(a), this.founderKey(b));
+  }
+  /** Clonal reproduction (P8 colonies): a well-fed sessile colony of a clonal body plan sheds a fragment (or an
+   *  anemone divides) at P.fragRate x clonal d^-1 once above P.fragMin g. The fragment takes fragFrac of the mass and
+   *  reserve, carries the parent's genome (a ramet of the same genet) and lands within 5-15 cm; it survives with
+   *  probability m / (m + fragM50) (size-dependent fragment survival; Highsmith 1982, Lirman 2000) and only on free
+   *  space. Mass is conserved: a dead fragment goes to detritus. */
+  fragment(f, day) {
+    const r = this.rng, env = this.env, fr = P.fragFrac, mF = f.M * fr, eF = f.E * fr;
+    f.M -= mF; f.E -= eF; f.Mpeak = Math.max(f.M, f.Mpeak * (1 - fr)); f.L = this.lengthOf(f);
+    const a = r.f() * 2 * Math.PI, d = 0.05 + 0.1 * r.f();
+    const x = clamp(f.x + Math.cos(a) * d, 0.05, LX - 0.05), y = clamp(f.y + Math.sin(a) * d * 0.5, 0.02, LY * 0.9);
+    const c = env.cellAt(x, y);
+    const lost = () => { env.dep.DET[env.cellAt(f.x, f.y)] += (mF * P.eDens + eF) / JC; this.fragLost = (this.fragLost || 0) + 1; };
+    if (env.solid[c] || this.fish.length >= P.maxFish || r.f() >= mF / (mF + P.fragM50) || (P.spaceOn && this.occupied(x, y) > 0.5)) { lost(); return; }
+    const g = { a: f.g.a.slice(), b: f.g.b.slice() }; if (f.g.dev) g.dev = structuredClone(f.g.dev);
+    const k = this.makeFish(g, f.sp, x, y, f.z, mF, f.gen, f.id, f.id, day);
+    k.E = eF; k.Mpeak = mF; k.genet = f.genet ?? f.id; if (f.symTol != null) k.symTol = f.symTol;
+    this.settle(k);
+    this.fish.push(k); this.clones = (this.clones || 0) + 1;
+    this.sim.onBirth(k, { mom: f.id, dad: -1, midP: this.midParent(f, f) });
   }
   strainOf(id) { const M = this._stMap; if (M && M.size === (this.strains || []).length) { const s = M.get(id); if (s) return s; } const S = this.strains; if (!S) return null; for (let i = 0; i < S.length; i++) if (S[i].id === id) return S[i]; return null; }
   recog(ph, key) {           // 0..1: how well this host's MHC recognises a pathogen key

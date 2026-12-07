@@ -99,6 +99,7 @@ add('care', 'behav', 0, 1.5, 'q', 'Paternal care (pull towards the clutch)', '',
 add('batch', 'life', 0.5, 15, 'q', 'Inter-spawn interval', 'd', 2.5);
 add('pld', 'life', 0.5, 30, 'q', 'Larval competence age', 'd', 4);
 add('settle', 'life', 0, 1, 'q', 'Settlement selectivity', '', 0.4);
+add('clonal', 'life', 0, 1, 'q', 'Clonal investment (fission, fragmentation)', '', 0.3);
 
 export const NL = LOCI.length;
 LOCI.forEach((l, i) => { L[l.name] = i; });
@@ -111,7 +112,7 @@ for (const c of CHROMS) {
 }
 export const Q_LOCI = LOCI.map((l, i) => i).filter(i => LOCI[i].kind === 'q');
 // Loci used for species clustering & compatibility (exclude ornament: sex-limited).
-export const DIST_LOCI = Q_LOCI.filter(i => !['ornament', 'focus', 'care', 'batch', 'pld', 'settle'].includes(LOCI[i].name));   // focus, care: added 2026-12-07, kept out so species clusters do not jump
+export const DIST_LOCI = Q_LOCI.filter(i => !['ornament', 'focus', 'care', 'batch', 'pld', 'settle', 'clonal'].includes(LOCI[i].name));   // focus, care: added 2026-12-07, kept out so species clusters do not jump
 
 /** Bring a genome saved before loci were appended up to NL: each new allele gets the locus default with standing
  *  variation (sd 4 % of the range) so selection has something to act on. Returns true if it changed anything. */
