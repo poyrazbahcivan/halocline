@@ -19,6 +19,7 @@ const sim = importSnapshot(readFileSync(SNAP, 'utf8')).sim;
 // the same load-time migrations as the engine (kiosk/engine.mjs), so old snapshots carry every current gene
 repairFounderIds(sim); if (P.organGenomes) { completeFishSenses(sim); addGates(sim); placeFinsTank(sim); addCNSTank(sim, FOUNDERS); }
 Object.assign(sim.rng, new RNG(+SEED));
+P.maxFish = 600;   // the base tank's size: keeps every run fast and comparable
 const ctrl = COND === 'ctrl', B = sim.biota, nm = id => sim.species.byId.get(id)?.name;
 if (ctrl && TEST === 'E3') for (const f of B.fish) if (!f.sessile && f.ph.diet >= 0.6) f.dead = true;
 if (ctrl && TEST === 'E3') if ('immig' in P) P.immig = 0;
