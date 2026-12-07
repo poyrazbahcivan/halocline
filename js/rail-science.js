@@ -162,7 +162,7 @@ class Science {
       this.mk('Physics', this.pWater), this.mk('Carbonate', this.pCarb), this.mk('Nitrogen & P', this.pNP),
       this.mk('Plankton', this.pPlankton), this.mk('Microbes', this.pMicro), this.mk('Sediment', this.pSed),
       this.mk('Budgets', this.pBudget), this.mk('Light', this.pLight), this.mk('Benthos', this.pBenthos),
-      this.mk('Corals', this.pCoral), this.mk('Demography', this.pDemo), this.mk('Species traits', this.pTraits),
+      this.mk('Corals', this.pCoral), this.mk('Demography', this.pDemo), this.mk('Life history', this.pLife), this.mk('Species traits', this.pTraits),
     ];
   }
   genPanels() {
@@ -425,6 +425,26 @@ class Science {
       ctx.globalAlpha = 1; ctx.fillStyle = FAINT; ctx.font = font(9, 'mono'); ctx.textAlign = 'right'; ctx.fillText(`peak ${mx}`, w - 2, 9);
     };
     return html;
+  }
+  pLife() {   // P8: heritable life history, super-individuals, colonies and territory
+    const b = this.sim.biota, live = b.fish.filter(f => !f.dead), mob = live.filter(f => !f.sessile), col = live.filter(f => f.sessile);
+    const avg = (a, g) => a.length ? a.reduce((s, f) => s + g(f), 0) / a.length : NaN;
+    const mem = live.reduce((s, f) => s + (f.nInd || 1), 0), si = live.filter(f => (f.nInd || 1) > 1).length;
+    const pl = b._pldLog || [], pls = pl.slice().sort((x, y) => x - y), pq = p => pls.length ? pls[Math.min(pls.length - 1, Math.floor(p * pls.length))] : NaN;
+    const ram = col.filter(f => f.genet != null).length;
+    return this.head('Timing and larvae') +
+      this.row('Spawning interval', avg(live, f => f.ph.batch ?? 2.5), 1, 'd', { col: C.PO4 }) +
+      this.row('Larval competence', avg(live, f => f.ph.pld ?? 4), 1, 'd', { col: C.ZOO }) +
+      this.row('Realised drift', pq(0.5), 1, 'd', { col: C.ZOO }) +
+      this.row('Larval choosiness', avg(live, f => f.ph.settle ?? 0.4), 2, '', { col: C.NO3 }) +
+      this.head('Crowds, ground, colonies') +
+      this.row('Animals', mem, 0, '', { col: C.neu }) +
+      this.row('Super-individuals', si, 0, '', { col: C.neu }) +
+      this.row('Aggression', avg(mob, f => f.ph.aggr ?? 0), 2, '', { col: C.warm }) +
+      this.row('Holding a home', live.filter(f => f.homeX != null).length, 0, '', { col: C.warm }) +
+      this.row('Contests', b.terrN || 0, 0, '', { col: C.warm }) +
+      this.row('Clonal budding', avg(col, f => f.ph.clonal ?? 0), 2, '', { col: C.bio }) +
+      this.row('Clone ramets', ram, 0, '', { col: C.bio });
   }
   pTraits() {
     const sps = this.speciesTop(7), live = this.sim.biota.fish;
