@@ -7,13 +7,15 @@ Serves a fixed whitelist of files (no directory listing, no tank snapshot) and /
 connected (at most 3), so the server pays nothing when nobody watches.
 usage: dash-serve.py <project root> <port>
 """
-import io, os, subprocess, sys, threading, time
+import io, os, re, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT, PORT = sys.argv[1], int(sys.argv[2])
 FILES = {'/': ('dashboard.html', 'text/html; charset=utf-8'), '/dashboard.html': ('dashboard.html', 'text/html; charset=utf-8'),
          '/css/dash.css': ('css/dash.css', 'text/css'), '/js/dash.js': ('js/dash.js', 'text/javascript'),
-         '/data/dash.json': ('data/dash.json', 'application/json')}
+         '/data/dash.json': ('data/dash.json', 'application/json'), '/data/specimens.json': ('data/specimens.json', 'application/json')}
+# the page's own ES modules (simulation source: no secrets); the specimen viewer imports the monitor's shaders
+JS_OK = re.compile(r'^/js/(?:evo/)?[A-Za-z0-9_-]+\.js$')
 FPS, MAXV = 6, 3
 
 
@@ -57,8 +59,9 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split('?')[0]
         if path == '/stream.mjpg': return self.stream()
-        if path not in FILES: self.send_error(404); return
-        rel, ctype = FILES[path]
+        if path in FILES: rel, ctype = FILES[path]
+        elif JS_OK.match(path): rel, ctype = path[1:], 'text/javascript'
+        else: self.send_error(404); return
         try:
             with open(os.path.join(ROOT, rel), 'rb') as fh: body = fh.read()
         except OSError:

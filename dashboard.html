@@ -6,38 +6,114 @@
 <title>Halocline · Observatory</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Serif:ital,wght@1,400;1,500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Serif:ital,wght@0,400;1,400;1,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/dash.css">
 </head>
-<body>
+<body class="guided">
 <header id="top">
-  <div class="brand"><h1>Halocline</h1><span>Observatory · live science of the evolving reef</span></div>
-  <div id="kpis"></div>
-  <div id="live"><i></i><span id="ago">connecting</span></div>
+  <div class="brand"><h1>Halocline</h1><span>Observatory</span></div>
+  <nav id="nav">
+    <a data-v="overview">Overview</a><a data-v="specimens">Specimens</a><a data-v="evolution">Evolution</a><a data-v="ecosystem">Ecosystem</a><a data-v="minds">Minds</a><a data-v="genetics">Genetics</a><a data-v="ledger">Ledger</a>
+  </nav>
+  <div class="tools">
+    <div class="seg" id="mode" title="How much explanation to show"><button data-m="guided" class="on">Guided</button><button data-m="expert">Expert</button></div>
+    <button class="ghost" id="guideBtn" title="Glossary of the terms used here">Field guide</button>
+    <div id="live"><i></i><span id="ago">connecting</span></div>
+  </div>
 </header>
-<main>
-  <section class="p wide2" id="p-live"><h2>Live from the tank <em>the HDMI monitor beside the tank, streamed while this page is open</em></h2><div class="screen"><img id="screen" alt="Live view of the Halocline tank"><span id="scrnote">connecting to the monitor…</span></div></section>
-  <section class="p tall wide2" id="p-tree"><h2>Tree of life <em>every lineage since day 0 · radius is time · width is living individuals</em></h2><canvas></canvas></section>
-  <section class="p wide2" id="p-stream"><h2>Populations <em>streamgraph of living species through time</em></h2><div class="chips" id="schips"></div><canvas></canvas></section>
-  <section class="p wide2" id="p-field"><h2>The water column <em>vertical section · field and every animal</em></h2><div class="chips" id="fchips"></div><canvas></canvas></section>
-  <section class="p wide2" id="p-web"><h2>Food web <em>energy flows J d⁻¹ · height is trophic level</em></h2><canvas></canvas></section>
-  <section class="p wide2" id="p-chem"><h2>Water chemistry <em>carbonate system, nutrients and plankton</em></h2><div id="chem" class="multiples"></div></section>
-  <section class="p wide2" id="p-traits"><h2>Evolution through trait space <em>species trajectories · first two principal components of ten selected traits</em></h2><canvas></canvas></section>
-  <section class="p wide2" id="p-brain"><h2>A nervous system <em>the most connected evolved brain · live activations</em></h2><canvas></canvas></section>
-  <section class="p" id="p-brains"><h2>Brains across species <em>neurons vs nervous tissue</em></h2><canvas></canvas></section>
-  <section class="p" id="p-behav"><h2>Behavioural repertoire <em>clusters learned from what animals do</em></h2><div id="behav" class="glyphs"></div></section>
-  <section class="p wide2" id="p-tissue"><h2>Bodies from twelve tissues <em>organ tissue composition per species</em></h2><div id="tissue" class="donuts"></div></section>
-  <section class="p" id="p-death"><h2>How they die <em>last 3 days · cause, then species</em></h2><canvas></canvas></section>
-  <section class="p" id="p-life"><h2>Lifespans <em>age at death, days</em></h2><canvas></canvas></section>
-  <section class="p" id="p-par"><h2>Parasites and stings <em>parasite load per host vs body length · sting-and-shelter partnerships</em></h2><canvas></canvas></section>
-  <section class="p" id="p-info"><h2>Signals <em>does a colour display carry information? mutual information vs shuffled</em></h2><canvas></canvas></section>
-  <section class="p" id="p-gen"><h2>Population genetics <em>heterozygosity, inbreeding, differentiation</em></h2><canvas></canvas></section>
-  <section class="p wide2" id="p-sel"><h2>Natural selection, measured <em>standardised selection gradients β ± SE from lifetime reproductive success</em></h2><canvas></canvas></section>
-  <section class="p wide3" id="p-organs"><h2>Organ types <em>organ forms discovered by evolution · clustered from geometry and tissue</em></h2><div id="organs" class="cards"></div></section>
-  <section class="p wide3" id="p-table"><h2>Species ledger <em>click a column to sort</em></h2><div id="table"></div></section>
-</main>
+<div id="kpis"></div>
+
+<!-- ============================================================ OVERVIEW -->
+<section class="view" id="v-overview">
+  <div class="intro"><h2>A reef that writes itself</h2><p>Every animal in this tank grew from a genome, every body from twelve kinds of tissue, every behaviour from a small evolving brain. Nothing here was designed by hand: species appear, change and vanish through mutation, inheritance and natural selection. This page is the observatory beside the tank.</p></div>
+  <div class="grid">
+    <section class="p wide2 tall2" id="p-live"><h2>Live from the tank <em>the monitor beside the tank, streamed while this page is open</em></h2><div class="screen"><img id="screen" alt="Live view of the Halocline tank"><span id="scrnote">connecting to the monitor…</span></div><div class="read"></div></section>
+    <section class="p wide2" id="p-story"><h2>The reef today <em>written from the numbers every minute</em></h2><div id="story" class="story"></div></section>
+    <section class="p wide2" id="p-vitals"><h2>Vital signs <em>the water every animal breathes</em></h2><div id="vitals" class="vitals"></div><div class="read"></div></section>
+    <section class="p wide4" id="p-cast"><h2>Who lives here <em>every living species · open one to inspect a real individual</em></h2><div id="cast" class="cast"></div><div class="read"></div></section>
+    <section class="p wide4" id="p-stream"><h2>Populations through time <em>each band is one species · thickness is how many are alive</em></h2><div class="chips" id="schips"></div><canvas></canvas><div class="read"></div></section>
+  </div>
+</section>
+
+<!-- ============================================================ SPECIMENS -->
+<section class="view" id="v-specimens">
+  <div class="spec">
+    <aside class="picker" id="picker"></aside>
+    <div class="stage" id="stage">
+      <canvas id="spc"></canvas>
+      <div class="stage-top">
+        <div class="ident"><h2 id="spName">–</h2><p id="spPlan"></p><div class="chips" id="spWho"></div></div>
+        <div class="stage-ctl">
+          <button data-c="spin" class="on" title="Turn slowly">Rotate</button>
+          <button data-c="xray" title="Hide the trunk to see every organ">X-ray</button>
+          <button data-c="light" title="Neutral studio light or the tank's blue reef light">Studio light</button>
+          <button data-c="reset" title="Reset the view">Reset</button>
+        </div>
+      </div>
+      <div class="stage-bot"><div class="scalebar"><i id="sbar"></i><span id="sbarT"></span></div><span class="hint">drag to turn · scroll to zoom · point at an organ · click to inspect it</span></div>
+      <div id="spFail" class="fail" hidden></div>
+    </div>
+    <div class="inspector">
+      <div class="tabs" id="itabs"><button data-t="profile" class="on">Profile</button><button data-t="anatomy">Anatomy</button><button data-t="senses">Senses</button><button data-t="brain">Brain</button><button data-t="dna">DNA</button><button data-t="abilities">Abilities</button><button data-t="lineage">Lineage</button></div>
+      <div class="ibody" id="ibody"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ EVOLUTION -->
+<section class="view" id="v-evolution">
+  <div class="intro"><h2>Evolution, recorded</h2><p>Every new species branches from a parent when its population drifts far enough apart genetically. These panels follow lineages through time, through trait space and through the organs they invent.</p></div>
+  <div class="grid">
+    <section class="p wide2 tall2" id="p-tree"><h2>Tree of life <em>every lineage since day 0 · distance from the centre is time</em></h2><canvas></canvas><div class="read"></div></section>
+    <section class="p wide2" id="p-traits"><h2>Evolution through trait space <em>each trail is a species changing over time</em></h2><canvas></canvas><div class="read"></div></section>
+    <section class="p wide2" id="p-tissue"><h2>Bodies from twelve tissues <em>what each species is built from</em></h2><div id="tissue" class="donuts"></div><div class="read"></div></section>
+    <section class="p wide4" id="p-organs"><h2>Organ types <em>organ forms discovered by evolution · grouped by shape and tissue</em></h2><div id="organs" class="cards"></div><div class="read"></div></section>
+  </div>
+</section>
+
+<!-- ============================================================ ECOSYSTEM -->
+<section class="view" id="v-ecosystem">
+  <div class="intro"><h2>The ecosystem</h2><p>Energy enters as light, is fixed by algae and symbionts, and flows up through grazers, filter feeders and predators. Waste is recycled by bacteria into nutrients. The water chemistry is computed, not scripted.</p></div>
+  <div class="grid">
+    <section class="p wide2" id="p-field"><h2>The water column <em>a slice through the tank · colour is the chosen quantity · dots are animals</em></h2><div class="chips" id="fchips"></div><canvas></canvas><div class="read"></div></section>
+    <section class="p wide2" id="p-web"><h2>Food web <em>who eats whom · line width is energy flow</em></h2><canvas></canvas><div class="read"></div></section>
+    <section class="p wide4" id="p-chem"><h2>Water chemistry <em>carbonate system, nutrients and plankton over time</em></h2><div id="chem" class="multiples"></div><div class="read"></div></section>
+    <section class="p" id="p-death"><h2>How they die <em>last 3 days · cause, then species</em></h2><canvas></canvas><div class="read"></div></section>
+    <section class="p" id="p-life"><h2>Lifespans <em>age at death, days</em></h2><canvas></canvas><div class="read"></div></section>
+    <section class="p wide2" id="p-par"><h2>Parasites and stings <em>parasite load per host · sting-and-shelter partnerships</em></h2><canvas></canvas><div class="read"></div></section>
+  </div>
+</section>
+
+<!-- ============================================================ MINDS -->
+<section class="view" id="v-minds">
+  <div class="intro"><h2>Minds</h2><p>Each animal is steered by a small recurrent neural network written in its genes. Senses feed the inputs, muscles and glands read the outputs, and synapses strengthen with experience. Nobody programmed hunting, fleeing or schooling.</p></div>
+  <div class="grid">
+    <section class="p wide2 tall2" id="p-brain"><h2>A nervous system <em>the most connected brain in the tank · live activations</em></h2><canvas></canvas><div class="read"></div></section>
+    <section class="p wide2" id="p-brains"><h2>Brains across species <em>neurons against nervous tissue</em></h2><canvas></canvas><div class="read"></div></section>
+    <section class="p" id="p-behav"><h2>Behavioural repertoire <em>kinds of behaviour, discovered from movement</em></h2><div id="behav" class="glyphs"></div><div class="read"></div></section>
+    <section class="p" id="p-info"><h2>Signals <em>does a colour display carry a message?</em></h2><canvas></canvas><div class="read"></div></section>
+  </div>
+</section>
+
+<!-- ============================================================ GENETICS -->
+<section class="view" id="v-genetics">
+  <div class="intro"><h2>Genetics</h2><p>Every animal carries two copies of each chromosome, one from each parent. Recombination shuffles them, mutation adds novelty, and survival and reproduction decide which variants spread.</p></div>
+  <div class="grid">
+    <section class="p wide2" id="p-gen"><h2>Population genetics <em>genetic diversity within each species</em></h2><canvas></canvas><div class="read"></div></section>
+    <section class="p wide2" id="p-sel"><h2>Natural selection, measured <em>which traits help animals leave more offspring</em></h2><canvas></canvas><div class="read"></div></section>
+  </div>
+</section>
+
+<!-- ============================================================ LEDGER -->
+<section class="view" id="v-ledger">
+  <div class="grid">
+    <section class="p wide4" id="p-table"><h2>Species ledger <em>every living species · click a column to sort, a row to inspect</em></h2><div id="table"></div><div class="read"></div></section>
+  </div>
+</section>
+
+<aside id="guide" hidden><div class="ghead"><h2>Field guide</h2><button class="ghost" id="guideX">Close</button></div><div id="gbody"></div></aside>
 <div id="tip"></div>
-<footer>Data refresh with every engine save (~1 min). All figures are measured in the simulation, not drawn by hand.</footer>
+<footer>Data refresh with every engine save (about once a minute). Every figure is measured in the simulation, none is drawn by hand.</footer>
 <script type="module" src="js/dash.js"></script>
 </body>
 </html>

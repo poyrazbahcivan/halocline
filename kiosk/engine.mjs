@@ -14,6 +14,7 @@ const { keeper } = await import(join(ROOT, 'js/keeper.js'));
 const { migrateTank, repairFounderIds, completeFishSenses, addGates, internGenes, placeFinsTank, addCNSTank } = await import(join(ROOT, 'js/evo/organism.js'));
 const { FOUNDERS } = await import(join(ROOT, 'js/genome.js'));
 const { dashExport } = await import(join(ROOT, 'js/dash-export.js'));
+const { specimenExport } = await import(join(ROOT, 'js/specimen-export.js'));
 const { updateOrganTypes } = await import(join(ROOT, 'js/organ-types.js'));
 const { P } = await import(join(ROOT, 'js/params.js'));
 
@@ -70,6 +71,7 @@ function save() {
   const OT = updateOrganTypes(sim, true);
   if (OT) { st.organTypes = OT.types.length; st.newOrganTypes = OT.types.filter(t => !t.founder && t.carriers > 0).length; st.establishedOrganTypes = OT.types.filter(t => t.est !== null).length; atomic(join(DATA, 'status.json'), JSON.stringify(st)); }
   try { atomic(join(DATA, 'dash.json'), JSON.stringify(dashExport(sim, { gen: st.gen, daysPerHour: rate }))); } catch (e) { log('dash export failed ' + e.message); }
+  try { atomic(join(DATA, 'specimens.json'), JSON.stringify(specimenExport(sim))); } catch (e) { log('specimen export failed ' + e.message); }
   log(`day ${sim.day.toFixed(2)} gen ${st.gen} fish ${st.fish} species ${st.species} · ${rate.toFixed(0)} d/h · save ${Date.now() - t0} ms`);
 }
 let stopping = false;

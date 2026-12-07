@@ -1531,3 +1531,4 @@ export class Renderer {
     gl.bindVertexArray(null);
   }
 }
+export { COMMON, VS_FISH, FS_FISH };
