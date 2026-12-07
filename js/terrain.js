@@ -106,12 +106,13 @@ export function buildTerrain(seed) {
     return rockH[j * ROCK_W + i];
   };
 
-  // ---- simulation masks on the fluid grid
+  // ---- simulation masks on the fluid grid, for the depth range [z0, z1] (M9: one water section; the whole tank = today)
+  const masks = (z0, z1, withRock, rng) => {
   const solid = new Uint8Array(N);   // 1 sand, 2 rock
   const sandMid = new Float32Array(NX);
   for (let i = 0; i < NX; i++) {
     const x = (i + 0.5) * DX;
-    let s = 0; for (let k = 0; k < 8; k++) s += sandAt(x, (k + 0.5) / 8 * LZ);
+    let s = 0; for (let k = 0; k < 8; k++) s += sandAt(x, z0 + (k + 0.5) / 8 * (z1 - z0));
     sandMid[i] = s / 8;
     for (let j = 0; j < NY; j++) {
       const y = (j + 0.5) * DX;
@@ -119,7 +120,7 @@ export function buildTerrain(seed) {
       let rc = 0;
       for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) if (rockAt(x + (a - 1) * DX / 3, y + (b - 1) * DX / 3) > 0.02) rc++;
       if (y < sandMid[i]) solid[i + j * NX] = 1;
-      else if (rc >= 5) solid[i + j * NX] = 2;
+      else if (withRock && rc >= 5) solid[i + j * NX] = 2;
     }
   }
   // seal water pockets with no connection to the open water column (flood fill from the surface)
@@ -171,5 +172,17 @@ export function buildTerrain(seed) {
     else if (over || (side && rng.f() < 0.3)) shelters.push({ x: (i + 0.5) * DX, y: (j + 0.5) * DX, q: 1 });
   }
 
-  return { sand, sandAt, rock, rockH, rockAt, solid, sandMid, bedCell, sdf, shelters, blobs, holes };
+  return { solid, sandMid, bedCell, sdf, shelters, z0, z1 };
+  };
+  const M0 = masks(0, LZ, true, rng), { solid, sandMid, bedCell, sdf, shelters } = M0;
+  // M9 sections: water slices along z. The rockwork stands in the band ROCK_Z +- ROCK_HALF; a section carries rock where
+  // at least half its depth lies in that band (front: open sand lagoon; back: the reef). Own RNG: the S = 1 world is untouched.
+  const ROCK_HALF = 0.15, secCache = new Map();
+  const section = (s, S) => {
+    if (S <= 1) return M0;
+    const key = s + '/' + S; if (secCache.has(key)) return secCache.get(key);
+    const z0 = s / S * LZ, z1 = (s + 1) / S * LZ, ov = Math.max(0, Math.min(z1, ROCK_Z + ROCK_HALF) - Math.max(z0, ROCK_Z - ROCK_HALF)) / (z1 - z0);
+    const m = masks(z0, z1, ov >= 0.5, new RNG(seed * 31 + 7 + s)); m.rockFrac = ov; secCache.set(key, m); return m;
+  };
+  return { sand, sandAt, rock, rockH, rockAt, solid, sandMid, bedCell, sdf, shelters, blobs, holes, section };
 }
