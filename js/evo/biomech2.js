@@ -26,6 +26,12 @@ export function organDescriptors(body) {
   return list;
 }
 
+/** Unpalatability of a grown body (same formula as biomech2's toxic); for capabilities computed before it existed. */
+export function toxicOf(body) {
+  if (!body) return 0;
+  let t = 0; for (const d of organDescriptors(body)) t += d.Vt[T.GLA] * d.gp[GP.TOX];
+  return 1 - Math.exp(-t / 2e-5);
+}
 export function biomech2(body, org = organDescriptors(body)) {
   const a = body.axis, segs = body.segs;
   const M = Math.pow(10, -2.5 + 6 * a.size), flat = a.flat;
@@ -42,7 +48,7 @@ export function biomech2(body, org = organDescriptors(body)) {
   // ---- per-organ functional readings (geometry x tissue)
   let finThrust = 0, caudalish = 0, caudalSz = 0, pectSz = 0, fork = 0;
   let legN = 0, legLenSum = 0, legSupport = 0, anchor = 0, burrow = 0;
-  let jawSize = -1, jawBite = 0, clawBite = 0, teeth = 0, beak = 0, venomRaw = 0, stingRaw = 0;
+  let jawSize = -1, jawBite = 0, clawBite = 0, teeth = 0, beak = 0, venomRaw = 0, stingRaw = 0, toxRaw = 0;
   let filterExt = 0, jawVenom = 0, stingJaw = 0, filterRaw = 0, meshSum = 0, meshW = 0, symbRaw = 0, eyeSz = 0, nEye = 0, chemo = 0, mechano = 0, gill = 0;
   let gasV = 0, pumpRaw = 0, shellRaw = 0, spineRaw = 0, rough = 0, partMass = 0, neural = 0, musV = 0, limbMin = 0;
   for (const d of org) {
@@ -84,6 +90,7 @@ export function biomech2(body, org = organDescriptors(body)) {
       if (lever) { jawVenom = Math.max(jawVenom, dose); stingJaw = Math.max(stingJaw, fm[T.GLA] * tox); } else venomRaw += dose;
     }
     if (fm[T.MIN] < 0.3) stingRaw += d.St[T.GLA] * tox * (1 - fm[T.MIN]) * KC.sting;
+    toxRaw += d.Vt[T.GLA] * tox;                      // toxin stored in gland tissue anywhere: harms whoever eats it
     // ciliated surface clears particles; exposure rises with elevation (Riisgard & Larsen 2010)
     if (d.St[T.CIL] > 0) { const c = d.St[T.CIL] * (0.5 + elev) * KC.filter; filterRaw += c; if (!(r.open && r.hollow > 0.3)) filterExt += c; if (r.branch > 0) { meshSum += c * d.r.bAng / (Math.PI / 2); meshW += c; } }
     symbRaw += d.St[T.SYM] * (0.3 + elev) * KC.symb;
@@ -173,13 +180,16 @@ export function biomech2(body, org = organDescriptors(body)) {
   // ---- defence and costs
   const armour = Math.min(1, shell * 0.6 + segArmour * 0.4 + limbMin * 0.05);
   const deter = Math.min(1, spine * 0.8 + venom * 0.6 + armour * 0.4);
+  // unpalatability (P6): toxin-laden gland volume per L^3, saturating; ~1 for anemones and corals, ~0.4 for
+  // urchins and soft corals, ~0 for fish and shrimp at the founders (nematocyst and secondary-metabolite loads)
+  const toxic = 1 - Math.exp(-toxRaw / 2e-5);
   const metab = Math.min(4, Math.max(0.45, 0.6 + 0.9 * muscleFrac + 3 * neural + 0.8 * partMass + 0.25 * venom + 0.6 * gasFrac - 0.35 * mineralFrac - 0.4 * sessile));
   const buildCost = 1 + 0.8 * mineralFrac + 0.3 * venom;
   return {
     M, L, logMmax: Math.log10(M), depthR, widthR, rho, rhoEff, negBuoy, posBuoy, gasFrac, pump: pumpRaw, filterExt,
     swimBL, walkBL: walk, sessile, burrow: Math.min(1, burrow), hold,
     gape, bite, teeth, graze, sting, filter: filterA, mesh, venom, diet, carn, herb,
-    eye, vision, chemo, mechano, o2cap, pcrit, armour, deter, symb, metab, buildCost, gonad,
+    eye, vision, chemo, mechano, o2cap, pcrit, armour, deter, toxic, symb, metab, buildCost, gonad,
     mineralFrac, muscleFrac, partMass, overload,
     caudal: 0.1 + 0.3 * Math.min(1, caudalSz), pectS: Math.min(0.32, 0.06 + 0.26 * Math.min(1, pectSz)), fork: Math.min(1, fork),
     _caudalish: caudalish,

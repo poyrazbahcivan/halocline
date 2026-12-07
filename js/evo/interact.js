@@ -38,3 +38,24 @@ export function strike(pred, prey) {
   const D = 1 - clamp01(pc ? 0.92 * pc.sting + 0.7 * pc.venom + 0.15 * pc.deter : 0);
   return { S, G, C, A, D, p: S * G * C * A * D };
 }
+
+// ---- post-ingestion toxicity and learned aversion (master plan F; aposematism without scripting)
+// A predator that eats toxic prey is harmed (health, pain) and learns to avoid the prey's colour: aversion over 8
+// hue bins with Gaussian generalisation (sigma 0.08 of the colour circle), learned faster for conspicuous prey
+// (Gittleman & Harvey 1980; Roper & Redston 1987) and forgotten over days (tau 5 d). Prey choice is scaled by
+// (1 - aversion at the prey's hue). Memory is the predator's own (saved, enumerable).
+export const AV_BINS = 8, AV_SIG = 0.08, AV_TAU = 5;
+const hd = (a, b) => { const d = Math.abs(a - b) % 1; return d > 0.5 ? 1 - d : d; };
+export function aversion(f, hue, day) {
+  const a = f.avers; if (!a) return 0;
+  const k = Math.exp(-(day - (f.aversDay ?? day)) / AV_TAU);
+  let s = 0; for (let b = 0; b < AV_BINS; b++) { const d = hd(hue, (b + 0.5) / AV_BINS); s += a[b] * Math.exp(-d * d / (2 * AV_SIG * AV_SIG)); }
+  return Math.min(0.95, s * k);
+}
+export function learnAversion(f, hue, toxic, conspic, day) {
+  if (!f.avers) { f.avers = new Array(AV_BINS).fill(0); f.aversDay = day; }
+  const k = Math.exp(-(day - f.aversDay) / AV_TAU);
+  const lr = toxic * (0.3 + 0.7 * conspic);
+  for (let b = 0; b < AV_BINS; b++) { const d = hd(hue, (b + 0.5) / AV_BINS); f.avers[b] = Math.min(1, f.avers[b] * k + lr * Math.exp(-d * d / (2 * AV_SIG * AV_SIG))); }
+  f.aversDay = day;
+}

@@ -30,7 +30,8 @@ function gateOf(f) {
 import { hypot2, hypot3 } from './fmath.js';
 import { observe, features } from './behaviour.js';
 import { cnsFrac, hiddenCap } from './evo/translate.js';
-import { strike } from './evo/interact.js';
+import { strike, aversion, learnAversion } from './evo/interact.js';
+import { toxicOf } from './evo/biomech2.js';
 const DRY75 = Math.pow(0.1, 0.75);   // (dry/wet mass)^¾ of soft suspension feeders, for dry-mass clearance laws
 
 const KB = 8.617e-5;
@@ -293,7 +294,7 @@ export class Biota {
     if (!g || g.cap < N) {
       const cap = Math.max(1024, N * 2), F64 = () => new Float64Array(cap);
       g = { cap, start: new Int32Array(NC + 1), cellOf: new Int32Array(cap), slotOf: new Int32Array(cap), ord: new Array(cap),
-        x: F64(), y: F64(), z: F64(), vx: F64(), vy: F64(), vz: F64(), sp: F64(), L: F64(), M: F64(), con: F64(),
+        x: F64(), y: F64(), z: F64(), vx: F64(), vy: F64(), vz: F64(), sp: F64(), L: F64(), M: F64(), con: F64(), hue: F64(),
         gape: F64(), depth: F64(), pred: new Uint8Array(cap), male: new Uint8Array(cap), dead: new Uint8Array(cap), ready: new Uint8Array(cap) };
       Object.defineProperty(this, '_g', { value: g, writable: true, enumerable: false, configurable: true });
     }
@@ -310,7 +311,7 @@ export class Biota {
     for (let n = 0; n < N; n++) {
       const f = fish[n], k = fill[g.cellOf[n]]++, ph = f.ph;
       g.slotOf[n] = k; g.ord[k] = f; g.x[k] = f.x; g.y[k] = f.y; g.z[k] = f.z; g.vx[k] = f.vx; g.vy[k] = f.vy; g.vz[k] = f.vz;
-      g.sp[k] = f.sp; g.L[k] = f.L; g.M[k] = f.M; g.con[k] = f.conspic;
+      g.sp[k] = f.sp; g.L[k] = f.L; g.M[k] = f.M; g.con[k] = f.conspic; g.hue[k] = f.ph.hue;
       // canEat(pred, prey) terms: pred.ph.diet >= 0.42, pred.L vs 1.35 prey.L, prey depth vs pred gape
       g.pred[k] = ph.diet < 0.42 ? 0 : 1; g.gape[k] = ph.gape * f.L * 0.5; g.depth[k] = f.L * ph.depthR;
       g.male[k] = f.male ? 1 : 0; g.dead[k] = f.dead ? 1 : 0; g.ready[k] = 2;   // 2 = not yet evaluated (readyAt)
@@ -455,7 +456,7 @@ export class Biota {
         if (fPred && !(fL < g.L[k] * 1.35) && g.depth[k] < fGape) {
           const seeR = R * (0.5 + 0.75 * g.con[k]);
           if (d < seeR) {
-            const v = (g.M[k] * P.eDens * f.aeAnimal) / (d + 0.05) * (f.ph.diet - 0.3) * (same ? 0.35 : 1);
+            const v = (g.M[k] * P.eDens * f.aeAnimal) / (d + 0.05) * (f.ph.diet - 0.3) * (same ? 0.35 : 1) * (f.avers ? 1 - aversion(f, g.hue[k], day) : 1);
             if (v > preyV) { preyV = v; prey = g.ord[k]; }
           }
         }
@@ -1117,6 +1118,15 @@ export class Biota {
           f.gut += eaten * f.aeAnimal; f.ate += eaten; f.kills++;
           env.dep.DET[c] += (J - eaten * f.aeAnimal) / JC;
           this.addFlow('fish:' + prey.sp, f.sp, eaten);
+          // post-ingestion toxicity: harm scales with the toxic dose relative to the predator's size; the predator
+          // learns to avoid this colour (P6, aposematism possible)
+          const tox = !prey.cap ? 0 : prey.cap.toxic ?? (prey.cap.toxic = prey.body && prey.g?.dev ? toxicOf(prey.body) : 0);
+          if (tox > 0.02) {
+            const dose = tox * Math.min(1, prey.M / Math.max(1e-4, f.M));
+            f.health -= 0.4 * dose; f.pain = Math.min(1, f.pain + tox);
+            learnAversion(f, prey.ph.hue, tox, prey.conspic, day);
+            f.poisonDay = day;                                     // a death from this health loss is logged as poisoning
+          }
           this.kill(prey, 'predation', day, false);
           f.tgt = null;
         } else {
@@ -1269,7 +1279,7 @@ export class Biota {
     if (dmg > 0) { f.health -= dmg * dtd; f.pain = Math.min(1, f.pain + dmg * dtd * 4); }
     else f.health = Math.min(1, f.health + 0.25 * dtd * clamp(f.E / (cap + 1e-9) * 3, 0, 1));
     f.pain *= Math.exp(-3 * dtd);
-    if (f.health <= 0) { this.kill(f, cause || 'starvation', day, true); return; }
+    if (f.health <= 0) { this.kill(f, cause || (f.poisonDay !== undefined && day - f.poisonDay < 0.5 ? 'poisoned' : 'starvation'), day, true); return; }
     // ---- ageing and maturation
     f.age += dtd;
     // maturation reaction norm: the size threshold relaxes with age past the genetic age at maturity
