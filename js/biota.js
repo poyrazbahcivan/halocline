@@ -3,7 +3,8 @@
 // predation, disease and mate choice in the shared environment.
 import { emitOdour, signatureOf, OD_LEAK, S_DECAY } from './env-signal.js';
 import { P } from './params.js';
-import { NX, NY, N, LX, LY, LZ, DX, VC, ROCK_Z, rockFront } from './terrain.js';
+import { NX, NY, N, LX, LY, LZ, DX, VC, ROCK_Z, ROCK_RIM, rockFront } from './terrain.js';
+import { rock3d } from './rock3d.js';
 import { PLANT_FORMS, founderPlantG, clonePlantG, crossPlantG, plantPhen, plantDist, plantVarieties, updatePlantSpecies } from './flora.js';
 import { meiosis, mutate, express, extendGenome, geneticDistance, founderDivergence, FOUNDER_KEY_BY_GENUS, NI, NH, NO, newGenome, founderGenome, FOUNDERS, L as LI, NL } from './genome.js';
 import { nh3Fraction } from './chem.js';
@@ -153,6 +154,7 @@ export class Biota {
         // the section rock is a slab around ROCK_Z; settlers sit on its front face (same bulge as the render mesh)
         const h = ter.rockAt(f.x, f.y - 0.012);
         if (h > 0) f.z = ROCK_Z - rockFront(h) - 0.008;
+        if (P.solidBodies) this.seatOnRock(f, env.ter);                          // notebook 69: on the drawn stone, not in it
         if (env.S > 1) f.z = clamp(f.z, env.ter.z0 + 0.01, env.ter.z1 - 0.01);   // M9: stays on the rock of its own section
         break;
       }
@@ -276,7 +278,9 @@ export class Biota {
       while (y < LY - 0.1 && ter.rockAt(x, y) > 0.005) y += 0.004;               // climb to the top of this rock column
       if (y >= LY - 0.1) continue;
       const h = ter.rockAt(x, y - 0.012);
-      f.x = x; f.y = y + 0.004; f.z = ROCK_Z - (h > 0 ? rockFront(h) : 0) - 0.008; return true;
+      f.x = x; f.y = y + 0.004; f.z = ROCK_Z - (h > 0 ? rockFront(h) : 0) - 0.008;
+      if (P.solidBodies) this.seatOnRock(f, ter);
+      return true;
     }
     return false;
   }
@@ -1142,7 +1146,7 @@ export class Biota {
           // on the rock: in the section model rock spans x-y, so the body sits on its front face at this height
           // (as settled larvae do), not floating at an arbitrary depth
           const h = Math.max(ter.rockAt(f.x, f.y - 0.02), ter.rockAt(f.x - 0.02, f.y), ter.rockAt(f.x + 0.02, f.y));
-          if (h > 0) { let zt = ROCK_Z - rockFront(h) - halfD; if (env.S > 1) zt = clamp(zt, env.ter.z0 + 0.005, env.ter.z1 - 0.005); f.z += (zt - f.z) * Math.min(1, 3 * dt); }
+          if (h > 0) { let zt = P.solidBodies ? rock3d(ter).front(f.x, f.y) - halfD - 0.002 : ROCK_Z - rockFront(h) - halfD; if (env.S > 1) zt = clamp(zt, env.ter.z0 + 0.005, env.ter.z1 - 0.005); f.z += (zt - f.z) * Math.min(1, 3 * dt); }
         }
       }
       const sd2 = env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX - 0.5);
@@ -1152,6 +1156,7 @@ export class Biota {
         const gm = hypot2(gx, gy) + 1e-9;
         f.x += gx / gm * (0.01 - sd2); f.y += gy / gm * (0.01 - sd2);
       }
+      if (P.solidBodies) this.solidRock(f, env);
       // kinematics for rendering: heading, pitch, tail-beat (Bainbridge 1958: f = (4U/L + 1)/0.75)
       const hs = hypot2(f.vx, f.vz);
       f.U = hypot3(f.vx, f.vy, f.vz);
@@ -1181,10 +1186,135 @@ export class Biota {
     if (P.parOn) { const ps = this.sim.parasites || (this.sim.parasites = { pool: P.parImm }); const dd = dts0 / 86400; ps.pool += (P.parImm - P.parMort * ps.pool) * dd; }
     if (P.stingOn || P.spaceOn) this.stingPass(dts0, day);
     if (P.terrOn) this.territoryPass(day);
+    if (P.solidBodies) this.contacts(stepIndex);
     // remove the dead
     let w = 0;
     for (let n = 0; n < fish.length; n++) { const f = fish[n]; if (!f.dead) fish[w++] = f; }
     fish.length = w;
+  }
+
+  // ------------------------------------------------------------------ solid bodies (P.solidBodies, notebook 69)
+  /** Body as drawn: a capsule along the body axis, radius half the larger cross-section (render.js fishInstances). */
+  bodyR(f) { const p = f.ph; return Math.min(0.5 * f.L, Math.max(0.003, 0.5 * f.L * Math.max(p ? p.depthR : 0.25, p ? p.widthR : 0.15))); }
+  bodyAxis(f) {
+    if (f.body && f.body.radial) return [0, 1, 0];                         // radial and sessile bodies stand upright
+    const pitch = f.body && f.benthic ? 0 : (f.pitch || 0), cp = Math.cos(pitch);
+    return [Math.cos(f.yaw) * cp, Math.sin(pitch), Math.sin(f.yaw) * cp];
+  }
+  /** No part of the body inside the rock as drawn: the axis is sampled at both ends and the middle; a sample inside
+   *  the rock (inflated by the body radius) moves the animal out along z to the nearer face (settled animals: the
+   *  front face they settled on). The rock outline in x-y stays the fluid grid's (the sdf push above). */
+  solidRock(f, env) {
+    const R = rock3d(env.ter), r = this.bodyR(f), a = Math.max(0, 0.5 * f.L - r), ax = this.bodyAxis(f);
+    let pushF = 0, pushB = 0, hit = false;
+    for (let s = -1; s <= 1; s++) {
+      const x = f.x + ax[0] * a * s, y = f.y + ax[1] * a * s, z = f.z + ax[2] * a * s;
+      const d = R.depth(x, y, z, r);
+      if (d < 0) continue;
+      hit = true; pushF = Math.max(pushF, z - (R.front(x, y) - r)); pushB = Math.max(pushB, R.back(x, y) + r - z);
+    }
+    if (!hit) return false;
+    if (f.sessile || f.z < ROCK_Z) { f.z -= pushF + 0.0005; if (f.vz > 0) f.vz = 0; } else { f.z += pushB + 0.0005; if (f.vz < 0) f.vz = 0; }
+    f.z = clamp(f.z, 0.04, LZ - 0.04);
+    if (env.S > 1) f.z = clamp(f.z, env.ter.z0 + 0.005, env.ter.z1 - 0.005);
+    return true;
+  }
+  /** A settled animal on the rock: a flat (non-radial) body lies along the face, then the whole body is lifted out
+   *  of the stone onto its surface. */
+  seatOnRock(f, ter) {
+    if (!(f.body && f.body.radial)) { f.yaw = Math.cos(f.yaw || 0) >= 0 ? 0 : Math.PI; f.pitch = 0; }
+    const R = rock3d(ter), r = this.bodyR(f), a = Math.max(0, 0.5 * f.L - r), ax = this.bodyAxis(f);
+    let z = Infinity;
+    for (let s = -1; s <= 1; s++) { const x = f.x + ax[0] * a * s, y = f.y + ax[1] * a * s; if (R.h(x, y) >= ROCK_RIM) z = Math.min(z, R.front(x, y) - r - 0.002 - ax[2] * a * s); }
+    if (z < Infinity) f.z = Math.min(f.z, clamp(z, 0.04, LZ - 0.04));
+  }
+  /** Bodies do not pass through each other: every overlapping pair is pushed apart along the line between the
+   *  closest points of their axes, in inverse proportion to mass (settled animals do not move). A predator and the
+   *  prey it is striking are exempt (the strike is the contact). One Gauss-Seidel pass per step in array order on
+   *  a 5 cm grid; each pair is resolved once, by the larger body. Deterministic. */
+  contacts(stepIndex) {
+    const fish = this.fish, N = fish.length, CS = 0.05, GX = Math.ceil(LX / CS) + 1, GY = Math.ceil(LY / CS) + 1;
+    let g = this._cg;
+    if (!g || g.cap < N) {
+      const cap = Math.max(1024, N * 2);
+      g = { cap, start: new Int32Array(GX * GY + 1), cell: new Int32Array(cap), ord: new Int32Array(cap), r: new Float64Array(cap), a: new Float64Array(cap), ax: new Float64Array(cap * 3) };
+      Object.defineProperty(this, '_cg', { value: g, writable: true, enumerable: false, configurable: true });
+    }
+    const st = g.start; st.fill(0);
+    if (!this._sessFix || (stepIndex & 63) === 0) {                          // settled bodies keep out of the stone (cheap, periodic)
+      this._sessFix = true;
+      for (let n = 0; n < N; n++) { const f = fish[n]; if (f.sessile && !f.dead) this.solidRock(f, this.envOf(f)); }
+    }
+    for (let n = 0; n < N; n++) {
+      const f = fish[n], c = clamp(Math.floor(f.x / CS), 0, GX - 1) + clamp(Math.floor(f.y / CS), 0, GY - 1) * GX;
+      g.cell[n] = c; st[c + 1]++;
+      const r = this.bodyR(f), ax = this.bodyAxis(f);
+      g.r[n] = r; g.a[n] = Math.max(0, 0.5 * f.L - r); g.ax[n * 3] = ax[0]; g.ax[n * 3 + 1] = ax[1]; g.ax[n * 3 + 2] = ax[2];
+    }
+    for (let c = 0; c < GX * GY; c++) st[c + 1] += st[c];
+    const fill = st.slice(0, GX * GY);
+    for (let n = 0; n < N; n++) g.ord[fill[g.cell[n]]++] = n;
+    const moved = this._cgMoved || (this._cgMoved = new Set()); moved.clear();
+    for (let i = 0; i < N; i++) {
+      const f = fish[i]; if (f.dead) continue;
+      const ri = g.r[i], ai = g.a[i], ei = ri + ai, Rc = Math.ceil(2 * ei / CS);
+      const cx = g.cell[i] % GX, cy = (g.cell[i] / GX) | 0;
+      for (let yy = Math.max(0, cy - Rc); yy <= Math.min(GY - 1, cy + Rc); yy++) for (let xx = Math.max(0, cx - Rc); xx <= Math.min(GX - 1, cx + Rc); xx++) {
+        const cc = xx + yy * GX;
+        for (let k = st[cc]; k < st[cc + 1]; k++) {
+          const j = g.ord[k]; if (j === i) continue;
+          const ej = g.r[j] + g.a[j]; if (ej > ei || (ej === ei && j < i)) continue;   // the larger body resolves the pair
+          const o = fish[j]; if (o.dead || (f.sessile && o.sessile)) continue;
+          const lim = ei + ej;
+          if (Math.abs(o.x - f.x) > lim || Math.abs(o.y - f.y) > lim || Math.abs(o.z - f.z) > lim) continue;
+          if ((f.tgt && f.tgt.ref === o) || (o.tgt && o.tgt.ref === f)) continue;
+          // closest points of the two axis segments (Ericson 2005, 5.1.9)
+          const aj = g.a[j], u0 = g.ax[i * 3], u1 = g.ax[i * 3 + 1], u2 = g.ax[i * 3 + 2], v0 = g.ax[j * 3], v1 = g.ax[j * 3 + 1], v2 = g.ax[j * 3 + 2];
+          const p0 = f.x - u0 * ai, p1 = f.y - u1 * ai, p2 = f.z - u2 * ai, q0 = o.x - v0 * aj, q1 = o.y - v1 * aj, q2 = o.z - v2 * aj;
+          const d10 = 2 * ai * u0, d11 = 2 * ai * u1, d12 = 2 * ai * u2, d20 = 2 * aj * v0, d21 = 2 * aj * v1, d22 = 2 * aj * v2;
+          const r0 = p0 - q0, r1 = p1 - q1, r2 = p2 - q2;
+          const A = d10 * d10 + d11 * d11 + d12 * d12, E = d20 * d20 + d21 * d21 + d22 * d22, F = d20 * r0 + d21 * r1 + d22 * r2;
+          let s = 0, t = 0;
+          if (A <= 1e-12 && E <= 1e-12) { s = 0; t = 0; }
+          else if (A <= 1e-12) { s = 0; t = clamp(F / E, 0, 1); }
+          else {
+            const C = d10 * r0 + d11 * r1 + d12 * r2;
+            if (E <= 1e-12) { t = 0; s = clamp(-C / A, 0, 1); }
+            else {
+              const B = d10 * d20 + d11 * d21 + d12 * d22, den = A * E - B * B;
+              s = den > 1e-12 ? clamp((B * F - C * E) / den, 0, 1) : 0;
+              t = (B * s + F) / E;
+              if (t < 0) { t = 0; s = clamp(-C / A, 0, 1); } else if (t > 1) { t = 1; s = clamp((B - C) / A, 0, 1); }
+            }
+          }
+          let nx = p0 + d10 * s - (q0 + d20 * t), ny = p1 + d11 * s - (q1 + d21 * t), nz = p2 + d12 * s - (q2 + d22 * t);
+          let d = Math.sqrt(nx * nx + ny * ny + nz * nz);
+          const ov = ri + g.r[j] - d; if (ov <= 0) continue;
+          if (d < 1e-7) { nx = 0; ny = 0; nz = i < j ? -1 : 1; d = 1; }          // coincident: separate in depth
+          nx /= d; ny /= d; nz /= d;
+          const wi = f.sessile ? 0 : 1 / Math.max(1e-6, f.M), wj = o.sessile ? 0 : 1 / Math.max(1e-6, o.M), ws = wi + wj;
+          if (ws <= 0) continue;
+          const mi = ov * wi / ws, mj = ov * wj / ws;
+          if (mi > 0) { f.x += nx * mi; f.y += ny * mi; f.z += nz * mi; moved.add(f); }
+          if (mj > 0) { o.x -= nx * mj; o.y -= ny * mj; o.z -= nz * mj; moved.add(o); }
+        }
+      }
+    }
+    // a push never leaves a body in glass, sand or stone
+    for (const f of moved) {
+      const env = this.envOf(f), ter = env.ter;
+      f.x = clamp(f.x, 0.03, LX - 0.03); f.z = clamp(f.z, 0.04, LZ - 0.04); f.y = Math.min(f.y, LY - 0.015);
+      const halfD = f.L * (f.ph ? f.ph.depthR : 0.25) * 0.5, s2 = ter.sandAt(f.x, f.z);
+      if (f.y < s2 + halfD + 0.004) f.y = s2 + halfD + 0.004;
+      const sd2 = env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX - 0.5);
+      if (sd2 < 0.01) {
+        const gx = env.sampleIdx(ter.sdf, f.x / DX, f.y / DX - 0.5) - env.sampleIdx(ter.sdf, f.x / DX - 1, f.y / DX - 0.5);
+        const gy = env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX) - env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX - 1);
+        const gm = hypot2(gx, gy) + 1e-9;
+        f.x += gx / gm * (0.01 - sd2); f.y += gy / gm * (0.01 - sd2);
+      }
+      this.solidRock(f, env);
+    }
   }
 
   interact(f, dt, dts, dtd, day, c, m75, rm) {

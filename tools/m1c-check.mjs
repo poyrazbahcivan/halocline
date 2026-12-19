@@ -8,6 +8,8 @@ const { startPool } = await import('../kiosk/perceive-pool.mjs');
 const [snap, W = '1', STEPS = '2560'] = process.argv.slice(2);
 const text = readFileSync(snap, 'utf8');
 const sim = importSnapshot(text).sim;
+// the golden digest (438972670397300) predates solid bodies (notebook 69); SOLID=1 checks the new physics instead
+const { P } = await import('../js/params.js'); P.solidBodies = +(process.env.SOLID || 0);
 let keepDay = sim.day;
 const pool = +W > 1 ? startPool(sim, text, +W, keepDay, m => console.log(m)) : null;
 sim.advance(64);                                   // warm-up: replicas finish loading at the first barrier

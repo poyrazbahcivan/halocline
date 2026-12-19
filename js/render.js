@@ -6,6 +6,7 @@
 //  • forward pass: particles (marine snow, copepods, bubbles, pellets, eggs), water surface,
 //    data lens; • post: bloom, exposure, ACES, vignette, grain.
 import { LX, LY, LZ, NX, NY, DX, SAND_W, SAND_D, ROCK_W, ROCK_H, ROCK_Z, ROCK_RIM, rockFront, rockBack, rockRoll, EQUIP } from './terrain.js';
+import { rock3d } from './rock3d.js';
 import { P } from './params.js';
 import { VS_PART, FS_PART, partTemplate, packParts, packColony, packPlant, colonyKind, PART_W, PART_ROW, MAX_PARTS_INST } from './render-parts.js';
 import { plantColour } from './flora.js';
@@ -867,16 +868,8 @@ export class Renderer {
 
     // ---- rock relief: front and back shells over a smoothed silhouette map
     {
-      const W = ROCK_W, H = ROCK_H, raw = ter.rockH;
-      const blur = (src, rad) => {
-        const tmp = new Float32Array(W * H), out = new Float32Array(W * H), k = [];
-        for (let d = -rad; d <= rad; d++) k.push(Math.exp(-(d * d) / (2 * (rad / 2) ** 2)));
-        const ks = k.reduce((a, b) => a + b, 0);
-        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let s = 0; for (let d = -rad; d <= rad; d++) s += src[j * W + Math.min(W - 1, Math.max(0, i + d))] * k[d + rad]; tmp[j * W + i] = s / ks; }
-        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let s = 0; for (let d = -rad; d <= rad; d++) s += tmp[Math.min(H - 1, Math.max(0, j + d)) * W + i] * k[d + rad]; out[j * W + i] = s / ks; }
-        return out;
-      };
-      const hs = blur(raw, 3), hb = blur(raw, 8), RIM = ROCK_RIM;
+      const W = ROCK_W, H = ROCK_H;
+      const R3 = rock3d(ter), hs = R3.hs, hb = R3.hb, RIM = ROCK_RIM;   // the same solid the physics uses (js/rock3d.js)
       const hAt = (a, i, j) => a[Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))];
       const rk = (i, j, c) => ter.rock[(Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))) * 4 + c] / 255;
       const verts = [], idx = [];
@@ -884,8 +877,7 @@ export class Renderer {
         const base = verts.length / 14;
         const pos = (i, j) => {
           const h = hAt(hs, i, j), x = (i + 0.5) / W * LX, y = (j + 0.5) / H * LY;
-          const det = rk(i, j, 3) - 0.5;
-          const bulge = face < 0 ? rockFront(h) * (1 + 0.25 * det) + 0.06 * hAt(hb, i, j) * rockRoll(h) : rockBack(h);
+          const bulge = hAt(face < 0 ? R3.bf : R3.bb, i, j);
           return [x, y, ROCK_Z + face * bulge];
         };
         const P_ = [];
