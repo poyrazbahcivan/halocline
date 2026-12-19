@@ -11,7 +11,7 @@ simulated from physics, chemistry and genomes (hc.poyraz.us). Regenerate with `n
 | lineages.csv | 17 | traits of each living lineage at the last save |
 | lab-notebook.csv | 65 | all 64 lab notebook entries, failures included (rows with is_update = 1 are later updates to an entry) |
 | tests.csv | 9 | the preregistered emergence tests and their current verdicts |
-| founding.csv | 82 | M8 founding experiments with 202 lineages: daily animals, lineages alive and dissolved O2 under each founding rule, including the one that went extinct (lab notebook 63-65; blank where not logged: the first rule's run logged every 5 days without O2) |
+| founding.csv | 113 | M8 founding experiments with 202 lineages: daily animals, lineages alive and dissolved O2 under each founding rule, including the one that went extinct (lab notebook 63-65; blank where not logged: the first rule's run logged every 5 days without O2) |
 
 Lineage ids: 1 = Halocora prima; 2 = Psammogobius fulvus; 3 = Lucidraco ferox; 4 = Petrocarcinus rubens; 5 = Lysmatella pellucida; 7 = Nereidella flammea; 8 = Actinella viridis; 9 = Diadematella nigra; 10 = Acroporella ramosa; 11 = Platygyrella cerebra; 12 = Spongiella aurantia; 13 = Sabellina pavonia; 14 = Sarcophytella lobata; 15 = Palythoella viridis; 16 = Phallusiella mamillata; 17 = Pteriella margarita; 18 = Cerithella fusca (restocked).
 

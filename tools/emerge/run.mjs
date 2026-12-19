@@ -35,7 +35,7 @@ if (ctrl && TEST === 'E2') P.dispShuffle = 1;
 if (TEST === 'E8') P.terrOn = ctrl ? 0 : 1;        // E8: defence on vs off; aggression only matters (costs and pays) when on   // receivers see scrambled displays: same cost, no information
 if (!ctrl && TEST === 'E10') P.kCDOM = 0.01;   // tea-coloured water: dissolved organics absorb the blue end (sensory drive)
 if (TEST === 'E11') { P.electroOn = 1; P.eleShuffle = ctrl ? 1 : 0; DEVM.SENSE_OPT.electro = true; seedAmpullae(); }   // E11: electroreception that informs vs the same sense fed another animal's reading
-// E11 standing variation (design fixed 2026-12-19 02:15, before any E11 result): the gain mutation is ~1e-4 per gamete,
+// E11 standing variation (design fixed 2026-12-19 about 02:05, before any E11 result): the gain mutation is ~1e-4 per gamete,
 // too rare to appear and spread within 150 days, so both arms start from the same seeded minority. 15 % of mobile
 // animals that carry a lateral-line organ (MEC) get jelly-canal tissue (GLA) on that organ, as the tisGain mutation
 // would (logit max - 2.5), in both haplotypes, plus one connection from the new ELE.field port to a random core
