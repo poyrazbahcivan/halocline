@@ -71,7 +71,9 @@ export function ensureRadiation() {
       const L0 = life(tpl), L1 = life(key);
       if (L0[0] !== L1[0] || L0[1] !== L1[1]) { VARIANT_SPECS.delete(key); i--; continue; }   // left its clade's way of life: redraw
       registerTaxon(key, tpl, age);
-      const count = Math.max(4, Math.round(base.count * 0.45 * Math.pow(mr, -0.2)));
+      // founding size (P.radCount, notebook 62): the first rule (>= 4 adults each, 0.45 x the template's count) stocked
+      // 9.9x a normal tank's biomass and the water went anoxic in a day; a breeding pair per relative is the default
+      const count = P.radCount > 0 ? P.radCount : Math.max(4, Math.round(base.count * 0.45 * Math.pow(mr, -0.2)));
       FOUNDERS.push({ ...base, key, tpl, genus, epithet: ep, count, t, morphs: base.invert ? [[hue, hue2, sat, lum]] : base.morphs, spId: undefined, age, builder: TEMPLATE_BUILDER[tpl] });
     }
   }

@@ -1,0 +1,26 @@
+lineages 202 (templates 17), unique names 202, genera 156
+clade      n  sessile-ok  M range g        swimBL range   filter  symb   armour  maxDiverg
+prima      17  17/17      0.60-7.78        2.29-7.00      0chg   0chg   0.01-0.06  80 My
+fulvus     16  16/16      3.35-44.67       3.98-12.00     0chg   0chg   0.00-0.04  78 My
+ferox      15  15/15      12.35-177.27     3.50-10.82     0chg   0chg   0.01-0.05  80 My
+crab       13  13/13      1.58-42.79       0.17-0.19      0chg   0chg   0.98-1.00  78 My
+shrimp     13  13/13      0.36-2.52        1.18-1.69      0chg   0chg   0.27-0.36  78 My
+snail      15  15/15      0.91-15.13       0.22-0.33      0chg   0chg   0.66-0.77  75 My
+worm       13  13/13      0.13-0.72        1.61-2.03      0chg   0chg   0.00-0.25  71 My
+anemone     9  9/9        6.12-100.00      0.09-0.13      0chg   0chg   0.00-0.03  78 My
+urchin      7  7/7        9.67-121.20      0.04-0.06      0chg   0chg   0.88-1.00  73 My
+acropora   15  15/15      39.17-1000.00    0.00-0.07      6chg   0chg   0.39-0.73  70 My
+platygyra  13  13/13      144.25-2184.78   0.03-0.07      2chg   0chg   0.69-0.90  68 My
+sponge     13  13/13      9.17-175.96      0.00-0.10      0chg   0chg   0.06-0.10  74 My
+fanworm     9  7/9        1.25-4.02        0.19-0.26      0chg   1chg   0.42-0.54  73 My
+softcoral   9  9/9        23.21-210.95     0.09-0.12      0chg   0chg   0.00-0.04  78 My
+zoanthid    7  7/7        2.34-16.52       0.05-0.08      4chg   0chg   0.04-0.06  65 My
+tunicate    7  7/7        3.43-34.03       0.25-0.32      0chg   0chg   0.00-0.05  77 My
+bivalve    11  11/11      3.16-36.33       0.14-0.18      0chg   0chg   0.64-0.76  77 My
+all bodies grew with finite capabilities
+day 0: animals 1482, species 202
+day 5: animals 322, species alive 79, births 0, 25.2 d/h
+day 10: animals 74, species alive 30, births 37, 41.4 d/h
+day 15: animals 0, species alive 0, births 40, 59.6 d/h
+day 20: animals 0, species alive 0, births 40, 77.2 d/h
+exit 0

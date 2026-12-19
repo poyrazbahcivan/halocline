@@ -1,0 +1,4 @@
+day 0: agents 1482, individuals 1482, maxFish 3000
+day 1: animals 1064 · deaths {"predation":214,"senescence":6,"hypoxia":140,"thermal":1,"background":2,"stung":55} · births 0 · O2 min/mean 1/87 µM · NH4 max 64.8 · NO2 max 12.48 · PHY 0.01 ZOO 0.16 DET 238.5 · stress {"hypoxia":79,"thermal":6}
+day 2: animals 676 · deaths {"predation":43,"senescence":3,"hypoxia":322,"thermal":4,"background":4,"stung":56} · births 0 · O2 min/mean 0/82 µM · NH4 max 181.8 · NO2 max 22.50 · PHY 0.00 ZOO 0.16 DET 504.0 · stress {"hypoxia":98,"thermal":1}
+day 3: animals 511 · deaths {"predation":23,"senescence":3,"hypoxia":167,"thermal":1,"background":3,"stung":10} · births 0 · O2 min/mean 0/71 µM · NH4 max 492.5 · NO2 max 36.15 · PHY 0.00 ZOO 0.17 DET 407.2 · stress {"hypoxia":161,"thermal":1}

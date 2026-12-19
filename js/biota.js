@@ -229,7 +229,8 @@ export class Biota {
     for (let k = 0; k < FOUNDERS.length; k++) {
       const fd = FOUNDERS[k], sp = sim.species.create({ genus: fd.genus, epithet: fd.epithet, founder: true, day });
       fd.spId = sp.id;
-      for (let n = 0; n < fd.count; n++) this.spawnFounder(fd, sp.id, pools[k], day, true);
+      const adult = !(k >= 17 && P.radiation && P.radJuv);   // M8 relatives settle as juveniles (5 % of adult mass; notebook 62)
+      for (let n = 0; n < fd.count; n++) this.spawnFounder(fd, sp.id, pools[k], day, adult);
     }
   }
 
