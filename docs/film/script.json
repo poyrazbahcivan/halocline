@@ -1,0 +1,55 @@
+{
+  "voice": "bf_emma", "speed": 0.86,
+  "lead_in": 7.0, "line_gap": 3.2, "chapter_gap": 6.0, "tail": 12.0,
+  "chapters": [
+    { "id": "intro", "title": "", "lines": [
+      { "id": "intro-1", "text": "This is Halocline.", "shot": "establish" },
+      { "id": "intro-2", "text": "A sea, nearly four cubic metres of it, sealed inside a computer.", "shot": "tank-orbit" },
+      { "id": "intro-3", "text": "It has been running for more than four thousand days.", "shot": "glide-reef" },
+      { "id": "intro-4", "text": "Nothing you are about to see was animated. Nothing was designed.", "shot": "follow-fish" },
+      { "id": "intro-5", "text": "Every creature here was grown from a genome, and shaped by everything that came before it.", "shot": "closeup-novel" } ] },
+    { "id": "box", "title": "The box", "lines": [
+      { "id": "box-1", "text": "Light enters at the surface and fades with depth.", "shot": "surface-down" },
+      { "id": "box-2", "text": "Water moves, warms, and carries oxygen, carbon and nitrogen from cell to cell.", "shot": "pump-flow" },
+      { "id": "box-3", "text": "Bacteria turn waste into nutrients.", "shot": "sediment" },
+      { "id": "box-4", "text": "Every gram is accounted for. There is no script for any of it.", "shot": "wide-side" },
+      { "id": "box-5", "text": "Only physics, chemistry, and time.", "shot": "low-sand" } ] },
+    { "id": "bodies", "title": "Grown, not drawn", "lines": [
+      { "id": "bodies-1", "text": "No animal here was drawn by hand.", "shot": "closeup-novel" },
+      { "id": "bodies-2", "text": "Each begins as a list of genes that builds tissues, then organs: eyes, gills, fins, stinging tentacles, armour plates.", "shot": "organ-tour" },
+      { "id": "bodies-3", "text": "What an animal can do follows from what it is built of.", "shot": "follow-fish" },
+      { "id": "bodies-4", "text": "A longer fin swims faster, and costs more to grow.", "shot": "follow-fast" } ] },
+    { "id": "minds", "title": "Minds", "lines": [
+      { "id": "minds-1", "text": "Behind every body is a nervous system: a small network of neurons, wired by evolution, not by me.", "shot": "brain-overlay" },
+      { "id": "minds-2", "text": "It feels light, odour, touch and hunger, and it decides.", "shot": "follow-forager" },
+      { "id": "minds-3", "text": "Instinct and the evolved brain share control, and evolution itself chooses how much to trust the brain.", "shot": "school" } ] },
+    { "id": "chemistry", "title": "The books balance", "lines": [
+      { "id": "chem-1", "text": "Ammonia from every gill becomes nitrite, then nitrate.", "shot": "lens-nh4" },
+      { "id": "chem-2", "text": "Algae and corals draw it down.", "shot": "corals" },
+      { "id": "chem-3", "text": "Detritus sinks, and the sediment breathes.", "shot": "sediment" },
+      { "id": "chem-4", "text": "The books balance: across every process in the tank, nitrogen and phosphorus are conserved to within a hundredth of one percent.", "shot": "ledger-overlay" } ] },
+    { "id": "history", "title": "Four thousand days", "lines": [
+      { "id": "hist-1", "text": "These are the last thousand days of the tank, census by census.", "shot": "census-overlay" },
+      { "id": "hist-2", "text": "Each colour is a lineage, each band the rise and fall of its numbers.", "shot": "census-overlay" },
+      { "id": "hist-3", "text": "Plagues came. Predators boomed and crashed.", "shot": "predator" },
+      { "id": "hist-4", "text": "Once, a bug let a disease outlive its hosts, and the tank collapsed.", "shot": "empty-dark" },
+      { "id": "hist-5", "text": "It was found, written down, fixed, and the tank was restored.", "shot": "glide-reef" } ] },
+    { "id": "lab", "title": "Everything is an experiment", "lines": [
+      { "id": "lab-1", "text": "Every claim here is an experiment.", "shot": "split-twin" },
+      { "id": "lab-2", "text": "Each test runs twice from the same tank: once as it is, and once with one thing taken away.", "shot": "split-twin" },
+      { "id": "lab-3", "text": "Only the difference counts.", "shot": "closeup-novel" },
+      { "id": "lab-4", "text": "Every attempt goes into a lab notebook, and the failures stay in it, because that is how science works.", "shot": "notebook-overlay" } ] },
+    { "id": "habitats", "title": "A growing world", "lines": [
+      { "id": "hab-1", "text": "The world is growing.", "shot": "pullback" },
+      { "id": "hab-2", "text": "A second tank, the young reef, has three habitats: an open-sand lagoon, the rock crest, and the back reef where the pumps run.", "shot": "habitat-pan" },
+      { "id": "hab-3", "text": "Storms surge through it.", "shot": "pump-flow" },
+      { "id": "hab-4", "text": "The moon waxes and wanes, and the corals spawn a few nights after it is full.", "shot": "night" } ] },
+    { "id": "machine", "title": "", "lines": [
+      { "id": "mach-1", "text": "All of it runs on one small computer at home, around the clock, a few days of reef life every hour.", "shot": "wide-side" },
+      { "id": "mach-2", "text": "Two weeks of nights went into it, and more than twenty thousand lines of code.", "shot": "tank-orbit" } ] },
+    { "id": "yours", "title": "This one is yours", "lines": [
+      { "id": "yours-1", "text": "And this tank is yours. It is being simulated right now, inside your own browser.", "shot": "glide-reef" },
+      { "id": "yours-2", "text": "The animals are new. Their story has not been written yet.", "shot": "follow-fish" },
+      { "id": "yours-3", "text": "Leave it running, and see what evolution makes of it.", "shot": "final-pullback" } ] }
+  ]
+}

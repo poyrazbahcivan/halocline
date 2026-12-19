@@ -1,0 +1,72 @@
+{
+ "_why": "60-second pitch (2026-12-19). Hook in the first 3 s (a creature nobody designed), the reveal by 8 s, the turn to rigour by 30 s, one takeaway (a real evolving ecosystem you can check), a clear next step. ~120 words, captions burned in for sound-off viewing. Sources: NatWest 60-second pitch guide (about 150 words); CapCut short-form arc (turn by halfway); Typecast demo script (one takeaway, clear next step); Shift4Shop (captions in sync, readable).",
+ "voice": "bf_emma",
+ "speed": 0.95,
+ "lead_in": 0.7,
+ "line_gap": 0.8,
+ "chapter_gap": 0.8,
+ "tail": 6.0,
+ "chapters": [
+  {
+   "id": "pitch",
+   "title": "",
+   "lines": [
+    {
+     "id": "p1",
+     "text": "Nobody designed this animal.",
+     "shot": "closeup-novel"
+    },
+    {
+     "id": "p2",
+     "text": "It evolved, from its own genome, in a living reef that has been running for over four thousand days.",
+     "shot": "pullback"
+    },
+    {
+     "id": "p3",
+     "text": "Water, light and chemistry come from physics, and every gram of nitrogen is accounted for.",
+     "shot": "pump-flow"
+    },
+    {
+     "id": "p4",
+     "text": "Each animal grows its own body and its own brain. Nothing is animated.",
+     "shot": "organ-tour"
+    },
+    {
+     "id": "p5",
+     "text": "Predators, plagues and new species have all emerged on their own.",
+     "shot": "predator"
+    },
+    {
+     "id": "p5b",
+     "text": "Today it holds more than ten thousand animals, in a hundred and seventeen generations.",
+     "shot": "stats-overlay"
+    },
+    {
+     "id": "p6",
+     "text": "And every claim is tested, in a public lab notebook, failures included.",
+     "shot": "notebook-overlay"
+    },
+    {
+     "id": "p7",
+     "text": "Any result can be rerun and checked, bit for bit.",
+     "shot": "reproduce-overlay"
+    },
+    {
+     "id": "p8",
+     "text": "One student built it, on one small computer at home.",
+     "shot": "tank-orbit"
+    },
+    {
+     "id": "p8b",
+     "text": "It works as a living exhibit, a classroom lab, or a research tool.",
+     "shot": "school"
+    },
+    {
+     "id": "p9",
+     "text": "It is running right now. Come and watch it evolve.",
+     "shot": "final-pullback"
+    }
+   ]
+  }
+ ]
+}

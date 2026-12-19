@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Halocline: a short film (renderer)</title>
+<style>
+@font-face{font-family:Geist;src:url(docs/fonts/Geist-Regular.ttf);font-weight:400}
+@font-face{font-family:Geist;src:url(docs/fonts/Geist-Medium.ttf);font-weight:500}
+@font-face{font-family:Geist;src:url(docs/fonts/Geist-Bold.ttf);font-weight:700}
+@font-face{font-family:Geist;src:url(docs/fonts/Geist-ExtraBold.ttf);font-weight:800}
+@font-face{font-family:"JetBrains Mono";src:url(docs/fonts/JetBrainsMono-Regular.ttf);font-weight:400}
+@font-face{font-family:"JetBrains Mono";src:url(docs/fonts/JetBrainsMono-SemiBold.ttf);font-weight:600}
+:root{--ink:#e9f2f0;--mute:rgba(233,242,240,.72);--teal:#7fcfc4;--cool:#8fc1d8}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#000;font-family:Geist,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+iframe{position:absolute;inset:0;width:1920px;height:1080px;border:0;transition:none}
+.layer{position:absolute;inset:0;pointer-events:none}
+#fade{background:#000;opacity:1}
+.grad{background:linear-gradient(100deg,#f1faf8 0%,#bfe6ee 38%,#7fd0de 72%,#4fb0c8 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+#lead{display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0}
+#lead .k{font:600 15px "JetBrains Mono",monospace;letter-spacing:.42em;color:var(--mute);margin-bottom:26px}
+#lead h1{font-weight:800;font-size:150px;letter-spacing:-.035em;margin:0;line-height:1}
+#lead p{font-weight:400;font-size:30px;color:var(--mute);margin:26px 0 0}
+#lead,#chap,#end{text-shadow:0 2px 30px rgba(0,0,0,.35)}
+#chap{left:120px;bottom:210px;top:auto;right:auto;opacity:0}
+#chap .n{font:600 14px "JetBrains Mono",monospace;letter-spacing:.34em;color:var(--teal);margin-bottom:14px}
+#chap h2{font-weight:700;font-size:66px;letter-spacing:-.02em;margin:0;line-height:1.05}
+#sub{left:0;right:0;bottom:76px;top:auto;display:flex;justify-content:center}
+#sub .box{font-weight:500;font-size:38px;line-height:1.32;text-align:center;letter-spacing:-.005em;color:#f4f8f7;
+  text-shadow:0 0 2px rgba(0,0,0,.9),0 2px 10px rgba(0,0,0,.75),0 0 28px rgba(0,0,0,.45);opacity:0;max-width:1300px}
+#tag{left:72px;top:64px;right:auto;bottom:auto;opacity:0}
+#tag .a{font-weight:600;font-size:26px;letter-spacing:-.005em;text-shadow:0 1px 12px rgba(0,0,0,.6)}
+#tag .b{font:400 16px "JetBrains Mono",monospace;color:var(--mute);margin-top:6px;text-shadow:0 1px 10px rgba(0,0,0,.7)}
+.card{position:absolute;background:linear-gradient(160deg,rgba(10,24,30,.84),rgba(5,11,14,.80));border:1px solid rgba(160,210,220,.18);border-radius:22px;
+  box-shadow:0 30px 80px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.3);padding:34px 38px;opacity:0;backdrop-filter:blur(6px)}
+.card .h{font:600 14px "JetBrains Mono",monospace;letter-spacing:.3em;color:var(--teal);text-transform:uppercase;margin-bottom:12px}
+.card .t{font-weight:700;font-size:34px;letter-spacing:-.015em;margin-bottom:6px}
+.card .s{font-size:19px;color:var(--mute);line-height:1.45}
+.mono{font-family:"JetBrains Mono",monospace}
+#census{left:120px;right:120px;top:120px;height:600px}
+#census canvas{width:100%;height:480px;display:block;margin-top:16px}
+#exp{right:110px;top:120px;width:760px}
+#exp canvas{width:760px;height:330px;display:block;margin:18px 0 10px}
+#nb{right:110px;top:110px;width:820px;height:640px;overflow:hidden}
+#nb .row{display:grid;grid-template-columns:64px 1fr 120px;gap:14px;align-items:baseline;font-size:20px;padding:9px 0;border-bottom:1px solid rgba(160,210,220,.08)}
+#nb .row .n{font:600 16px "JetBrains Mono",monospace;color:var(--mute)}
+#nb .chip{font:600 13px "JetBrains Mono",monospace;letter-spacing:.12em;text-transform:uppercase;padding:4px 10px;border-radius:999px;justify-self:end}
+#nb .list{position:relative}
+#ledger{right:120px;top:150px;width:640px}
+#ledger .rows{margin-top:20px;font:400 21px "JetBrains Mono",monospace;line-height:2}
+#ledger .rows span{color:#a9cc8d}
+#brain{right:90px;top:100px;width:700px;height:560px}
+#brain canvas{width:700px;height:470px;display:block;margin-top:10px}
+#stats{left:50%;top:50%;transform:translate(-50%,-62%);display:flex;gap:90px;padding:46px 70px}
+#stats div{text-align:center}#stats b{display:block;font:600 84px "JetBrains Mono",monospace;letter-spacing:-.02em;color:#f1faf8}
+#stats i{font-style:normal;font:500 16px "JetBrains Mono",monospace;letter-spacing:.26em;text-transform:uppercase;color:var(--mute)}
+#repro{right:110px;top:130px;width:760px}
+#repro .rows{margin-top:20px;font-size:19px;line-height:1.9}
+#repro .r{display:grid;grid-template-columns:150px 1fr 90px}#repro .ok{color:#a9cc8d;text-align:right}
+#lens{right:90px;bottom:220px;top:auto;width:420px;padding:22px 26px}
+#lens .bar{height:12px;border-radius:6px;margin:14px 0 8px}
+#lens .ends{display:flex;justify-content:space-between;font:400 15px "JetBrains Mono",monospace;color:var(--mute)}
+#end{display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;background:rgba(3,7,9,.55)}
+#end h1{font-weight:800;font-size:132px;letter-spacing:-.035em;margin:0}
+#end .stats{display:flex;gap:70px;margin:44px 0 34px}
+#end .stats div{text-align:center}
+#end .stats b{display:block;font:600 46px "JetBrains Mono",monospace;color:var(--ink)}
+#end .stats i{font-style:normal;font:500 14px "JetBrains Mono",monospace;letter-spacing:.24em;color:var(--mute);text-transform:uppercase}
+#end .url{font:600 30px "JetBrains Mono",monospace;color:var(--teal)}
+#end .cred{font-size:18px;color:var(--mute);margin-top:22px}
+</style></head>
+<body>
+<iframe id="scene" src="about:blank"></iframe>
+<div class="layer" id="grade"></div>
+<div class="layer" id="tag"><div class="a"></div><div class="b"></div></div>
+<div class="layer" id="chap"><div class="n"></div><h2 class="grad"></h2></div>
+<div class="card" id="census"><div class="h">Census, every few days</div><div class="t">The last thousand days</div><div class="s">Each colour is one lineage; the height of its band is the number of animals alive in it.</div><canvas></canvas></div>
+<div class="card" id="exp"><div class="h"></div><div class="t"></div><div class="s"></div><canvas></canvas><div class="s mono" id="expnote"></div></div>
+<div class="card" id="nb"><div class="h">Lab notebook</div><div class="t" id="nbt"></div><div class="s" id="nbs"></div><div class="list"></div></div>
+<div class="card" id="ledger"><div class="h">Mass balance</div><div class="t">The books balance</div><div class="s">Every process in the tank moves nitrogen and phosphorus from one pool to another. Nothing appears or disappears.</div><div class="rows"></div></div>
+<div class="card" id="brain"><div class="h">Nervous system</div><div class="t" id="brt"></div><div class="s" id="brs"></div><canvas></canvas></div>
+<div class="card" id="stats"></div>
+<div class="card" id="repro"></div>
+<div class="card" id="lens"><div class="h" id="lensh"></div><div class="bar" id="lensbar"></div><div class="ends"><span id="lenslo"></span><span id="lenshi"></span></div></div>
+<div class="layer" id="sub"><div class="box"></div></div>
+<div class="layer" id="lead"><div class="k">A FILM ABOUT AN EVOLVING REEF</div><h1 class="grad">Halocline</h1><p>A sea that writes itself.</p></div>
+<div class="layer" id="end"><h1 class="grad">Halocline</h1><div class="stats"></div><div class="url">hc.poyraz.us</div><div class="cred">Simulation, narration and score all made on one home computer.</div></div>
+<div class="layer" id="fade"></div>
+<script type="module" src="js/film.js"></script>
+</body></html>
