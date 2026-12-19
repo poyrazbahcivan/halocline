@@ -26,23 +26,23 @@ const docs = DOCS.filter(([src]) => existsSync(join(ROOT, src))).map(([src, dst,
   copyFileSync(join(ROOT, src), join(ROOT, 'site/media', dst));
   let pages = 0; try { pages = +(execSync(`pdfinfo "${join(ROOT, src)}"`).toString().match(/Pages:\s+(\d+)/) || [])[1] || 0; } catch {}
   const kb = Math.round(statSync(join(ROOT, src)).size / 1024);
-  return `<a class="btn" href="media/${dst}">${name} · PDF</a> <small class="faint">${what}${pages ? ` · ${pages} pages` : ''} · ${kb} KB</small><br>`; });
+  return `<a class="btn" href="media/${dst}">${name} · PDF</a> <small class="faint">${what}${pages ? ` · ${pages} page${pages === 1 ? '' : 's'}` : ''} · ${kb} KB</small><br>`; });
 const docsBlock = docs.length ? `<h2>Documents</h2><p style="line-height:2.6">${docs.join('')}</p>` : '';
 writeFileSync(join(ROOT, 'site/press.html'), head('Press kit · Halocline', one, 'press') + `
 <main class="pmain"><div class="prose"><p class="eyebrow">Press kit</p><h1 class="ph1">Halocline, in brief</h1>
-<div class="filmbox"><video controls preload="metadata" poster="media/film-poster.jpg" src="media/film-720.mp4"></video></div>
+<div class="filmbox"><video controls playsinline preload="metadata" poster="media/film-poster.jpg" src="media/film-720.mp4"></video></div>
 <p class="faint small">Halocline: a short film (3 min 24 s). Footage recorded from the simulation; narration and score generated on the same machine. <a href="media/film-720.mp4" download>Download MP4</a></p>
 <h2>One sentence</h2><p>${one}</p>
 <h2>One paragraph</h2><p>${para}</p>
 <h2>Facts</h2><div class="kv4" style="margin:8px 0 6px"><div><b>${fmt(T.day)}</b><small>simulated days</small></div><div><b>${T.gen}</b><small>generations</small></div><div><b>${fmt(T.animals)}</b><small>animals alive</small></div><div><b>${S.species.length}</b><small>living lineages</small></div><div><b>${fmt(C.loc)}</b><small>lines of code</small></div><div><b>${C.commits}</b><small>commits</small></div><div><b>${S.lab.total}</b><small>lab notebook entries</small></div><div><b>0.01 %</b><small>max internal N, P imbalance</small></div></div>
-<h2>Stills</h2></div><div class="stills">${stills.map(f => `<a href="media/stills/${f}" download><img src="media/stills/${f}" alt="Halocline tank still" loading="lazy"></a>`).join('')}</div><div class="prose">
+<h2>Stills</h2></div><div class="stills">${stills.map((f, i) => `<a href="media/stills/${f}" download><img src="media/stills/${f}" width="1280" height="720" alt="Halocline tank still ${i + 1} (download)" loading="lazy"></a>`).join('')}</div><div class="prose">
 <p class="faint small">1280 x 720, free to use with credit "Halocline / Poyraz". Click to download.</p>
 ${docsBlock}<h2>Embed a live tank</h2><p>One line puts a tank on any page. It is simulated in the visitor's browser; nothing is tracked.</p><pre><code>${embedCode.replace(/</g, '&lt;')}</code></pre>
-<h2>Mark</h2><p><img src="media/favicon.svg" width="64" height="64" alt="Halocline mark" style="vertical-align:middle;margin-right:14px"> <a href="media/favicon.svg" download>SVG</a> · type: JetBrains Mono italic · ink #dfe8e6 on deep water #05090b.</p>
+<h2>Mark</h2><p><img src="media/favicon.svg" width="64" height="64" alt="Halocline mark" style="vertical-align:middle;margin-right:14px"> <a href="media/favicon.svg" download>SVG</a> · type: Geist and JetBrains Mono · ink #dfe8e6 on deep water #05090b.</p>
 <h2>Contact</h2><p>Poyraz, electrical and computer engineering: <a href="https://poyraz.us">poyraz.us</a>. Commissions: <a href="work.html">work with me</a>.</p></div></main>` + foot);
 writeFileSync(join(ROOT, 'site/embed.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Halocline · live tank</title>
 <style>html,body{margin:0;height:100%;background:#04080a;overflow:hidden;font-family:system-ui,sans-serif}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-a{position:absolute;left:12px;bottom:10px;z-index:2;color:#dfe8e6;font:14px Georgia,serif;text-decoration:none;opacity:.78;text-shadow:0 1px 6px #000}a:hover{opacity:1}</style></head>
+a{position:absolute;left:12px;bottom:10px;z-index:2;color:#dfe8e6;font:14px Geist,system-ui,sans-serif;text-decoration:none;opacity:.86;text-shadow:0 1px 6px #000;padding:14px 4px;margin:-14px -4px}a:hover,a:focus-visible{opacity:1}</style></head>
 <body><iframe src="tank/showcase.html?embed&lite" title="A live Halocline tank" allow="fullscreen"></iframe><a href="${BASE}" target="_blank" rel="noopener">Halocline · an evolving reef ↗</a></body></html>`);
 writeFileSync(join(ROOT, 'site/api.html'), head('Open data · Halocline', 'Read-only JSON feeds of the real Halocline tank.', '') + `
 <main class="pmain"><div class="prose"><p class="eyebrow">Open data</p><h1 class="ph1">Read the tank</h1>

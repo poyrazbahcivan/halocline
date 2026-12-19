@@ -8,7 +8,8 @@
 <meta name="theme-color" content="#05090b">
 <meta property="og:title" content="Halocline · a sea that writes itself">
 <meta property="og:description" content="An evolving reef ecosystem: bodies grown from genomes, brains evolved, chemistry conserved. 4,000+ days and counting.">
-<meta property="og:image" content="media/og.jpg">
+<meta property="og:image" content="https://hc.poyraz.us/media/og.jpg">
+<meta property="og:url" content="https://hc.poyraz.us/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="media/favicon.svg" type="image/svg+xml">
@@ -36,8 +37,11 @@
     <video id="reel" muted loop playsinline preload="metadata" poster="media/poster.jpg" aria-label="Recorded footage of the real tank"></video>
     <iframe id="tank" title="A live Halocline tank, simulated in your browser" allow="fullscreen; autoplay" hidden></iframe>
     <div class="tankveil"></div>
-    <button id="golive" class="pill tankpill" hidden>Run a live tank in your browser</button>
-    <p id="tanklabel" class="tanklabel"></p>
+    <div class="tankctl">
+      <button id="golive" class="pill tankpill" hidden>Run a live tank in your browser</button>
+      <p id="tanklabel" class="tanklabel"></p>
+    </div>
+    <button id="motion" class="pill motion" aria-pressed="false">Pause motion</button>
   </div>
   <div class="herocopy">
     <p class="eyebrow">An evolving reef, simulated from first principles</p>
@@ -109,7 +113,7 @@
     <figure class="vis wide" id="vis-lab">
       <div class="tests" id="tests"></div>
       <div class="real" id="real" hidden></div>
-      <div class="term nbterm"><div class="tbar"><i></i><i></i><i></i><span>lab notebook</span></div><div class="nbbar"><div class="chips" id="nbchips" role="tablist" aria-label="Filter the lab notebook"></div><input id="nbq" type="search" placeholder="Search the notebook" aria-label="Search the lab notebook"></div>
+      <div class="term nbterm"><div class="tbar"><i></i><i></i><i></i><span>lab notebook</span></div><div class="nbbar"><div class="chips" id="nbchips" role="group" aria-label="Filter the lab notebook"></div><input id="nbq" type="search" placeholder="Search the notebook…" aria-label="Search the lab notebook" autocomplete="off" spellcheck="false"></div>
       <ol class="nb" id="nb" reversed></ol></div>
     </figure>
   </section>
@@ -150,7 +154,7 @@
     <div><h3>Made by</h3><p><a href="https://poyraz.us">Poyraz</a>, electrical and computer engineering. Designed, built and run on a home server.</p></div>
     <div><h3>More</h3><p><a href="species/">Field guide</a> · <a href="gazette.html">Gazette</a> · <a href="press.html">Press kit</a> · <a href="api.html">Open data</a> · <a href="ambient.html">Ambient app</a> · <a href="reproduce.html">Reproduce this</a> · <a href="tests.html">Experiments</a> · <a href="work.html">Work with me</a></p></div>
     <div><h3>Under the hood</h3><p class="faint" id="footstack"></p></div>
-    <div><h3>Credits</h3><p class="faint">Narration voice: Kokoro-82M (Apache-2.0), generated on the same machine. Type: IBM Plex. Ambient score generated live in your browser.</p></div>
+    <div><h3>Credits</h3><p class="faint">Narration voice: Kokoro-82M (Apache-2.0), generated on the same machine. Type: Geist and JetBrains Mono. Ambient score generated live in your browser.</p></div>
   </div>
   <p class="faint small" id="built"></p>
 </footer>

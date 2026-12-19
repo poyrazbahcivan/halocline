@@ -7,7 +7,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const fmt = (v, d = 0) => v == null ? '–' : (+v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DPR = Math.min(2, devicePixelRatio || 1);
-const KIND = { pass: ['passed', '#a9cc8d'], fail: ['failed', '#e8ab84'], bug: ['bug fixed', '#e3b3c8'], finding: ['finding', '#8fc1d8'], partial: ['partial', '#e7d48c'], open: ['open', '#c8a2e0'], abandoned: ['abandoned', 'rgba(223,232,230,.5)'] };
+const KIND = { pass: ['passed', '#a9cc8d'], fail: ['failed', '#e8ab84'], bug: ['bug fixed', '#e3b3c8'], finding: ['finding', '#8fc1d8'], partial: ['partial', '#e7d48c'], open: ['open', '#c8a2e0'], abandoned: ['abandoned', 'rgba(223,232,230,.62)'] };
 const CH = [['intro', 'Halocline', '#hero'], ['box', 'The box'], ['bodies', 'Bodies'], ['minds', 'Minds'], ['chemistry', 'Chemistry'], ['history', 'History'], ['lab', 'The lab'], ['habitats', 'Habitats'], ['machine', 'Machine'], ['yours', 'Yours']];
 
 const [S, N] = await Promise.all([fetch('data/story.json').then(r => r.json()), fetch('data/narration.json').then(r => r.json())]);
@@ -115,21 +115,33 @@ const startLive = () => {
   setTimeout(() => tankF.classList.add('ready'), 9000);   // the tank reports after ~10 s; reveal anyway once it has had time to render
 };
 const playReel = () => { reel.src = matchMedia('(max-width: 760px)').matches ? 'media/reel-540.mp4' : 'media/reel-720.mp4'; reel.play().catch(() => {}); label.textContent = 'Recorded footage of the real tank'; };
-if (!gl2) { playReel(); label.textContent = 'Recorded footage of the real tank · live tank needs WebGL2'; }
+// reduced motion: nothing moves until the visitor asks (the poster stays; "Play motion" or "Run a live tank" starts it)
+if (reduced) { $('#golive').hidden = !gl2; label.textContent = 'A still of the real tank'; }
+else if (!gl2) { playReel(); label.textContent = 'Recorded footage of the real tank · live tank needs WebGL2'; }
 else if (weak) { playReel(); $('#golive').hidden = false; }
 else startLive();
 $('#golive').addEventListener('click', startLive);
 // pause the tank while the hero is off screen (it shares the page's main thread), resume when it returns
-new IntersectionObserver(es => { const vis = es[0].isIntersecting; tankF.contentWindow?.postMessage({ haloclineCmd: vis ? 'play' : 'pause' }, '*'); vis ? reel.src && !reel.hidden && reel.play().catch(() => {}) : reel.pause(); }, { threshold: 0.02 }).observe($('#hero'));
+// the hero's motion can be paused by the visitor (WCAG 2.2.2); reduced-motion visitors start paused
+const motion = $('#motion'); let still = reduced;
+const setMotion = v => {
+  still = v; motion.setAttribute('aria-pressed', v); motion.textContent = v ? 'Play motion' : 'Pause motion';
+  if (!v && tankF.hidden && !reel.src) { if (gl2 && !weak) startLive(); else playReel(); }
+  tankF.contentWindow?.postMessage({ haloclineCmd: v ? 'pause' : 'play' }, '*'); v ? reel.pause() : reel.src && !reel.hidden && reel.play().catch(() => {});
+};
+setMotion(still);
+motion.addEventListener('click', () => setMotion(!still));
+$('#golive').addEventListener('click', () => setMotion(false));
+new IntersectionObserver(es => { const vis = es[0].isIntersecting && !still; tankF.contentWindow?.postMessage({ haloclineCmd: vis ? 'play' : 'pause' }, '*'); vis ? reel.src && !reel.hidden && reel.play().catch(() => {}) : reel.pause(); }, { threshold: 0.02 }).observe($('#hero'));
 // the tank in the hero is the visitor's own; it reports its numbers to the page
 const mine = {};
 addEventListener('message', e => {
   const d = e.data; if (!d || !d.halocline) return;
-  Object.assign(mine, d);
+  Object.assign(mine, d); if (still) tankF.contentWindow?.postMessage({ haloclineCmd: 'pause' }, '*');
   $('#m-day').textContent = fmt(d.day, 1); $('#m-fish').textContent = fmt(d.fish); $('#m-sp').textContent = fmt(d.species); $('#m-gen').textContent = fmt(d.gen);
 });
 const watch = () => { document.body.classList.add('watching'); scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); };
-$('#gotank').addEventListener('click', () => { if (tankF.hidden) startLive(); watch(); });
+$('#gotank').addEventListener('click', () => { if (tankF.hidden) startLive(); setMotion(false); watch(); });
 $('#fulltank').addEventListener('click', () => $('#tank').requestFullscreen?.());
 addEventListener('scroll', () => { if (scrollY > 80) document.body.classList.remove('watching'); }, { passive: true });
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('watching')) document.body.classList.remove('watching'); });   // watch mode: Esc brings the text back
@@ -358,7 +370,7 @@ ${pr && +pr.model < 0.7 ? '<p class="rnote">It photosynthesises like a sandy ree
   const chips = $('#nbchips'), list = $('#nb'), q = $('#nbq');
   let filt = 'all';
   const kinds = ['all', ...Object.keys(S.lab.kinds)];
-  chips.innerHTML = kinds.map(k => `<button role="tab" data-k="${k}" class="${k === 'all' ? 'on' : ''}">${k === 'all' ? 'all' : KIND[k]?.[0] || k}</button>`).join('');
+  chips.innerHTML = kinds.map(k => `<button type="button" aria-pressed="${k === 'all'}" data-k="${k}" class="${k === 'all' ? 'on' : ''}">${k === 'all' ? 'all' : KIND[k]?.[0] || k}</button>`).join('');
   const render = () => {
     const s = q.value.trim().toLowerCase();
     list.innerHTML = [...S.lab.notebook].reverse().filter(e => (filt === 'all' || e.kind === filt) && (!s || (e.title + e.text + e.verdict).toLowerCase().includes(s))).map(e => {
@@ -366,7 +378,7 @@ ${pr && +pr.model < 0.7 ? '<p class="rnote">It photosynthesises like a sandy ree
       return `<li><details><summary><span class="n">${e.n}</span><span class="t">${esc(e.title)}</span><span class="k" style="color:${col};border-color:${col}66">${lab}</span></summary><p>${esc(e.text)}<em>${esc(e.verdict)} · ${esc(e.date)}</em></p></details></li>`;
     }).join('') || '<li style="padding:14px;color:var(--faint)">No entries match.</li>';
   };
-  chips.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filt = b.dataset.k; $$('button', chips).forEach(x => x.classList.toggle('on', x === b)); render(); });
+  chips.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filt = b.dataset.k; $$('button', chips).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); render(); });
   q.addEventListener('input', render); render();
 });
 
@@ -409,3 +421,9 @@ addEventListener('keydown', e => {
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   else if (!d.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
 });
+// dialogs hand keyboard focus back to whatever opened them when they close
+for (const d of [$('#notes'), $('#filmsheet')]) {
+  let opener = null;
+  d.addEventListener('focusin', e => { if (!opener && e.relatedTarget && !d.contains(e.relatedTarget)) opener = e.relatedTarget; });
+  new MutationObserver(() => { if (d.hidden && opener) { opener.focus({ preventScroll: true }); opener = null; } }).observe(d, { attributes: true, attributeFilter: ['hidden'] });
+}

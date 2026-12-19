@@ -2,9 +2,10 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Halocline Ambient · your own evolving reef</title>
 <meta name="description" content="A living reef for your TV, monitor or wall. It is simulated on this device from physics, chemistry and genomes, and keeps evolving every time you open it.">
-<meta name="theme-color" content="#05090b"><link rel="manifest" href="ambient.webmanifest">
+<meta name="theme-color" content="#05090b"><meta property="og:title" content="Halocline Ambient · your own evolving reef"><meta property="og:description" content="A living reef for your TV, monitor or wall, simulated on this device from physics, chemistry and genomes."><meta property="og:image" content="https://hc.poyraz.us/media/og.jpg"><meta name="twitter:card" content="summary_large_image"><link rel="manifest" href="ambient.webmanifest">
 <link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="media/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 html,body{margin:0;height:100%;background:#05090b;color:#dfe8e6;font:15px/1.5 "Geist",system-ui,sans-serif;overflow:hidden}
@@ -18,6 +19,9 @@ body.idle .hud,body.idle .tools{opacity:0;pointer-events:none}
 .tools{position:fixed;right:24px;bottom:22px;display:flex;gap:10px;transition:opacity .8s;z-index:2}
 button,a.b{font:500 13px "Geist";color:#bfe6ee;background:rgba(6,12,15,.6);backdrop-filter:blur(8px);border:1px solid rgba(127,208,222,.4);border-radius:30px;padding:9px 16px;cursor:pointer;text-decoration:none}
 button:hover,a.b:hover{border-color:#7fd0de;box-shadow:0 0 24px -8px rgba(127,208,222,.6)}
+:focus-visible{outline:2px solid #8fc1d8;outline-offset:3px}
+@media (pointer:coarse){button,a.b{min-height:44px;display:inline-flex;align-items:center}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 button.primary{background:linear-gradient(135deg,#bdeef5,#7fd0de);color:#03141a;border-color:transparent}
 .intro{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(13,38,48,.85),rgba(5,9,11,.96));z-index:3;transition:opacity 1s}
 .intro.gone{opacity:0;pointer-events:none}
@@ -34,7 +38,7 @@ button.primary{background:linear-gradient(135deg,#bdeef5,#7fd0de);color:#03141a;
   <button class="primary" id="go">Start the reef</button>
   <p class="k">F full screen · I info · install it from your browser menu to keep it as an app</p>
 </div></div>
-<div class="hud"><div class="mark"><img src="media/favicon.svg" alt="">Halocline</div><small id="stat">your reef · simulated here</small></div>
+<div class="hud"><div class="mark"><img src="media/favicon.svg" width="22" height="22" alt="">Halocline</div><small id="stat">your reef · simulated here</small></div>
 <div class="tools"><button id="fs">Full screen</button><a class="b" href="index.html">The story</a></div>
 <script>
 const $ = s => document.querySelector(s);

@@ -44,14 +44,14 @@ writeFileSync(join(ROOT, 'site/data/gazette.json'), JSON.stringify(ed));
 const lead = stories[0];
 writeFileSync(join(ROOT, 'site/gazette.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Halocline Gazette · day ${fmt(ed.day)}</title><meta name="description" content="${esc(lead.h)}. News from an evolving reef, written by the data.">
-<meta property="og:title" content="The Halocline Gazette · day ${fmt(ed.day)}"><meta property="og:description" content="${esc(lead.h)}"><meta property="og:image" content="media/og.jpg"><meta name="theme-color" content="#05090b">
-<link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<meta property="og:title" content="The Halocline Gazette · day ${fmt(ed.day)}"><meta property="og:description" content="${esc(lead.h)}"><meta property="og:image" content="https://hc.poyraz.us/media/og.jpg"><meta name="theme-color" content="#05090b">
+<link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="css/pages.css"></head><body class="page">
 <header class="solid"><a class="mark" href="./"><i></i>Halocline</a><nav class="pnav"><a href="./#ch-bodies">The story</a><a href="species/">Field guide</a><a href="gazette.html" class="on">Gazette</a><a href="press.html">Press</a></nav></header>
 <main class="pmain"><p class="eyebrow">News from the reef, written by the data</p><h1 class="ph1">The Halocline Gazette</h1>
 <div class="masthead"><span>Day ${fmt(ed.day)} · generation ${ed.gen}</span><span>covering days ${fmt(ed.from)} to ${fmt(ed.day)}</span><span>${fmt(ed.animals)} animals · ${ed.species} lineages</span></div>
-${process.argv.includes('--audio') ? '<p><audio controls preload="none" src="media/gazette.m4a" style="width:100%;max-width:520px"></audio></p>' : ''}
-<div class="gz">${stories.map(s => `<article><p class="k">${s.k}</p><h3>${esc(s.h)}</h3><p>${esc(s.p)}</p></article>`).join('')}</div>
+${process.argv.includes('--audio') ? '<p><audio controls preload="none" src="media/gazette.m4a" aria-label="Listen to this edition" style="width:100%;max-width:520px"></audio></p>' : ''}
+<h2 class="sr">This edition</h2><div class="gz">${stories.map(s => `<article><p class="k">${s.k}</p><h3>${esc(s.h)}</h3><p>${esc(s.p)}</p></article>`).join('')}</div>
 <p class="faint small">Every line on this page is computed from the tank's last save by tools/gazette.mjs. Nothing is written by hand.</p></main></body></html>`);
 console.log('gazette: day', ed.day, '·', stories.length, 'stories ·', lead.h);
 if (process.argv.includes('--audio')) {

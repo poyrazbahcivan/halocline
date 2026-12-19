@@ -22,7 +22,7 @@ random-number generator) into one number. Your two runs must agree bit for bit. 
 numbers our server computed.</p>
 <div class="rgo"><button class="btn primary" id="go" disabled>Loading engine…</button><small id="est"></small></div>
 <div class="term rp"><div class="tbar"><i></i><i></i><i></i><span>reproduce · seed 4127</span></div><div class="rbar"><i id="bar"></i></div><pre id="out"><span class="dim">Waiting to start.</span></pre></div>
-<p class="verdict" id="verdict"></p>
+<p class="verdict" id="verdict" role="status" aria-live="polite"></p>
 <h2>Why a browser can differ from a server</h2>
 <p>A single different bit anywhere spreads through the whole tank within a few hundred steps, so a digest is an
 unforgiving test. When we built this page, we found that Chrome 159 and Node 22, both running Google's V8 engine,
