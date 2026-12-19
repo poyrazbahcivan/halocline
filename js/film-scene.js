@@ -76,6 +76,8 @@ function solveView(T, yaw0, pitch0, dist0, spread = 1.2) {
     // backdrop: rock just behind the subject fills a close-up with magnified stone; prefer open water behind it
     const dx = T[0] - e[0], dy = T[1] - e[1], dz = T[2] - e[2], dl = Math.hypot(dx, dy, dz) || 1;
     let back = 0; for (const k of [0.12, 0.25, 0.4]) if (R.depth(T[0] + dx / dl * k, T[1] + dy / dl * k, T[2] + dz / dl * k, 0) >= 0) back += 0.4 / k;
+    // ... and the tank wall close behind it: past the glass the frame turns into the dark room
+    for (const k of [0.25, 0.5, 0.8]) { const q = [T[0] + dx / dl * k, T[1] + dy / dl * k, T[2] + dz / dl * k]; if (q[0] < 0 || q[0] > LX || q[2] < 0 || q[2] > LZ) back += 0.3 / k; }
     const sc = occlusion(e, T) * 4 + Math.abs(yaw - yaw0) * 0.8 + Math.abs(dp) + (1 - df) * 2 + back * 1.5;
     if (sc < bs) { bs = sc; best = { yaw, pitch, dist, sc }; }
   }
