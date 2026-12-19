@@ -102,8 +102,8 @@ Over a 3-day audit with three coupled sections and nutrient pulses the internal 
 $<0.001\,\%$ for P.
 
 \paragraph{Golden digests.} Performance work must leave every step bit-identical. A pinned snapshot is advanced and
-hashed; the digest must match before and after a change. V8-level optimisation (fixed object shapes instead of
-dictionary-mode objects, typed arrays, a perception phase) raised throughput from about 29 to about 80 simulated days
+hashed; the digest must match before and after a change. V8-level optimisation (objects built whole instead of key by key, one hidden class for every animal, struct-of-arrays
+neighbour copies for perception, exact replicas of \texttt{Math.hypot}) raised throughput from about 29 to about 80 simulated days
 per hour at 520 animals with the digest unchanged.
 
 \paragraph{Emergence suite.} Nine tests (Table~\ref{tab:emerge}) each fork the same evolved tank into a treatment and
@@ -111,7 +111,7 @@ a control that removes one causal pressure, run 150 days, and are scored by a ru
 passes when at least three of five seeds pass and the control does not.
 
 \paragraph{Lab notebook.} Every attempt is recorded, failures included (\fnbentries{} entries: 17 passed, 15 bugs
-found and fixed, 8 failed, 7 findings, 6 partial, 3 open, 3 abandoned).
+found and fixed, 8 failed, 7 findings, 6 partial, 2 open, 3 abandoned).
 
 \begin{table}[t]\centering\small
 \caption{Preregistered emergence tests. Seeds are scored test versus control; status as of \fbuilt{} (queue running).}\label{tab:emerge}

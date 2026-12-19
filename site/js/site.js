@@ -362,3 +362,14 @@ lazy('#vis-machine', () => {
   $('#footstack').textContent = `${fmt(C.loc)} lines of JavaScript, no frameworks or physics libraries. WebGL2 renderer, headless Node engine, ${fmt(C.commits)} commits from ${C.first} to ${C.last}.`;
 });
 $('#built').textContent = `Figures from the real tank's save of ${S.built}: day ${fmt(T.day, 1)}, generation ${T.gen}.`;
+
+// keep keyboard focus inside an open dialog (field notes, film)
+addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  const d = [$('#notes'), $('#filmsheet')].find(x => x && !x.hidden); if (!d) return;
+  const f = $$('button, [href], video, input, [tabindex]:not([tabindex="-1"])', d).filter(x => !x.disabled && x.offsetParent !== null);
+  if (!f.length) return; const first = f[0], last = f[f.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  else if (!d.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+});

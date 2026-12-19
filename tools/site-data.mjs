@@ -29,8 +29,11 @@ const SER = ['T', 'O2', 'pH', 'NO3', 'PO4', 'NH4', 'chl', 'fishN', 'fishB', 'ome
 const ix = thin(d.series.t.map((_, i) => i), 300);
 const chem = { t: ix.map(i => d.series.t[i]), keys: d.series.keys.filter(k => SER.includes(k.k)), s: Object.fromEntries(SER.filter(k => d.series.s[k]).map(k => [k, ix.map(i => d.series.s[k][i])])) };
 // lab record
-const kinds = {}; for (const e of lab.notebook) kinds[e.kind] = (kinds[e.kind] || 0) + 1;
-const notebook = lab.notebook.map(e => ({ n: e.n, date: e.date, title: e.title, verdict: e.verdict, kind: e.kind, text: e.text.length > 420 ? e.text.slice(0, 417).replace(/\s+\S*$/, '') + '…' : e.text }));
+// one entry per number: an "(update)" line replaces the entry it updates
+const byN = new Map(); for (const e of lab.notebook) if (!byN.has(e.n) || e.upd) byN.set(e.n, byN.has(e.n) && e.upd ? { ...e, title: byN.get(e.n).title } : e);
+const entries = [...byN.values()].sort((a, b) => a.n - b.n);
+const kinds = {}; for (const e of entries) kinds[e.kind] = (kinds[e.kind] || 0) + 1;
+const notebook = entries.map(e => ({ n: e.n, date: e.date, title: e.title, verdict: e.verdict, kind: e.kind, text: e.text.length > 420 ? e.text.slice(0, 417).replace(/\s+\S*$/, '') + '…' : e.text }));
 const tests = lab.tests.map(t => ({ T: t.T, name: t.name, q: t.q, stat: t.stat, ctrl: t.ctrl, verdict: t.verdict, seeds: t.seeds }));
 // code base
 const SRC = "git ls-files -- '*.js' '*.mjs' '*.html' '*.css' '*.py' '*.sh'";
@@ -47,7 +50,7 @@ const moments = [
   { t: 0, title: 'First water', text: 'A fresh tank: 17 founding lineages, a sand bed, two reef formations, a sump with skimmer and refugium.' },
   ...notebook.filter(e => ['bug', 'finding'].includes(e.kind)).slice(-8).map(e => ({ n: e.n, date: e.date, title: e.title, text: e.verdict })),
 ];
-const out = { v: 1, built: new Date().toLocaleDateString('en-CA'), tank, species, phylo: d.phylo, pop, popIds: ids, chem, brain, lab: { kinds, total: lab.notebook.length, notebook, tests }, code, moments, lh: d.lh };
+const out = { v: 1, built: new Date().toLocaleDateString('en-CA'), tank, species, phylo: d.phylo, pop, popIds: ids, chem, brain, lab: { kinds, total: entries.length, notebook, tests }, code, moments, lh: d.lh };
 mkdirSync(join(ROOT, 'site/data'), { recursive: true });
 writeFileSync(join(ROOT, 'site/data/story.json'), JSON.stringify(out));
 console.log('story.json', (JSON.stringify(out).length / 1024).toFixed(0), 'KB · day', tank.day, '· gen', tank.gen, '· species', species.length, '· notebook', out.lab.total, '· commits', code.commits, '· loc', code.loc);

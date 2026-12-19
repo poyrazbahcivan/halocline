@@ -1,0 +1,10 @@
+test,name,question,statistic,control,verdict
+"E2","Communication","Does a colour display come to carry information, so that receivers act on it?","receivers that change behaviour on seeing a display","receivers see displays shuffled between senders: same cost, no information","RUNNING"
+"E3","Schooling","Do prey evolve to group when predators are present?","share of prey with 3 or more schoolmates","all predators removed","RUNNING"
+"E4","Warning colours","Do toxic species evolve to be conspicuous (aposematism)?","correlation across species of toxicity and conspicuousness","predators cannot learn to avoid toxic prey","RUNNING"
+"E5","Cleaning symbiosis","Do some animals become cleaners that eat other animals' parasites?","animals that have cleaned others","no parasites in the tank","RUNNING"
+"E6","Shelter in stinging hosts","Do guests evolve the mucus that lets them live among stinging hosts unharmed?","share of mobile animals whose mucus a host tolerates","hosts do not sting","RUNNING"
+"E7","Alarm signals","Do kin-rich groups evolve alarm calls?","alarm signalling","offspring scattered at birth, so neighbours are not kin","RUNNING"
+"E8","Territoriality","Does defending a nest or grazing patch evolve when it pays?","rise in the aggression gene since day 0","territorial defence switched off","QUEUED"
+"E9","Parental care","Does guarding eggs evolve when eggs are eaten?","egg-guarding gene","no egg predation","QUEUED"
+"E10","Sensory drive","Does the colour of the water steer the evolution of body colour?","hue divergence, tea-coloured vs clear water","clear water (and the drift between clear-water seeds)","QUEUED"

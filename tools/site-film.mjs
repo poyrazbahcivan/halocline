@@ -47,7 +47,7 @@ const plan = [
   { ch: 'lab', clips: [[br('lab'), 1, len('lab') * 0.65], [B, 31, len('lab') * 0.35]] },
   { ch: 'habitats', clips: [[B, 40, len('habitats')]] },
   { ch: 'machine', clips: [[A, 50, len('machine')]] },
-  { ch: 'yours', clips: [[B, 80, len('yours')]] },
+  { ch: 'yours', clips: [[B, 84.5, len('yours')]] },
   { ch: 'end', clips: [[A, 6.6, 9]] },   // under a near-opaque end card
 ];
 // every clip after the first loses XF seconds to its dissolve, so pad each by XF to keep chapter timing exact

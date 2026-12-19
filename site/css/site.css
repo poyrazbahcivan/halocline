@@ -2,7 +2,7 @@
    VOICE  a field notebook kept beside a living sea: calm, exact, a little awed
    COLOUR deep water #05090b, bone ink #dfe8e6, one soft hue per quantity, lineage colours from the tank itself
    TYPE   IBM Plex Serif (italic) for names and headings, Plex Sans for prose, Plex Mono for figures */
-:root{color-scheme:dark;--bg:#05090b;--bg2:#071014;--panel:rgba(10,20,25,.72);--ink:#dfe8e6;--mute:rgba(223,232,230,.74);--faint:rgba(223,232,230,.48);--hair:rgba(223,232,230,.11);--hair2:rgba(223,232,230,.22);
+:root{color-scheme:dark;--bg:#05090b;--bg2:#071014;--panel:rgba(10,20,25,.72);--ink:#dfe8e6;--mute:rgba(223,232,230,.74);--faint:rgba(223,232,230,.56);--hair:rgba(223,232,230,.11);--hair2:rgba(223,232,230,.22);
   --warm:#e8ab84;--cool:#8fc1d8;--green:#a9cc8d;--gold:#e7d48c;--rose:#e3b3c8;--violet:#c8a2e0;--teal:#7fcfc4;
   --serif:"IBM Plex Serif",Georgia,serif;--sans:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;
   --gut:clamp(20px,5vw,72px);--hh:64px;--ease:cubic-bezier(.2,.7,.2,1)}

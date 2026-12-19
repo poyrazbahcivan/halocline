@@ -11,3 +11,4 @@ site/media/*.mp4
 site/live/
 !site/data/
 !docs/paper/data/
+hw/sensor-twin/secrets.h
