@@ -1,0 +1,40 @@
+day 0.5  animals 218  species 17
+  lagoon    T 25.30 O2 202 bedO2 202 NO3 3.5 PO4 0.12 PHY 1.00 bedPAR 475 flow 0.34 cm/s | animals 55 sessile 15 (1054 g) spp 13 plants 530 mmolC turf 25 CCA 2%
+  crest     T 25.30 O2 202 bedO2 202 NO3 3.5 PO4 0.12 PHY 1.00 bedPAR 383 flow 0.86 cm/s | animals 114 sessile 56 (1974 g) spp 16 plants 652 mmolC turf 55 CCA 21%
+  back reef T 25.30 O2 202 bedO2 202 NO3 3.5 PO4 0.12 PHY 1.00 bedPAR 408 flow 2.24 cm/s | animals 49 sessile 13 (258 g) spp 11 plants 0 mmolC turf 50 CCA 19%
+  Bray-Curtis lagoon/crest 0.42 lagoon/back reef 0.19 crest/back reef 0.51
+day 10.5  animals 327  species 17
+  lagoon    T 25.53 O2 190 bedO2 187 NO3 80.8 PO4 6.13 PHY 0.00 bedPAR 447 flow 0.37 cm/s | animals 64 sessile 12 (777 g) spp 11 plants 824 mmolC turf 144 CCA 2%
+  crest     T 25.56 O2 191 bedO2 190 NO3 80.9 PO4 6.13 PHY 0.00 bedPAR 351 flow 0.69 cm/s | animals 203 sessile 33 (1714 g) spp 16 plants 775 mmolC turf 138 CCA 21%
+  back reef T 25.56 O2 191 bedO2 191 NO3 80.9 PO4 6.13 PHY 0.00 bedPAR 431 flow 1.44 cm/s | animals 60 sessile 7 (211 g) spp 9 plants 0 mmolC turf 188 CCA 19%
+  Bray-Curtis lagoon/crest 0.56 lagoon/back reef 0.19 crest/back reef 0.57
+  (94 d/h)
+day 20.5  animals 556  species 17
+  lagoon    T 25.61 O2 178 bedO2 170 NO3 118.3 PO4 9.42 PHY 0.00 bedPAR 434 flow 0.37 cm/s | animals 89 sessile 10 (743 g) spp 10 plants 966 mmolC turf 273 CCA 2%
+  crest     T 25.64 O2 179 bedO2 173 NO3 118.5 PO4 9.42 PHY 0.00 bedPAR 337 flow 0.69 cm/s | animals 333 sessile 32 (1492 g) spp 16 plants 974 mmolC turf 232 CCA 21%
+  back reef T 25.64 O2 179 bedO2 169 NO3 118.5 PO4 9.42 PHY 0.00 bedPAR 427 flow 1.44 cm/s | animals 134 sessile 6 (228 g) spp 10 plants 0 mmolC turf 318 CCA 18%
+  Bray-Curtis lagoon/crest 0.59 lagoon/back reef 0.56 crest/back reef 0.44
+  (63 d/h)
+day 30.5  animals 700  species 17
+  lagoon    T 25.59 O2 194 bedO2 197 NO3 103.4 PO4 8.82 PHY 0.00 bedPAR 437 flow 0.36 cm/s | animals 166 sessile 9 (709 g) spp 10 plants 1153 mmolC turf 191 CCA 2%
+  crest     T 25.59 O2 194 bedO2 194 NO3 103.5 PO4 8.82 PHY 0.00 bedPAR 338 flow 0.68 cm/s | animals 365 sessile 31 (1471 g) spp 16 plants 1144 mmolC turf 272 CCA 19%
+  back reef T 25.59 O2 194 bedO2 192 NO3 103.5 PO4 8.82 PHY 0.00 bedPAR 440 flow 1.43 cm/s | animals 169 sessile 7 (228 g) spp 12 plants 0 mmolC turf 356 CCA 17%
+  Bray-Curtis lagoon/crest 0.39 lagoon/back reef 0.38 crest/back reef 0.39
+  (48 d/h)
+day 40.5  animals 812  species 17
+  lagoon    T 25.51 O2 192 bedO2 193 NO3 112.1 PO4 9.47 PHY 0.00 bedPAR 403 flow 0.37 cm/s | animals 217 sessile 9 (531 g) spp 10 plants 1438 mmolC turf 115 CCA 2%
+  crest     T 25.54 O2 192 bedO2 189 NO3 112.2 PO4 9.48 PHY 0.00 bedPAR 318 flow 0.69 cm/s | animals 418 sessile 32 (1247 g) spp 16 plants 1330 mmolC turf 277 CCA 18%
+  back reef T 25.54 O2 191 bedO2 185 NO3 112.2 PO4 9.48 PHY 0.00 bedPAR 430 flow 1.45 cm/s | animals 177 sessile 6 (227 g) spp 11 plants 2 mmolC turf 377 CCA 15%
+  Bray-Curtis lagoon/crest 0.33 lagoon/back reef 0.29 crest/back reef 0.44
+  (38 d/h)
+day 50.5  animals 1872  species 17
+  lagoon    T 25.59 O2 178 bedO2 170 NO3 143.3 PO4 11.64 PHY 0.00 bedPAR 383 flow 0.37 cm/s | animals 462 sessile 7 (410 g) spp 10 plants 1753 mmolC turf 83 CCA 2%
+  crest     T 25.62 O2 178 bedO2 171 NO3 143.4 PO4 11.65 PHY 0.00 bedPAR 301 flow 0.69 cm/s | animals 1221 sessile 34 (997 g) spp 16 plants 1528 mmolC turf 278 CCA 16%
+  back reef T 25.62 O2 178 bedO2 162 NO3 143.5 PO4 11.65 PHY 0.00 bedPAR 420 flow 1.45 cm/s | animals 189 sessile 4 (130 g) spp 10 plants 9 mmolC turf 372 CCA 13%
+  Bray-Curtis lagoon/crest 0.46 lagoon/back reef 0.47 crest/back reef 0.73
+  (27 d/h)
+day 60.0  animals 2740  species 17
+  lagoon    T 25.55 O2 174 bedO2 163 NO3 143.5 PO4 11.97 PHY 0.00 bedPAR 0 flow 0.37 cm/s | animals 609 sessile 7 (337 g) spp 12 plants 2213 mmolC turf 51 CCA 2%
+  crest     T 25.58 O2 175 bedO2 158 NO3 143.5 PO4 11.97 PHY 0.00 bedPAR 0 flow 0.70 cm/s | animals 1774 sessile 28 (894 g) spp 17 plants 1885 mmolC turf 287 CCA 16%
+  back reef T 25.58 O2 175 bedO2 147 NO3 143.6 PO4 11.97 PHY 0.00 bedPAR 0 flow 1.45 cm/s | animals 357 sessile 4 (125 g) spp 12 plants 32 mmolC turf 359 CCA 12%
+  Bray-Curtis lagoon/crest 0.49 lagoon/back reef 0.53 crest/back reef 0.67

@@ -1,0 +1,19 @@
+day 0.5  animals 218  species 17
+  lagoon    T 25.30 O2 202 bedO2 202 NO3 3.5 PO4 0.12 PHY 1.00 bedPAR 383 flow 2.33 cm/s | animals 218 sessile 82 (3319 g) spp 17 plants 1237 mmolC turf 51 CCA 19%
+day 10.5  animals 335  species 17
+  lagoon    T 25.63 O2 197 bedO2 186 NO3 74.3 PO4 5.65 PHY 0.00 bedPAR 311 flow 1.57 cm/s | animals 335 sessile 60 (3096 g) spp 17 plants 1620 mmolC turf 119 CCA 20%
+  (130 d/h)
+day 20.5  animals 686  species 17
+  lagoon    T 25.58 O2 177 bedO2 152 NO3 142.9 PO4 11.30 PHY 0.00 bedPAR 289 flow 1.55 cm/s | animals 686 sessile 56 (2539 g) spp 17 plants 1912 mmolC turf 202 CCA 19%
+  (78 d/h)
+day 30.5  animals 719  species 17
+  lagoon    T 25.61 O2 194 bedO2 176 NO3 136.9 PO4 11.59 PHY 0.00 bedPAR 282 flow 1.58 cm/s | animals 719 sessile 52 (2531 g) spp 17 plants 2223 mmolC turf 243 CCA 18%
+  (56 d/h)
+day 40.5  animals 580  species 17
+  lagoon    T 25.63 O2 200 bedO2 190 NO3 92.8 PO4 8.43 PHY 0.00 bedPAR 266 flow 1.57 cm/s | animals 580 sessile 56 (2537 g) spp 17 plants 2684 mmolC turf 255 CCA 17%
+  (48 d/h)
+day 50.5  animals 596  species 17
+  lagoon    T 25.55 O2 195 bedO2 181 NO3 97.7 PO4 8.46 PHY 0.00 bedPAR 252 flow 1.56 cm/s | animals 596 sessile 48 (2223 g) spp 17 plants 3208 mmolC turf 258 CCA 15%
+  (42 d/h)
+day 60.0  animals 465  species 17
+  lagoon    T 25.64 O2 159 bedO2 121 NO3 147.1 PO4 12.23 PHY 0.00 bedPAR 0 flow 1.58 cm/s | animals 465 sessile 34 (1238 g) spp 17 plants 3808 mmolC turf 266 CCA 14%

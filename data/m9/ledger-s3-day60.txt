@@ -1,0 +1,48 @@
+days 0.51  animals 2687
+total N 4992.7 -> 4877.9 mmol   total P 371.47 -> 362.78 mmol
+pools at end (N, P):
+  water inorganic          423.14     34.671
+  water organic             10.58      0.661
+  microbes                  67.30      4.206
+  pending deposits          -0.54     -0.033
+  sediment                 600.14     87.180
+  refugium copepods         18.29      1.143
+  benthos                  203.37     12.711
+  plants                   663.61     41.475
+  animals                 2854.56    178.410
+  eggs                       9.57      0.598
+  corpses                   21.59      1.349
+  pellets                    6.27      0.409
+change in totals by phase (N, P mmol; % of start total):
+  BOUNDARY water change               -105.953 (-2.122%)    -8.6535 (-2.330%)
+  BOUNDARY feeding                       5.349 (0.107%)     0.3484 (0.094%)
+  BOUNDARY refugium harvest             -3.132 (-0.063%)    -0.1740 (-0.047%)
+  BOUNDARY skimmer                      -2.056 (-0.041%)    -0.1285 (-0.035%)
+  BOUNDARY burial                       -1.231 (-0.025%)    -0.0770 (-0.021%)
+  env.applyDeposits                     -0.131 (-0.003%)    -0.0082 (-0.002%)
+  env.react (+ rest of stepChem)         0.098 (0.002%)     0.0061 (0.002%)
+  biota.step                            -0.013 (-0.000%)    -0.0008 (-0.000%)
+  env.sediment                           0.000 (0.000%)    -0.0000 (-0.000%)
+  env.pump                               0.001 (0.000%)    -0.0000 (-0.000%)
+  benthos.step                          -0.000 (-0.000%)    -0.0000 (-0.000%)
+  env.advectScalars                      0.000 (0.000%)    -0.0000 (-0.000%)
+  env.copepods                           0.000 (0.000%)     0.0000 (0.000%)
+  env.vertical                           0.000 (0.000%)     0.0000 (0.000%)
+  env.diffuseScalars                     0.000 (0.000%)    -0.0000 (-0.000%)
+  unattributed (section exchange + rest of advance)       0.000 (0.000%)     0.0000 (0.000%)
+  biota.updateEggs                      -0.000 (-0.000%)    -0.0000 (-0.000%)
+  biota.updatePellets                    0.000 (0.000%)     0.0000 (0.000%)
+  biota.updatePlants                    -0.000 (-0.000%)    -0.0000 (-0.000%)
+  biota.updateCorpses                    0.000 (0.000%)     0.0000 (0.000%)
+  biota.movePellets                      0.000 (0.000%)     0.0000 (0.000%)
+  biota.moveCorpses                      0.000 (0.000%)     0.0000 (0.000%)
+  env.stepFluid                          0.000 (0.000%)     0.0000 (0.000%)
+  env.computeLight                       0.000 (0.000%)     0.0000 (0.000%)
+  env.thermal                            0.000 (0.000%)     0.0000 (0.000%)
+  env.surfaceExchange                    0.000 (0.000%)     0.0000 (0.000%)
+  env.calcification                      0.000 (0.000%)     0.0000 (0.000%)
+  env.evaporation                        0.000 (0.000%)     0.0000 (0.000%)
+  BOUNDARY keeper                        0.000 (0.000%)     0.0000 (0.000%)
+  BOUNDARY denitrification              -8.700 (-0.174%)     0.0000 (0.000%)
+  BOUNDARY mat N2 fixation               0.955 (0.019%)     0.0000 (0.000%)
+INTERNAL non-conservation: N -0.045 (-0.001 %)  P -0.0029 (-0.001 %)
