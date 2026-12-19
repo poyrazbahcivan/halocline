@@ -44,7 +44,7 @@ export class Simulation {
     this.nextFlow = this.day;
     this.lastWC = 0;
     this.fedKeys = new Set();
-    this.flags = {};
+    this.flags ??= {};   // (founding may already have set one: M8 waves)
     this.selected = null;
     this.frame = 0;
     // spin up circulation and chemistry
@@ -210,6 +210,11 @@ export class Simulation {
     if (day >= this.nextSample) { this.analytics.sample(day); this.nextSample = day + 0.1; }
     // seaweed forms added to the model after a tank was founded are planted once by the keeper (an aquarist adding
     // new macroalgae); after that they live or die on their own
+    if (this.flags.radWave != null && day >= this.flags.radWave) {   // M8 second founding wave (P.radWaves)
+      this.flags.radWave = null; let n = 0;
+      for (let k = 17; k < FOUNDERS.length; k++) { const fd = FOUNDERS[k]; if (fd.spId === undefined && fd.t.diet >= 0.6) { this.stock(k, fd.count, true, !P.radJuv); n++; } }
+      this.log('keeper', `Second founding wave: ${n} predator lineages settled.`);
+    }
     if (!this.flags.flora2) {
       this.flags.flora2 = true;
       const sites = [[0.8, 0.3, 2], [2.25, 0.25, 2], [1.0, 0.2, 3], [2.05, 0.15, 3], [0.6, 0.45, 4], [2.4, 0.42, 4]];
@@ -263,7 +268,7 @@ export class Simulation {
     this.log('keeper', `${auto ? 'Scheduled' : 'Manual'} water change: ${(frac * 100).toFixed(0)} % of system volume replaced.`);
   }
   outbreak() { this.biota.outbreak(5); this.log('alarm', 'Pathogen introduced: 5 hosts infected, water inoculated.'); }
-  stock(k, n, quiet = false) {
+  stock(k, n, quiet = false, adult = true) {
     const fd = FOUNDERS[k];
     let sp = this.species.list.find(s => s.id === fd.spId && s.extinct === null);
     if (!sp) {
@@ -271,7 +276,7 @@ export class Simulation {
       fd.spId = sp.id;
     }
     if (!this.pools[k]) this.pools[k] = founderPools(this.rng);        // saves from before a founder existed
-    for (let i = 0; i < n; i++) { const f = this.biota.spawnFounder(fd, sp.id, this.pools[k], this.day, true); this.byId.set(f.id, f); }
+    for (let i = 0; i < n; i++) { const f = this.biota.spawnFounder(fd, sp.id, this.pools[k], this.day, adult); this.byId.set(f.id, f); }
     if (!quiet) this.log('keeper', `Stocked ${n} × ${sp.name}.`);
   }
   applyPreset(id) {

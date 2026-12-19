@@ -227,7 +227,10 @@ export class Biota {
   seedFounders(day, pools) {
     const r = this.rng, sim = this.sim;
     for (let k = 0; k < FOUNDERS.length; k++) {
-      const fd = FOUNDERS[k], sp = sim.species.create({ genus: fd.genus, epithet: fd.epithet, founder: true, day });
+      const fd = FOUNDERS[k];
+      // M8 waves (P.radWaves days, notebook 64): predator relatives settle in a second wave, as aquarists stock a new tank
+      if (k >= 17 && P.radiation && P.radWaves > 0 && fd.t.diet >= 0.6) { (sim.flags ??= {}).radWave = day + P.radWaves; continue; }
+      const sp = sim.species.create({ genus: fd.genus, epithet: fd.epithet, founder: true, day });
       fd.spId = sp.id;
       const adult = !(k >= 17 && P.radiation && P.radJuv);   // M8 relatives settle as juveniles (5 % of adult mass; notebook 62)
       for (let n = 0; n < fd.count; n++) this.spawnFounder(fd, sp.id, pools[k], day, adult);
