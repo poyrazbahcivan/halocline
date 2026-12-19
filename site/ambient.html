@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Halocline Ambient · your own evolving reef</title>
+<meta name="description" content="A living reef for your TV, monitor or wall. It is simulated on this device from physics, chemistry and genomes, and keeps evolving every time you open it.">
+<meta name="theme-color" content="#05090b"><link rel="manifest" href="ambient.webmanifest">
+<link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="media/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#05090b;color:#dfe8e6;font:15px/1.5 "Geist",system-ui,sans-serif;overflow:hidden}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+body.idle{cursor:none}
+.hud{position:fixed;left:28px;bottom:26px;display:flex;align-items:center;gap:14px;transition:opacity .8s;z-index:2}
+body.idle .hud,body.idle .tools{opacity:0;pointer-events:none}
+.mark{display:flex;align-items:center;gap:10px;font:650 18px/1 "Geist";letter-spacing:-.03em;text-shadow:0 1px 12px #000}
+.mark img{width:22px;height:22px}
+.hud small{font:11.5px "JetBrains Mono",monospace;color:rgba(223,232,230,.7);text-shadow:0 1px 8px #000}
+.tools{position:fixed;right:24px;bottom:22px;display:flex;gap:10px;transition:opacity .8s;z-index:2}
+button,a.b{font:500 13px "Geist";color:#bfe6ee;background:rgba(6,12,15,.6);backdrop-filter:blur(8px);border:1px solid rgba(127,208,222,.4);border-radius:30px;padding:9px 16px;cursor:pointer;text-decoration:none}
+button:hover,a.b:hover{border-color:#7fd0de;box-shadow:0 0 24px -8px rgba(127,208,222,.6)}
+button.primary{background:linear-gradient(135deg,#bdeef5,#7fd0de);color:#03141a;border-color:transparent}
+.intro{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(13,38,48,.85),rgba(5,9,11,.96));z-index:3;transition:opacity 1s}
+.intro.gone{opacity:0;pointer-events:none}
+.intro div{max-width:560px;padding:0 28px;text-align:center}
+.intro h1{font:700 clamp(40px,7vw,72px)/.95 "Geist";letter-spacing:-.05em;margin:0 0 14px;background:linear-gradient(100deg,#f1faf8,#bfe6ee 38%,#7fd0de 72%,#4fb0c8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.intro p{color:rgba(223,232,230,.78);margin:0 0 22px}
+.intro .k{font:12px "JetBrains Mono",monospace;color:rgba(223,232,230,.56);margin-top:18px}
+</style></head>
+<body>
+<iframe id="tank" title="Your Halocline tank, simulated on this device" allow="fullscreen; autoplay"></iframe>
+<div class="intro" id="intro"><div>
+  <h1>Halocline Ambient</h1>
+  <p>A living reef for your screen. It runs on this device, from physics, chemistry and genomes, and it is yours: it keeps evolving every time you come back.</p>
+  <button class="primary" id="go">Start the reef</button>
+  <p class="k">F full screen · I info · install it from your browser menu to keep it as an app</p>
+</div></div>
+<div class="hud"><div class="mark"><img src="media/favicon.svg" alt="">Halocline</div><small id="stat">your reef · simulated here</small></div>
+<div class="tools"><button id="fs">Full screen</button><a class="b" href="index.html">The story</a></div>
+<script>
+const $ = s => document.querySelector(s);
+const tank = $('#tank');
+tank.src = 'tank/showcase.html?embed&clean' + (matchMedia('(max-width: 900px)').matches ? '&lite' : '');
+// keep the screen awake while the reef is shown (where the browser allows it)
+let lock = null;
+const wake = async () => { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch (e) { /* not allowed */ } };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+const fullscreen = () => { const el = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())?.catch?.(() => {}); };
+$('#go').onclick = () => { $('#intro').classList.add('gone'); wake(); fullscreen(); try { localStorage.setItem('halocline-ambient-seen', '1'); } catch (e) {} };
+try { if (localStorage.getItem('halocline-ambient-seen')) { $('#intro').classList.add('gone'); wake(); } } catch (e) {}
+$('#fs').onclick = fullscreen;
+// hide the cursor and labels after a few seconds without input
+let t = 0; const poke = () => { document.body.classList.remove('idle'); clearTimeout(t); t = setTimeout(() => document.body.classList.add('idle'), 3500); };
+['mousemove', 'keydown', 'touchstart', 'pointerdown'].forEach(e => addEventListener(e, poke, { passive: true })); poke();
+const keys = e => { if (e.key === 'f' || e.key === 'F') fullscreen(); if (e.key === 'i' || e.key === 'I') poke(); };
+addEventListener('keydown', keys);
+// input over the tank lands in its frame (same origin): forward it so the labels and cursor come back
+tank.addEventListener('load', () => { try { const w = tank.contentWindow; ['mousemove', 'keydown', 'touchstart', 'pointerdown'].forEach(e => w.addEventListener(e, poke, { passive: true })); w.addEventListener('keydown', keys); } catch (e) {} });
+// a quiet status line read from the tank (same origin), refreshed every 20 s
+setInterval(() => { try { const s = tank.contentWindow.halocline?.sim; if (s && s.day != null) $('#stat').textContent = `your reef · day ${Math.floor(s.day).toLocaleString('en-US')} · ${s.biota.fish.length.toLocaleString('en-US')} animals`; } catch (e) {} }, 20000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body></html>
