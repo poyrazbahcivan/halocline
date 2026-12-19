@@ -20,7 +20,8 @@ const embedCode = `<iframe src="${BASE}/embed.html" width="640" height="360" sty
 const stills = existsSync(join(ROOT, 'site/media/stills')) ? readdirSync(join(ROOT, 'site/media/stills')).filter(f => f.endsWith('.jpg')).sort() : [];
 // documents: copied into site/media at build time so the site always serves the latest PDFs
 const DOCS = [['docs/paper/halocline.pdf', 'halocline-report.pdf', 'Technical report', 'the system, the verification and the record'],
-  ['docs/press/lab-notebook.pdf', 'halocline-lab-notebook.pdf', 'Lab notebook', 'every experiment, failures included']];
+  ['docs/press/lab-notebook.pdf', 'halocline-lab-notebook.pdf', 'Lab notebook', 'every experiment, failures included'],
+  ['docs/press/poster-census.pdf', 'halocline-census-poster.pdf', 'Census poster', 'every lineage of the real tank over time, print-ready']];
 const docs = DOCS.filter(([src]) => existsSync(join(ROOT, src))).map(([src, dst, name, what]) => {
   copyFileSync(join(ROOT, src), join(ROOT, 'site/media', dst));
   let pages = 0; try { pages = +(execSync(`pdfinfo "${join(ROOT, src)}"`).toString().match(/Pages:\s+(\d+)/) || [])[1] || 0; } catch {}
