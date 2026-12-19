@@ -1,0 +1,46 @@
+{
+  "voice": "bm_george",
+  "speed": 0.92,
+  "chapters": [
+    {
+      "id": "intro",
+      "text": "This is Halocline. A sea, nearly four cubic metres of it, sealed inside a computer. It has been running for more than four thousand days. Nothing you are about to see was animated. Nothing was designed. Every creature here was grown from a genome, and shaped by everything that came before it."
+    },
+    {
+      "id": "box",
+      "text": "Light enters at the surface and fades with depth. Water moves, warms, and carries oxygen, carbon and nitrogen from cell to cell. Bacteria turn waste into nutrients. Every gram is accounted for. There is no script for any of it. Only physics, chemistry, and time."
+    },
+    {
+      "id": "bodies",
+      "text": "No animal here was drawn by hand. Each begins as a list of genes that builds tissues, then organs: eyes, gills, fins, stinging tentacles, armour plates. What an animal can do follows from what it is built of. A longer fin swims faster, and costs more to grow."
+    },
+    {
+      "id": "minds",
+      "text": "Behind every body is a nervous system: a small network of neurons, wired by evolution, not by me. It feels light, odour, touch and hunger, and it decides. Instinct and the evolved brain share control, and evolution itself chooses how much to trust the brain."
+    },
+    {
+      "id": "chemistry",
+      "text": "Ammonia from every gill becomes nitrite, then nitrate. Algae and corals draw it down. Detritus sinks, and the sediment breathes. The books balance: across every process in the tank, nitrogen and phosphorus are conserved to within a hundredth of one percent."
+    },
+    {
+      "id": "history",
+      "text": "These are the last thousand days of the tank, census by census. Each colour is a lineage, each band the rise and fall of its numbers. Plagues came. Predators boomed and crashed. Once, a bug let a disease outlive its hosts, and the tank collapsed. It was found, written down, fixed, and the tank was restored."
+    },
+    {
+      "id": "lab",
+      "text": "Every claim here is an experiment. Each test runs twice from the same tank: once as it is, and once with one thing taken away. Only the difference counts. Every attempt goes into a lab notebook, and the failures stay in it, because that is how science works."
+    },
+    {
+      "id": "habitats",
+      "text": "The world is growing. The newest version of the tank has three habitats: an open-sand lagoon, the rock crest, and the back reef where the pumps run. Storms surge through it. The moon waxes and wanes, and the corals spawn a few nights after it is full."
+    },
+    {
+      "id": "machine",
+      "text": "All of it runs on one small computer at home, around the clock, a few days of reef life every hour. Two weeks of nights went into it, and nearly one and a half megabytes of code."
+    },
+    {
+      "id": "yours",
+      "text": "And this tank is yours. It is being simulated right now, inside your own browser. The animals are new. Their story has not been written yet. Leave it running, and see what evolution makes of it."
+    }
+  ]
+}
