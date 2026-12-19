@@ -170,7 +170,7 @@ function trackCam(s, f, u, dt) {
   const g = { tx: T[0], ty: T[1], tz: T[2], yaw: s.view.yaw + s.orbit * (u - 0.5), pitch: s.view.pitch, dist: s.view.dist, zoom: 1 };
   return g;
 }
-S.frame = dt => {
+S.frame = (dt, noRender) => {
   const s = S.shot, c = S.cam, sim = S.sim;
   // biology: exactly dt of behaviour (1/60 s steps)
   S.acc += dt / DT_B; const n = Math.floor(S.acc + 1e-9); S.acc -= n; if (n > 0) sim.advance(n);
@@ -193,7 +193,7 @@ S.frame = dt => {
   }
   c.follow = null; legal(c);
   if (S.lensOn) S.updateLens();
-  S.r.render(dt);
+  if (!noRender) S.r.render(dt); else S.r.camera();
   return S.subject ? describe(S.subject) : null;
 };
 

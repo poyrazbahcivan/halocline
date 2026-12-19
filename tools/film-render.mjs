@@ -38,6 +38,19 @@ try {
   segs = segs.map(([a, b]) => [Math.max(a, FROM), Math.min(b, TO)]).filter(([a, b]) => b > a);
   if (TEST) segs = [[segs[0][0], segs[0][0] + TEST]];
   const cdp = await ctx.newCDPSession(page);
+  if (A.includes('--preview')) {
+    // one frame from inside every shot: run the sim through each shot without drawing, draw the chosen frame
+    const pv = await page.evaluate(k => film.previewFrames(k), SCENE), dir = join(OUT, 'preview'); mkdirSync(dir, { recursive: true });
+    const { writeFileSync } = await import('node:fs');
+    for (const p of pv) {
+      for (let i = p.a; i < p.at; i++) await page.evaluate(i => film.frame(i, true), i);
+      await page.evaluate(i => film.frame(i), p.at);
+      const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 90, fromSurface: true });
+      writeFileSync(join(dir, `${String(p.i).padStart(2, '0')}-${p.kind}.jpg`), Buffer.from(shot.data, 'base64'));
+      console.log('preview', p.i, p.kind);
+    }
+    segs.length = 0;
+  }
   for (const [a, b] of segs) {
     const out = join(OUT, `${TEST ? 'test' : 'clip'}-${String(a).padStart(6, '0')}.mkv`);
     if (!TEST && existsSync(out) && statSync(out).size > 1e6) { console.log('have', out); continue; }

@@ -53,10 +53,11 @@ F.ready = async key => {
   return info;
 };
 
-F.frame = async i => {
+F.frame = async (i, noRender) => {
   const t = i / FPS, si = F.shots.findIndex(s => t >= s.t0 && t < s.t1), s = F.shots[si < 0 ? F.shots.length - 1 : si];
   if (s.i !== F.cur) { F.cur = s.i; F.scene.begin(s.kind, s.t1 - s.t0, s.i); F.shotT = 0; }
-  const info = F.scene.frame(1 / FPS); F.shotT = t - s.t0;
+  const info = F.scene.frame(1 / FPS, noRender); F.shotT = t - s.t0;
+  if (noRender) return info;
   overlays(t, s, info);
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   return info;
@@ -193,3 +194,6 @@ function buildRepro() {
     cp.map(c => `<div class="r" style="opacity:0"><span>step ${String(c.step).padStart(5, ' ')}</span><span>${c.digest}</span><span class="ok">match</span></div>`).join('') + '</div>';
 }
 function drawRepro(u) { const rows = document.querySelectorAll('#repro .r'); rows.forEach((r, k) => r.style.opacity = Math.min(1, Math.max(0, (u * 1.6 - k / rows.length) * rows.length)).toFixed(3)); }
+
+/** preview: the frame index inside each shot of a scene worth looking at (1/3 of the way in) */
+F.previewFrames = async key => { await boot; return F.shots.filter(s => s.scene === key).map(s => ({ i: s.i, kind: s.kind, a: Math.round(s.t0 * FPS), at: Math.round((s.t0 + (s.t1 - s.t0) * 0.4) * FPS) })); };
