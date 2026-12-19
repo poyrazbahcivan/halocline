@@ -242,7 +242,13 @@ export class Biota {
     const g = attachFounderDev(founderGenome(fd, r, pool), fd.key, r);
     const mmax = Math.pow(10, fd.t.logMmax);
     const M = adult ? mmax * (0.25 + 0.6 * r.f()) : mmax * 0.05;
-    const x = 0.3 + r.f() * (LX - 0.6), z = 0.1 + r.f() * (LZ - 0.2);
+    let x = 0.3 + r.f() * (LX - 0.6), z = 0.1 + r.f() * (LZ - 0.2);
+    // M8 settling refuge (P.radRefuge, notebook 65): founding juveniles avoid settling within reach of a stinging host,
+    // as larvae read host cues (up to 8 redraws; off by default, so nothing changes for other tanks)
+    if (!adult && P.radiation && P.radRefuge) for (let t = 0; t < 8; t++) {
+      if (!this.fish.some(h => !h.dead && h.sessile && h.cap && h.cap.sting > 0.15 && Math.hypot(h.x - x, h.z - z) < h.L + 0.08)) break;
+      x = 0.3 + r.f() * (LX - 0.6); z = 0.1 + r.f() * (LZ - 0.2);
+    }
     const ymin = this.ter.sandAt(x, z) + 0.06;
     let y = ymin + r.f() * (LY - 0.15 - ymin);
     if (fd.t.depthPref < 0.2) y = ymin + r.f() * 0.15;
