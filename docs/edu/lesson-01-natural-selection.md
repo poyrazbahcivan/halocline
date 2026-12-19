@@ -33,5 +33,6 @@ CER rubric (claim 2, evidence 4, reasoning 4). Follow-up next week: compare stud
 (chance, drift)?
 
 ## Extensions
-Lesson 2 (planned): mass balance and eutrophication with the chemistry chapter. Lesson 3: food webs from the field
-guide's diet values.
+Lesson 2: matter cycles and eutrophication (`lesson-02-matter-cycles.md`). Lesson 3: food webs from the field
+guide (`lesson-03-food-webs.md`). Lesson 4: why small populations vanish (`lesson-04-small-populations.md`).
+Lesson 5: reproducibility and chaos (`lesson-05-reproducibility.md`).
