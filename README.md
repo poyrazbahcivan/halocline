@@ -2,6 +2,18 @@
 
 A closed marine mesocosm in which fish evolve. Halocline runs a resolved 2D hydrodynamic and biogeochemical model of a 3.0 × 1.4 × 0.9 m reef tank, rendered as a 3D voxel scene, and couples it to an individual-based population of diploid fish. Their genes build their bodies, physiology, life history and neural controllers. Nothing about adaptation is scripted: selection emerges from who eats, grows, survives and mates.
 
+## Public site and documents
+
+- **hc.poyraz.us**: the narrated story, a tank that runs in your browser, the live real tank and the young reef (a
+  second tank founded 2026-12-19 with 202 lineages). Built by `tools/site-build.sh`, served by `tools/site-serve.mjs`.
+- **Ten experiments** (`tests.html`): preregistered tests of emergence, test vs control over five seeds, live.
+- **Reproduce this** (`reproduce.html`): rerun the engine in your browser and compare digests bit for bit.
+- **Technical report** `docs/paper/halocline.pdf`, **lab notebook** `docs/LAB-NOTEBOOK.md` (PDF on the press page),
+  **open dataset** `docs/dataset/`, **lessons** `docs/edu/`.
+
+The model has grown far beyond the first version described in the tables below (organ genomes, evolved CTRNN brains,
+three habitats, a mass ledger).
+
 ## Run it
 
 No build step and no dependencies. Serve the folder over HTTP (ES modules don't load from `file://`):
@@ -18,7 +30,7 @@ Needs a browser with WebGL 2 (any current desktop or mobile browser).
 
 A headless engine (`kiosk/engine.mjs`, systemd user service `halocline-engine`) evolves the tank at full speed (~750 simulated days per hour) and saves it to `data/` every minute. The HDMI monitor (`halocline-kiosk.service`) shows `showcase.html`: real-time samples of that tank, filmed by an automatic camera, with a quiet stats rail. Fresh tank: `kiosk/fresh.sh`.
 
-## What's inside
+## What's inside (first version)
 
 | Layer | Model |
 |---|---|
