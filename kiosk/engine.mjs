@@ -19,7 +19,9 @@ const { specimenExport } = await import(join(ROOT, 'js/specimen-export.js'));
 const { updateOrganTypes } = await import(join(ROOT, 'js/organ-types.js'));
 const { P } = await import(join(ROOT, 'js/params.js'));
 
-const DATA = join(ROOT, 'data'), ARCH = join(DATA, 'archive'), TANK = join(DATA, 'tank.json');
+// HALO_DATA: data folder (default data/; the v3 tank runs as a second engine with HALO_DATA=data-v3).
+// HALO_FOUND="name=value,...": parameters applied only when founding a NEW tank (a resumed tank restores its own).
+const DATA = process.env.HALO_DATA ? join(ROOT, process.env.HALO_DATA) : join(ROOT, 'data'), ARCH = join(DATA, 'archive'), TANK = join(DATA, 'tank.json');
 mkdirSync(ARCH, { recursive: true });
 const atomic = (file, text) => { writeFileSync(file + '.tmp', text); renameSync(file + '.tmp', file); };
 const log = m => console.log(new Date().toISOString().slice(0, 19), m);
@@ -41,6 +43,9 @@ if (sim && existsSync(join(DATA, 'ORGAN_SWITCH'))) {
   writeFileSync(join(ARCH, `pre-organ-switch-day-${Math.floor(sim.day)}.json`), readFileSync(TANK));
   const r = migrateTank(sim); unlinkSync(join(DATA, 'ORGAN_SWITCH'));
   sim.log('system', `Organ switch-over: ${r.fish} animals and ${r.eggs} eggs now grow organs from tissues.`); log(`organ switch-over: ${JSON.stringify(r)}`);
+}
+if (!sim && process.env.HALO_FOUND) for (const kv of process.env.HALO_FOUND.split(',').filter(Boolean)) {
+  const [k, v] = kv.split('='); if (!(k in P)) throw new Error('HALO_FOUND: unknown parameter ' + k); P[k] = +v; log(`founding parameter ${k} = ${+v}`);
 }
 if (!sim) { sim = new Simulation((Date.now() % 100000) | 0, 0); while (sim.day < 9.5 / 24) sim.advance(64); sim.log('system', 'Engine founded a new tank.'); log(`new tank, seed ${sim.seed}`); }
 

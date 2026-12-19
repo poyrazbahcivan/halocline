@@ -15,3 +15,4 @@ hw/sensor-twin/secrets.h
 docs/**/*.aux
 docs/**/*.log
 docs/**/*.out
+data-v3/

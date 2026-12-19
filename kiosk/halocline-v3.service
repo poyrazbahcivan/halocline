@@ -1,0 +1,16 @@
+[Unit]
+Description=Halocline v3 tank engine (202 founding lineages, three habitats, natural forcing; data-v3/)
+
+[Service]
+Environment=HALO_DATA=data-v3
+Environment=HALO_FOUND=radiation=1,radBudget=10,sections=3,lunarLight=1,stormEvery=90,seasonAmp=1.5,pulseEvery=120,electroOn=1
+ExecStart=/home/pyro/.local/node22/bin/node --max-old-space-size=4096 /home/pyro/kalman/projects/halocline/kiosk/engine.mjs
+Nice=15
+CPUQuota=100%
+MemoryMax=5G
+Restart=always
+RestartSec=10
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
