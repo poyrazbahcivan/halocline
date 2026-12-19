@@ -53,7 +53,7 @@ const sandAt = (x, z) => S.sim.ter.sandAt(x, z);
 function inWater(e) {
   const R = rock3d(S.sim.ter);
   if (!(e[0] > 0.05 && e[0] < LX - 0.05 && e[2] > 0.045 && e[2] < LZ - 0.045 && e[1] < LY - 0.07 && e[1] > sandAt(e[0], e[2]) + 0.035 && R.depth(e[0], e[1], e[2], 0.04) < 0)) return false;
-  for (const p of S.sim.biota.plants) if (Math.abs(p.x - e[0]) < 0.06 && Math.abs(p.z - e[2]) < 0.06 && e[1] < p.yb + (p.top || 0.15) + 0.04) return false;   // no blade against the lens
+  for (const p of S.sim.biota.plants) if (Math.abs(p.x - e[0]) < 0.09 && Math.abs(p.z - e[2]) < 0.09 && e[1] < p.yb + (p.top || 0.2) + 0.06) return false;   // no blade against the lens (blades sway: generous box)
   return true;
 }
 const eyeOf = (T, yaw, pitch, dist) => [T[0] + Math.sin(yaw) * Math.cos(pitch) * dist, T[1] + Math.sin(pitch) * dist, T[2] - Math.cos(yaw) * Math.cos(pitch) * dist];
@@ -142,11 +142,15 @@ const SHOTS = {
     cam: (s, u) => { const e = ease(u), m = ease(Math.min(1, u * 1.15)); return { tx: lerp(s.p0[0], LX / 2, m), ty: lerp(s.p0[1], LY * 0.47, m), tz: lerp(s.p0[2], LZ * 0.45, m), yaw: lerp(s.y0, 0.02, e), pitch: lerp(s.pi0, 0.07, e), dist: lerp(s.d0, 4.3, e ** 1.6), zoom: 1 }; },
   },
   'glide-reef': {
-    begin: s => { s.dir = rnd() < 0.5 ? 1 : -1; s.y = 0.38 + rnd() * 0.12; },
-    cam: (s, u) => ({ tx: LX / 2 + s.dir * lerp(-0.75, 0.75, ease(u)), ty: s.y, tz: 0.42, yaw: s.dir * 0.55, pitch: 0.12, dist: 0.52, zoom: 1 }),
+    // a slow glide through open water in front of the reef: the rock stays at 0.6 m or more, never filling the frame
+    begin: s => { s.dir = rnd() < 0.5 ? 1 : -1; s.y = 0.56 + rnd() * 0.1; },
+    cam: (s, u) => ({ tx: LX / 2 + s.dir * lerp(-0.55, 0.55, ease(u)), ty: s.y, tz: 0.26, yaw: s.dir * 0.35, pitch: 0.05, dist: 0.85, zoom: 1 }),
   },
   'surface-down': { cam: (s, u) => ({ tx: LX * 0.42, ty: lerp(LY - 0.14, 0.5, ease(u)), tz: 0.32, yaw: lerp(0.15, -0.1, ease(u)), pitch: lerp(-0.55, 0.16, ease(u)), dist: 0.55, zoom: 1 }) },
   'low-sand': { begin: s => { s.side = rnd() < 0.5 ? 1 : -1; }, cam: (s, u) => ({ tx: LX / 2, ty: sandAt(LX / 2, 0.3) + lerp(0.1, 0.16, u), tz: 0.3, yaw: s.side * lerp(1.38, 1.2, ease(u)), pitch: 0.03, dist: 1.05, zoom: 1 }) },
+  // cards sit over the whole tank (outside the glass), each with its own slow move
+  'stats-overlay': { cam: (s, u) => outside({ zoom: lerp(1.02, 1.12, ease(u)), yaw: lerp(-0.22, -0.1, ease(u)), pitch: lerp(0.1, 0.07, u) }) },
+  'reproduce-overlay': { cam: (s, u) => outside({ zoom: lerp(1.1, 1.02, ease(u)), yaw: lerp(0.3, 0.18, ease(u)), pitch: 0.08 }) },
   'pump-flow': { lens: 'O2', cam: (s, u) => outside({ zoom: lerp(1.04, 1.16, ease(u)), yaw: lerp(-0.16, 0.08, ease(u)), pitch: lerp(0.09, 0.05, u) }) },
   'lens-nh4': { lens: 'NH3', cam: (s, u) => outside({ zoom: lerp(1.08, 1.18, u), yaw: lerp(-0.12, 0.1, ease(u)), pitch: 0.06 }) },
   'habitat-pan': { cam: (s, u) => outside({ zoom: lerp(1.0, 1.12, u), yaw: lerp(-0.5, 0.5, ease(u)), pitch: lerp(0.3, 0.16, ease(u)) }) },
@@ -208,18 +212,26 @@ S.frame = (dt, noRender) => {
 
 // ------------------------------------------------------------------ data lenses (same maths as the dashboard's)
 const LENS = {
-  O2: { cmap: 'oxy', f: (e, c) => e.f.O2[c], lo: 0, hi: 260 },
+  // oxygen varies by tens of uM across a mixed tank: the colour range spans the water's own spread (2nd-98th percentile), and the legend says so
+  O2: { cmap: 'oxy', f: (e, c) => e.f.O2[c], pct: [0.02, 0.98], span: 8 },
   NH3: { cmap: 'matter', f: (e, c) => e.f.NH4[c] * nh3Fraction(e.f.T[c], e.pH[c]), lo: 0, auto: 0.02 },
 };
-S.setLens = id => { S.lensOn = LENS[id] ? id : null; S.lensT = 0; if (!S.lensOn) S.r.setLens('none'); else { S.r.lensCmap = LENS[id].cmap; S.updateLens(true); } };
+S.setLens = id => { S.lensOn = LENS[id] ? id : null; S.lensT = 0; S.lensFix = null; if (!S.lensOn) S.r.setLens('none'); else { S.r.lensCmap = LENS[id].cmap; S.updateLens(true); } };
 S.updateLens = force => {
   if (!force && (S.lensT = (S.lensT || 0) + 1) % 8) return;
   const l = LENS[S.lensOn], env = S.sim.viewEnv || S.sim.env, data = S.r.lensData, vals = new Float32Array(NX * NY);
   let mn = Infinity, mx = -Infinity;
   for (let c = 0; c < NX * NY; c++) { if (env.solid[c]) continue; const v = l.f(env, c); vals[c] = v; if (v < mn) mn = v; if (v > mx) mx = v; }
   let lo = l.lo ?? mn, hi = l.hi ?? Math.max(lo + (l.auto || 0.1), mx);
+  if (l.pct) {
+    const w = []; for (let c = 0; c < NX * NY; c++) if (!env.solid[c]) w.push(vals[c]);
+    w.sort((a, b) => a - b); lo = w[Math.floor(l.pct[0] * (w.length - 1))]; hi = w[Math.floor(l.pct[1] * (w.length - 1))];
+    if (hi - lo < l.span) { const m = (lo + hi) / 2; lo = m - l.span / 2; hi = m + l.span / 2; }
+    S.lensFix = S.lensFix && S.lensOn === S.lensFix.id ? S.lensFix : { id: S.lensOn, lo, hi };   // one range per shot: colours do not pulse
+    lo = S.lensFix.lo; hi = S.lensFix.hi;
+  }
   S.lensRange = [lo, hi];
-  for (let c = 0; c < NX * NY; c++) { data[c * 2] = env.solid[c] ? 0 : (vals[c] - lo) / (hi - lo); data[c * 2 + 1] = env.solid[c] ? 0 : 1; }
+  for (let c = 0; c < NX * NY; c++) { data[c * 2] = env.solid[c] ? 0 : Math.min(1, Math.max(0, (vals[c] - lo) / (hi - lo))); data[c * 2 + 1] = env.solid[c] ? 0 : 1; }
   S.r.setLens(S.lensOn, data); S.r.lensContours = 8;
 };
 S.brainOf = () => { const f = S.subject; return f && f.brain ? { nIn: f.brain.nIn, nHid: f.brain.nHid, nOut: f.brain.nOut, inNames: f.brain.inNames, outNames: f.brain.outNames, src: Array.from(f.brain.src), dst: Array.from(f.brain.dst), w: Array.from(f.brain.w), a: Array.from(f.brain.a) } : null; };

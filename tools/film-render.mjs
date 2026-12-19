@@ -57,7 +57,7 @@ try {
     const { readFileSync: rf, writeFileSync: wf } = await import('node:fs');
     if (!TEST && existsSync(out) && statSync(out).size > 1e6 && existsSync(sidecar) && rf(sidecar, 'utf8') === sig) { console.log('have', out); continue; }
     const enc = spawn('nice', ['-n', '5', FF, '-nostdin', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-',
-      '-c:v', 'libx264', '-preset', 'slow', '-crf', '8', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-r', String(FPS), out + '.part.mkv'], { stdio: ['pipe', 'inherit', 'inherit'] });
+      '-c:v', 'libx264', '-preset', 'medium', '-x264-params', 'rc-lookahead=20', '-crf', '8', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-r', String(FPS), out + '.part.mkv'], { stdio: ['pipe', 'inherit', 'inherit'] });
     let encErr = null; enc.stdin.on('error', e => { encErr = e; });
     const done = new Promise(r => enc.on('close', r));
     const ts = Date.now();
