@@ -16,3 +16,4 @@ docs/**/*.aux
 docs/**/*.log
 docs/**/*.out
 data-v3/
+docs/paper/halocline-arxiv.tar.gz
