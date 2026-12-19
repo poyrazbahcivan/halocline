@@ -1,0 +1,15 @@
+// Data tables for the technical report (docs/paper/data/*.dat), from site/data/story.json (pgfplots reads them).
+import { readFileSync, writeFileSync } from 'node:fs';
+const R = new URL('..', import.meta.url).pathname, S = JSON.parse(readFileSync(R + 'site/data/story.json', 'utf8'));
+const P = S.pop.length > 2 && S.pop[1].t - S.pop[0].t > 300 ? S.pop.slice(1) : S.pop;
+const top = [...S.species].sort((a, b) => b.members - a.members).slice(0, 5);
+writeFileSync(R + 'docs/paper/data/pop.dat', 't total ' + top.map((s, i) => 's' + i).join(' ') + '\n' + P.map(p => [p.t.toFixed(1), Object.values(p.c).reduce((a, b) => a + b, 0), ...top.map(s => p.c[s.id] || 0)].join(' ')).join('\n') + '\n');
+writeFileSync(R + 'docs/paper/data/pop-legend.tex', top.map((s, i) => `\\def\\spname${'ABCDE'[i]}{${s.name.replace(/\s*\(.*\)/, '')}}`).join('\n') + '\n');
+const c = S.chem, ks = ['T', 'O2', 'pH', 'NO3', 'PO4'];
+const rows = c.t.map((t, i) => [t, ...ks.map(k => c.s[k]?.[i])]).filter(r => r[0] >= P[0].t && r.every(v => Number.isFinite(v)));
+writeFileSync(R + 'docs/paper/data/chem.dat', 't ' + ks.join(' ') + '\n' + rows.map(r => r.map(v => (+v).toFixed(3)).join(' ')).join('\n') + '\n');
+const sp = [...S.species].sort((a, b) => b.members - a.members);
+writeFileSync(R + 'docs/paper/data/species.tex', '\\newcommand{\\speciesrows}{' + sp.map(s => `\\textit{${s.name.replace(/\s*\(.*\)/, '')}} & ${s.plan} & ${s.members.toLocaleString('en-US')} & ${s.gen} & ${s.sessile ? '--' : (+s.L).toFixed(1)} & ${(+s.diet).toFixed(2)} & ${s.organs ?? '--'} & ${s.syn ?? '--'} \\\\`).join('\n') + '}\n');
+const T = S.tank;
+writeFileSync(R + 'docs/paper/data/facts.tex', [['day', Math.floor(T.day).toLocaleString('en-US')], ['gen', T.gen], ['animals', T.animals.toLocaleString('en-US')], ['agents', T.agents.toLocaleString('en-US')], ['nspecies', S.species.length], ['loc', S.code.loc.toLocaleString('en-US')], ['commits', S.code.commits], ['nparams', S.code.params], ['nbentries', S.lab.total], ['censusfrom', Math.round(P[0].t).toLocaleString('en-US')], ['built', S.built], ['strains', T.strains]].map(([k, v]) => `\\newcommand{\\f${k}}{${v}}`).join('\n') + '\n');
+console.log('paper data:', P.length, 'censuses,', rows.length, 'chem rows');

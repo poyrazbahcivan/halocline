@@ -182,6 +182,9 @@ async function boot() {
   // embed mode (public site, showcase.html?embed): the visitor's own tank, simulated in their browser; no engine, no telemetry
   const EMBED = new URLSearchParams(location.search).has('embed');
   if (EMBED) document.body.classList.add('embed');
+  // lite (phones): a lower computational population ceiling (super-individuals take over sooner), 24 fps, lower render scale
+  const LITE = new URLSearchParams(location.search).has('lite');
+  if (LITE) P.maxFish = Math.min(P.maxFish, 700);
   if (new URLSearchParams(location.search).has('clean')) document.body.classList.add('clean');   // footage capture: picture only
   let token = '';
   if (!EMBED) try { const r = await fetch('kiosk/fresh-token.txt', { cache: 'no-store' }); if (r.ok) token = (await r.text()).trim(); } catch (e) { /* no token file */ }
@@ -220,7 +223,7 @@ async function boot() {
   if (engine) setTimeout(() => dir.caption({ text: [`Day ${Math.floor(sim.day)}`, `generation ${engine.gen} · live sample of the evolving tank`] }), 5000);
   let last = performance.now(), stepMs = 0.6, perfT = 0, perfN = 0, keepT = 0, fpsT = 0, fpsN = 0, hitches = 0;
   // pacing: a steady frame rate (default 30) at a fixed render scale beats a jittery 60 at a blurry, hunting resolution
-  const QS = new URLSearchParams(location.search), FPS = +(QS.get('fps') || 30), FIX = QS.get('scale') || '0.85';
+  const QS = new URLSearchParams(location.search), FPS = +(QS.get('fps') || (LITE ? 24 : 30)), FIX = QS.get('scale') || (LITE ? '0.6' : '0.85');
   if (FIX) { renderer.scale = Math.max(0.4, Math.min(1, +FIX)); renderer.resize(); }
   // embedded in the public site: the page pauses the tank while it is scrolled out of view, so the story scrolls smoothly
   let paused = false, pausedT = 0;

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /tank/
+Sitemap: https://hc.poyraz.us/sitemap.xml

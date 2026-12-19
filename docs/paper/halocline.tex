@@ -1,0 +1,209 @@
+% Halocline technical report. Build: cd docs/paper && pdflatex halocline && pdflatex halocline
+% Data tables come from the real tank: node tools/site-data.mjs && node tools/paper-data.mjs
+\documentclass[10.5pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}\usepackage{mathpazo}\usepackage[scaled=.92]{helvet}\usepackage{microtype}
+\usepackage{amsmath,booktabs,graphicx,xcolor,tikz,pgfplots,caption,enumitem,titlesec,multicol}
+\usepgfplotslibrary{groupplots}
+\usepackage[colorlinks,linkcolor=teal!60!black,citecolor=teal!60!black,urlcolor=teal!60!black]{hyperref}
+\pgfplotsset{compat=1.16}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\definecolor{ink}{HTML}{1c2b30}\definecolor{cool}{HTML}{3c7f99}\definecolor{warm}{HTML}{c07446}\definecolor{green2}{HTML}{6b9a4f}\definecolor{gold}{HTML}{b49b33}\definecolor{rose}{HTML}{b9617f}
+\titleformat{\section}{\normalfont\large\bfseries\sffamily}{\thesection}{.8em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries\sffamily}{\thesubsection}{.8em}{}
+\captionsetup{font=small,labelfont={bf,sf}}
+\setlist{itemsep=2pt,topsep=4pt}
+\input{data/facts.tex}\input{data/pop-legend.tex}\input{data/species.tex}
+\renewcommand{\ttdefault}{lmtt}
+\title{\sffamily\bfseries Halocline: an open-ended evolutionary reef mesocosm\\with conserved biogeochemistry, grown bodies and evolved brains}
+\author{Poyraz\\\small Electrical and Computer Engineering, Carnegie Mellon University\\\small\url{https://hc.poyraz.us}}
+\date{\small Technical report, draft of \fbuilt}
+\begin{document}\maketitle
+\begin{abstract}\noindent
+Artificial-life systems usually trade realism for openness: either the world is rich and the organisms are scripted,
+or the organisms evolve freely in a world with little physics. Halocline attempts both at once. It simulates a
+3.8\,m$^3$ coral-reef tank in which light, water flow, heat, the carbonate system, oxygen, the nitrogen cycle,
+phosphate and a living sediment are computed on a grid, and every animal is grown from an organ genome into a body
+whose capabilities follow from its anatomy and whose behaviour comes from an evolved continuous-time recurrent neural
+network with a metabolic cost. A per-process mass ledger keeps the internal nitrogen and phosphorus imbalance below
+0.01\,\%. A headless engine has run one tank continuously for \fday{} simulated days (\fgen{} generations; \fanimals{}
+animals in \fnspecies{} lineages at the time of writing). We describe the model, the verification harness (mass
+ledger, bit-exact golden digests, a preregistered test-versus-control emergence suite) and the record so far,
+including a live population collapse traced to a modelling bug. The system is \floc{} lines of dependency-free
+JavaScript.
+\end{abstract}
+
+\section{Introduction}
+Open-ended evolution in silico has a long line from Tierra \cite{ray1991} and Avida \cite{ofria2004} to
+PolyWorld \cite{yaeger1994} and Sims' evolved creatures \cite{sims1994}. Two gaps recur. First, ecological realism:
+organisms rarely live in a world whose chemistry is conserved, so ecological feedbacks (eutrophication, hypoxia,
+nutrient limitation) cannot emerge or constrain evolution. Second, evidence: demonstrations of emergent behaviour
+are seldom compared against a control in which the causal pressure is removed.
+
+Halocline is a single, long-running mesocosm built to close both gaps. Its design rules are: (i) nothing an animal
+does is scripted once the corresponding physical channel exists; (ii) every capability costs energy and follows from
+anatomy; (iii) every pool of matter is booked in a ledger; (iv) every claim of emergence is a preregistered
+experiment against a control, over five seeds. This report documents the system as of day \fday.
+
+\section{The world}
+\paragraph{Geometry and flow.} The tank is 3.0\,m long with a 1.41\,m water column and 0.9\,m depth, discretised as a
+$96\times45$ vertical section (cell volume $V_c=\Delta x^2 L_z$). An optional 2.5D mode couples $S$ such sections
+front to back (lagoon, crest, back reef) by eddy diffusion ($K_h=3\times10^{-4}$\,m$^2$s$^{-1}$), each with its own
+rock relief, water, chemistry and community; equipment (pump, skimmer, sump, refugium) lives in the back section. A
+velocity field driven by pumps and convection advects heat, salt and every solute.
+
+\paragraph{Light.} Surface irradiance follows a day cycle (with optional lunar light) and attenuates with depth by
+water, phytoplankton and coloured dissolved matter. Primary producers photosynthesise on a P--I curve; coral
+symbionts draw dissolved inorganic carbon, nitrogen and phosphorus in Redfield proportion \cite{redfield1934}.
+
+\paragraph{Chemistry.} Each cell carries temperature, salinity, O$_2$, total alkalinity and DIC (pH, $p$CO$_2$ and
+aragonite saturation $\Omega$ are computed from the carbonate equilibria, not set), NH$_4^+$/NH$_3$, NO$_2^-$,
+NO$_3^-$, PO$_4^{3-}$, dissolved organic carbon, detritus, bacteria, zooplankton and phytoplankton. Ammonia from
+excretion is nitrified in two steps; plants, algae and symbionts take up nutrients; detritus sinks and is buried and
+remineralised in a sediment model with an oxygen profile, a redox discontinuity and sulfide.
+
+\paragraph{Forcing.} Optional storms (surge, resuspension, breakage), seasonal temperature offsets and nutrient pulses
+are booked as ledger boundaries so they cannot break conservation.
+
+\section{Organisms}
+\paragraph{Genomes and development.} An organ genome lists organs, each a recipe over 12 tissues (muscle, skeleton,
+gut, nerve, gill, eye, gland, shell, sting, filter, fat, gonad) with geometry genes. At birth the body compiler turns
+recipes into organ descriptors (areas, volumes, aspect ratios, frontal area) and functional roles; capabilities such as
+burst speed, gape, armour, toxicity and visual acuity are computed from geometry and tissue alone, with constants
+calibrated so the founder species reproduce their reference capabilities within 10\,\% median error.
+Life-history genes set batch size, larval duration, settlement, clonal fragmentation \cite{highsmith1982} and parental
+care. Growth and reproduction follow an energy budget with a $\kappa$ allocation rule \cite{kooijman2010}.
+
+\paragraph{Senses.} Inputs are physical readings of evolved organs, not labels: luminance, looming, bearing and
+angular size from eyes; concentration and left--right difference from chemoreceptors, with Berg--Purcell counting
+noise \cite{berg1977} and receptor saturation; dipole near-field flow from lateral-line neuromasts (canal or
+superficial, with flow-noise masking); touch; and internal state.
+
+\paragraph{Brains.} Each animal runs a continuous-time recurrent network in Beer's form \cite{beer1995},
+\begin{equation}\tau_i\dot u_i=-u_i+\textstyle\sum_j w_{ij}\,\sigma(u_j)+b_i+I_i,\end{equation}
+integrated exactly over each behaviour tick, with time constants evolved between 5\,ms and 120\,s. Network capacity
+is bounded allometrically by an evolvable nervous-system mass fraction \cite{herculano2011}, and each decision costs
+energy in proportion to active neurons and synapses, so larger or busier brains must pay for themselves. During the
+migration from scripted to evolved control, an evolvable gate $g$ mixes the legacy and physical passes
+($\mathbf d=g\,\mathbf d_{\text{phys}}+(1-g)\,\mathbf d_{\text{legacy}}$), so selection, not the author, decides when
+the evolved network takes over. Motor outputs set thrust, yaw and pitch; chromatophore outputs set colour displays.
+
+\paragraph{Interactions.} Predation uses a strike kernel $P=K\,S\,G\,C\,A\,D$: escape physics \cite{domenici1997},
+gape fit, confusion from neighbours \cite{landeau1986}, armour and chemical or mechanical defence. Toxic prey teach
+predators a generalising colour aversion, giving warning colours both a cost and a benefit. Disease strains mutate,
+transmit through water and contact and meet host immunity; ectoparasites attach at night and can be removed by
+cleaners; stinging hosts tolerate guests whose mucus signature matches. Sessile animals broadcast-spawn a few nights
+after the full moon \cite{harrison1984}. Large populations are represented by super-individuals \cite{scheffer1995}.
+
+\section{Verification}
+\paragraph{Mass ledger.} Every process books its nitrogen and phosphorus flows. Boundary terms (feeding, water
+changes, keeper stocking, nutrient pulses) are separated from internal transfers, so any internal residual is a bug.
+Over a 3-day audit with three coupled sections and nutrient pulses the internal residual was 0.006\,\% for N and
+$<0.001\,\%$ for P.
+
+\paragraph{Golden digests.} Performance work must leave every step bit-identical. A pinned snapshot is advanced and
+hashed; the digest must match before and after a change. V8-level optimisation (fixed object shapes instead of
+dictionary-mode objects, typed arrays, a perception phase) raised throughput from about 29 to about 80 simulated days
+per hour at 520 animals with the digest unchanged.
+
+\paragraph{Emergence suite.} Nine tests (Table~\ref{tab:emerge}) each fork the same evolved tank into a treatment and
+a control that removes one causal pressure, run 150 days, and are scored by a rule written before the run. A test
+passes when at least three of five seeds pass and the control does not.
+
+\paragraph{Lab notebook.} Every attempt is recorded, failures included (\fnbentries{} entries: 17 passed, 15 bugs
+found and fixed, 8 failed, 7 findings, 6 partial, 3 open, 3 abandoned).
+
+\begin{table}[t]\centering\small
+\caption{Preregistered emergence tests. Seeds are scored test versus control; status as of \fbuilt{} (queue running).}\label{tab:emerge}
+\begin{tabular}{@{}llll@{}}\toprule
+Test & Question & Control & Status \\\midrule
+E2 & Does a colour display come to carry information? & displays shuffled between senders & running \\
+E3 & Do prey school under predation? & predators removed & running \\
+E4 & Do toxic lineages become conspicuous? & predators cannot learn & seed 1 fail \\
+E5 & Do cleaners evolve? & no parasites & seed 1 pass (55 vs 0) \\
+E6 & Do guests evolve host-tolerated mucus? & hosts do not sting & seed 1 fail \\
+E7 & Do kin groups evolve alarm signals? & offspring scattered at birth & queued \\
+E8 & Does territoriality evolve when it pays? & defence switched off & queued \\
+E9 & Does egg guarding evolve under egg predation? & no egg predation & queued \\
+E10 & Does water colour steer body colour? & clear water & queued \\\bottomrule
+\end{tabular}\end{table}
+
+\section{The record}
+\begin{figure}[t]\centering
+\begin{tikzpicture}\begin{axis}[width=\linewidth,height=5.6cm,xlabel={simulated day},ylabel={agents},ymin=0,
+  legend style={font=\scriptsize,draw=none,fill=none,at={(0.01,0.99)},anchor=north west},legend cell align=left,
+  tick label style={font=\footnotesize},label style={font=\small},xticklabel style={/pgf/number format/1000 sep={,}},scaled y ticks=false]
+\addplot[ink,thick] table[x=t,y=total]{data/pop.dat};\addlegendentry{all lineages}
+\addplot[rose] table[x=t,y=s0]{data/pop.dat};\addlegendentry{\spnameA}
+\addplot[cool] table[x=t,y=s1]{data/pop.dat};\addlegendentry{\spnameB}
+\addplot[warm] table[x=t,y=s2]{data/pop.dat};\addlegendentry{\spnameC}
+\addplot[green2] table[x=t,y=s3]{data/pop.dat};\addlegendentry{\spnameD}
+\end{axis}\end{tikzpicture}
+\caption{Census of the live tank from day \fcensusfrom{} (the observatory's detailed record; earlier days survive in
+archived saves and notebook entries). The collapse of Section~5.2 is absent by construction: the tank was restored from
+its last healthy save, and the collapsed branch was discarded.}
+\label{fig:pop}\end{figure}
+
+\subsection{Long run} The live tank has run since the first commit with restores only from its own saves. At day
+\fday{} it holds \fanimals{} animals represented by \fagents{} agents in \fnspecies{} lineages, with \fstrains{}
+disease strains in circulation (Fig.~\ref{fig:pop}; Table~\ref{tab:species}). Agent counts swing by a factor of three over tens of days as recruitment pulses, disease outbreaks and predator cycles pass through. Water quality is computed, not
+controlled (Fig.~\ref{fig:chem}): nitrate has accumulated to eutrophic levels because the tank's export (skimming,
+water changes, uptake) is weaker than its input, a realistic failure mode of closed reef systems.
+
+\subsection{A collapse, and its cause} Between days 3,118 and 3,220 the population fell from 712 to 79 and every
+evolved lineage was lost. Replaying archived saves showed that the waterborne generic pathogen kept rising after its
+hosts were gone: carcasses shed the pathogen whenever their \texttt{infected} flag was set, even for infections by
+other strains, creating a reservoir with no host cost. The bridge was removed, the fix verified by construction and
+determinism, and the tank restored from the last healthy save (notebook entries 54--55). We report it because a
+mesocosm whose failures are hidden cannot be trusted when it reports successes.
+
+\subsection{Habitats} In a 60-day acceptance run of the three-section world founded from 218 animals, the lagoon,
+crest and back-reef communities diverged from a shared founding (Bray--Curtis dissimilarity 0.59 between lagoon and
+crest at day 10), driven by rock cover (0, 495 and 284 rock cells) and the equipment's position.
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}\begin{groupplot}[group style={group size=2 by 1,horizontal sep=1.6cm},width=.5\linewidth,height=4.4cm,
+  xlabel={simulated day},tick label style={font=\footnotesize},label style={font=\small},xticklabel style={/pgf/number format/1000 sep={,}}]
+\nextgroupplot[ylabel={$\mu$M}]\addplot[cool] table[x=t,y=O2]{data/chem.dat};\addplot[warm] table[x=t,y=NO3]{data/chem.dat};
+\node[font=\scriptsize,cool,anchor=west] at (rel axis cs:0.02,0.92){O$_2$};\node[font=\scriptsize,warm,anchor=west] at (rel axis cs:0.02,0.82){NO$_3^-$};
+\nextgroupplot[ylabel={pH}]\addplot[green2] table[x=t,y=pH]{data/chem.dat};
+\end{groupplot}\end{tikzpicture}
+\caption{Computed water chemistry of the live tank over the census period.}\label{fig:chem}\end{figure}
+
+\begin{table}[t]\centering\footnotesize
+\caption{Living lineages at day \fday{} (agents counted as represented animals). $L$ body length (cm), diet 0 = plants, 1 = animals.}\label{tab:species}
+\begin{tabular}{@{}llrrrrrr@{}}\toprule
+Lineage & body plan & alive & gen. & $L$ & diet & organs & synapses \\\midrule
+\speciesrows\bottomrule\end{tabular}\end{table}
+
+\section{Implementation}
+The simulation, renderer and tools are \floc{} lines of JavaScript with no third-party simulation, physics or
+rendering libraries (\fcommits{} commits; \fnparams{} documented parameters, each with a source or a stated
+assumption). A headless Node engine advances the live tank around the clock on a home server and writes checksummed
+snapshots; a WebGL2 renderer draws organ bodies from the compiled genomes; an observatory exports dashboards and the
+lab state; a public site narrates the record and runs a fresh tank in the visitor's browser.
+
+\section{Limitations and next steps}
+The world is 2.5D rather than fully 3D; phytoplankton sits at its floor because measured suspension-feeder clearance
+exceeds phytoplankton growth at this stocking; most emergence tests have not finished their five seeds; and the
+founding diversity (17 lineages) is small. Next: founder radiation to about 200 lineages, validation against reef
+literature targets (growth, mortality, nutrient fluxes), electroreception as the last sensory channel, and the full
+emergence suite.
+
+\begin{thebibliography}{99}\small\setlength{\itemsep}{1pt}
+\bibitem{beer1995} R.~D. Beer. On the dynamics of small continuous-time recurrent neural networks. \emph{Adaptive Behavior} 3(4):469--509, 1995.
+\bibitem{berg1977} H.~C. Berg and E.~M. Purcell. Physics of chemoreception. \emph{Biophysical Journal} 20:193--219, 1977.
+\bibitem{domenici1997} P. Domenici and R.~W. Blake. The kinematics and performance of fish fast-start swimming. \emph{Journal of Experimental Biology} 200:1165--1178, 1997.
+\bibitem{harrison1984} P.~L. Harrison et al. Mass spawning in tropical reef corals. \emph{Science} 223:1186--1189, 1984.
+\bibitem{herculano2011} S. Herculano-Houzel. Brains matter, bodies maybe not: the case for examining neuron numbers irrespective of body size. \emph{Annals of the New York Academy of Sciences} 1225:191--199, 2011.
+\bibitem{highsmith1982} R.~C. Highsmith. Reproduction by fragmentation in corals. \emph{Marine Ecology Progress Series} 7:207--226, 1982.
+\bibitem{kooijman2010} S.~A.~L.~M. Kooijman. \emph{Dynamic Energy Budget Theory for Metabolic Organisation}. Cambridge University Press, 3rd ed., 2010.
+\bibitem{landeau1986} L. Landeau and J. Terborgh. Oddity and the `confusion effect' in predation. \emph{Animal Behaviour} 34:1372--1380, 1986.
+\bibitem{ofria2004} C. Ofria and C.~O. Wilke. Avida: a software platform for research in computational evolutionary biology. \emph{Artificial Life} 10(2):191--229, 2004.
+\bibitem{ray1991} T.~S. Ray. An approach to the synthesis of life. In \emph{Artificial Life II}, pp.~371--408. Addison-Wesley, 1991.
+\bibitem{redfield1934} A.~C. Redfield. On the proportions of organic derivatives in sea water and their relation to the composition of plankton. In \emph{James Johnstone Memorial Volume}, pp.~176--192, 1934.
+\bibitem{scheffer1995} M. Scheffer, J.~M. Baveco, D.~L. DeAngelis, K.~A. Rose and E.~H. van Nes. Super-individuals: a simple solution for modelling large populations on an individual basis. \emph{Ecological Modelling} 80:161--170, 1995.
+\bibitem{sims1994} K. Sims. Evolving virtual creatures. In \emph{Proceedings of SIGGRAPH '94}, pp.~15--22, 1994.
+\bibitem{yaeger1994} L. Yaeger. Computational genetics, physiology, metabolism, neural systems, learning, vision, and behavior or PolyWorld: life in a new context. In \emph{Artificial Life III}, pp.~263--298, 1994.
+\end{thebibliography}
+\end{document}

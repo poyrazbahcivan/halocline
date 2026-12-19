@@ -16,5 +16,5 @@ nice -n 10 "$FF" -nostdin -loglevel error -y -i "$RAW" -c:v libx264 -preset slow
 nice -n 10 "$FF" -nostdin -loglevel error -y -i "$RAW" -vf scale=960:-2 -c:v libx264 -preset slow -crf 30 -profile:v main -pix_fmt yuv420p -movflags +faststart -an "$OUT/reel-540.mp4"
 "$FF" -nostdin -loglevel error -y -ss 20 -i "$RAW" -frames:v 1 -q:v 3 "$OUT/poster.jpg"
 "$FF" -nostdin -loglevel error -y -ss 20 -i "$RAW" -frames:v 1 -vf "scale=1200:-2,crop=1200:630" -q:v 3 "$OUT/og.jpg"
-mkdir -p "$ROOT/data/site-media"; cp "$RAW" "$ROOT/data/site-media/reel-master.mp4"
+mkdir -p "$ROOT/data/site-media"; cp "$RAW" "$ROOT/data/site-media/reel-${REELTAG:-master}.mp4"
 ls -la "$OUT" | awk 'NR>3{print $5, $9}'

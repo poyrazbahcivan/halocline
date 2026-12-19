@@ -4,6 +4,9 @@
 set -e; cd "$(dirname "$0")/.."
 NODE=${NODE:-$HOME/.local/node22/bin/node}
 $NODE tools/site-data.mjs .
+$NODE tools/site-species.mjs .
+$NODE tools/gazette.mjs .
+$NODE tools/site-pages.mjs .
 rm -rf site/tank && mkdir -p site/tank/css
 cp showcase.html site/tank/; cp css/showcase.css site/tank/css/
 git ls-files js | while read -r f; do mkdir -p "site/tank/$(dirname "$f")"; cp "$f" "site/tank/$f"; done

@@ -47,7 +47,7 @@ const moments = [
   { t: 0, title: 'First water', text: 'A fresh tank: 17 founding lineages, a sand bed, two reef formations, a sump with skimmer and refugium.' },
   ...notebook.filter(e => ['bug', 'finding'].includes(e.kind)).slice(-8).map(e => ({ n: e.n, date: e.date, title: e.title, text: e.verdict })),
 ];
-const out = { v: 1, built: new Date().toISOString().slice(0, 10), tank, species, phylo: d.phylo, pop, popIds: ids, chem, brain, lab: { kinds, total: lab.notebook.length, notebook, tests }, code, moments, lh: d.lh };
+const out = { v: 1, built: new Date().toLocaleDateString('en-CA'), tank, species, phylo: d.phylo, pop, popIds: ids, chem, brain, lab: { kinds, total: lab.notebook.length, notebook, tests }, code, moments, lh: d.lh };
 mkdirSync(join(ROOT, 'site/data'), { recursive: true });
 writeFileSync(join(ROOT, 'site/data/story.json'), JSON.stringify(out));
 console.log('story.json', (JSON.stringify(out).length / 1024).toFixed(0), 'KB · day', tank.day, '· gen', tank.gen, '· species', species.length, '· notebook', out.lab.total, '· commits', code.commits, '· loc', code.loc);

@@ -1,0 +1,48 @@
+// Secondary pages of the public site: press kit, embed, API docs, sitemap, robots. From site/data/story.json.
+// usage: node tools/site-pages.mjs [root] [base url, default https://hc.poyraz.us]
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+const ROOT = process.argv[2] || new URL('..', import.meta.url).pathname, BASE = process.argv[3] || 'https://hc.poyraz.us';
+const S = JSON.parse(readFileSync(join(ROOT, 'site/data/story.json'), 'utf8')), T = S.tank, C = S.code;
+const fmt = (v, d = 0) => (+v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
+const head = (title, desc, active) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title><meta name="description" content="${desc}"><meta name="theme-color" content="#05090b">
+<meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${BASE}/media/og.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;1,300;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="css/pages.css"></head><body class="page">
+<header class="solid"><a class="mark" href="./"><i></i>Halocline</a><nav class="pnav"><a href="./#ch-bodies">The story</a><a href="species/">Field guide</a><a href="gazette.html">Gazette</a><a href="press.html" class="${active === 'press' ? 'on' : ''}">Press</a></nav></header>`;
+const foot = `<footer><p class="faint small">Halocline is designed, built and run by <a href="https://poyraz.us">Poyraz</a>. Figures from the real tank's save of ${S.built}.</p></footer></body></html>`;
+const one = `Halocline is an evolving reef ecosystem simulated from physics, chemistry and genomes, where every body is grown and every brain is evolved.`;
+const para = `Halocline is an open-ended evolutionary simulation of a coral reef, written from scratch in JavaScript with no simulation libraries. Light, water flow, carbonate chemistry, the nitrogen cycle and a living sediment are computed on a grid; animals are grown from organ genomes into bodies whose abilities follow from their anatomy, and behave through evolved neural networks. A headless engine has run the tank continuously for ${fmt(T.day)} simulated days and ${T.gen} generations, with nitrogen and phosphorus conserved to within 0.01 %. It is run like a lab: preregistered experiments against controls, and a notebook of ${S.lab.total} entries that keeps the failures.`;
+const embedCode = `<iframe src="${BASE}/embed.html" width="640" height="360" style="border:0;border-radius:12px" title="Halocline, a live evolving reef" allow="fullscreen" loading="lazy"></iframe>`;
+const stills = existsSync(join(ROOT, 'site/media/stills')) ? readdirSync(join(ROOT, 'site/media/stills')).filter(f => f.endsWith('.jpg')).sort() : [];
+writeFileSync(join(ROOT, 'site/press.html'), head('Press kit · Halocline', one, 'press') + `
+<main class="pmain"><div class="prose"><p class="eyebrow">Press kit</p><h1 class="ph1">Halocline, in brief</h1>
+<div class="filmbox"><video controls preload="metadata" poster="media/film-poster.jpg" src="media/film-720.mp4"></video></div>
+<p class="faint small">Halocline: a short film (3 min 24 s). Footage recorded from the simulation; narration and score generated on the same machine. <a href="media/film-720.mp4" download>Download MP4</a></p>
+<h2>One sentence</h2><p>${one}</p>
+<h2>One paragraph</h2><p>${para}</p>
+<h2>Facts</h2><div class="kv4" style="margin:8px 0 6px"><div><b>${fmt(T.day)}</b><small>simulated days</small></div><div><b>${T.gen}</b><small>generations</small></div><div><b>${fmt(T.animals)}</b><small>animals alive</small></div><div><b>${S.species.length}</b><small>living lineages</small></div><div><b>${fmt(C.loc)}</b><small>lines of code</small></div><div><b>${C.commits}</b><small>commits</small></div><div><b>${S.lab.total}</b><small>lab notebook entries</small></div><div><b>0.01 %</b><small>max internal N, P imbalance</small></div></div>
+<h2>Stills</h2></div><div class="stills">${stills.map(f => `<a href="media/stills/${f}" download><img src="media/stills/${f}" alt="Halocline tank still" loading="lazy"></a>`).join('')}</div><div class="prose">
+<p class="faint small">1280 x 720, free to use with credit "Halocline / Poyraz". Click to download.</p>
+<h2>Embed a live tank</h2><p>One line puts a tank on any page. It is simulated in the visitor's browser; nothing is tracked.</p><pre><code>${embedCode.replace(/</g, '&lt;')}</code></pre>
+<h2>Mark</h2><p><img src="media/favicon.svg" width="64" height="64" alt="Halocline mark" style="vertical-align:middle;margin-right:14px"> <a href="media/favicon.svg" download>SVG</a> · type: IBM Plex Serif italic · ink #dfe8e6 on deep water #05090b.</p>
+<h2>Contact</h2><p>Poyraz, electrical and computer engineering: <a href="https://poyraz.us">poyraz.us</a>.</p></div></main>` + foot);
+writeFileSync(join(ROOT, 'site/embed.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Halocline · live tank</title>
+<style>html,body{margin:0;height:100%;background:#04080a;overflow:hidden;font-family:system-ui,sans-serif}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+a{position:absolute;left:12px;bottom:10px;z-index:2;color:#dfe8e6;font:italic 14px Georgia,serif;text-decoration:none;opacity:.78;text-shadow:0 1px 6px #000}a:hover{opacity:1}</style></head>
+<body><iframe src="tank/showcase.html?embed&lite" title="A live Halocline tank" allow="fullscreen"></iframe><a href="${BASE}" target="_blank" rel="noopener">Halocline · an evolving reef ↗</a></body></html>`);
+writeFileSync(join(ROOT, 'site/api.html'), head('Open data · Halocline', 'Read-only JSON feeds of the real Halocline tank.', '') + `
+<main class="pmain"><div class="prose"><p class="eyebrow">Open data</p><h1 class="ph1">Read the tank</h1>
+<p>Halocline publishes read-only JSON. No keys, no tracking; cache politely (the real tank saves every few minutes).</p>
+<h2>Live status</h2><pre><code>GET ${BASE}/live/status.json</code></pre><p>The real tank's latest save: <code>at</code> (ms epoch), <code>day</code>, <code>gen</code>, <code>animals</code>, <code>species</code>, <code>daysPerHour</code>, <code>T</code> (°C), <code>pH</code>, <code>O2</code> (µM). Present only while the owner runs the live feed.</p>
+<h2>Story data</h2><pre><code>GET ${BASE}/data/story.json</code></pre><p>Everything the site is drawn from: <code>tank</code> (headline numbers), <code>species</code> (traits, tissues, behaviour mix, body plan), <code>phylo</code> (lineage tree), <code>pop</code> (census history), <code>chem</code> (water chemistry history), <code>brain</code> (the evolved network of one animal: <code>src</code>, <code>dst</code>, <code>w</code>), <code>lab</code> (tests and the notebook), <code>code</code> (repository statistics).</p>
+<h2>Gazette</h2><pre><code>GET ${BASE}/data/gazette.json</code></pre><p>The latest automatically written edition: <code>stories[]</code> with <code>k</code> (kind), <code>h</code> (headline), <code>p</code> (paragraph).</p>
+<h2>Example</h2><pre><code>const s = await (await fetch('${BASE}/data/story.json')).json();
+console.log(\`Day \${s.tank.day}: \${s.tank.animals} animals in \${s.species.length} lineages\`);</code></pre>
+<p class="faint">Data is free to use with credit "Halocline / Poyraz".</p></div></main>` + foot);
+const urls = ['', 'species/', 'gazette.html', 'press.html', 'api.html', ...readdirSync(join(ROOT, 'site/species')).filter(f => f !== 'index.html').map(f => 'species/' + f)];
+writeFileSync(join(ROOT, 'site/sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${BASE}/${u}</loc><lastmod>${S.built}</lastmod></url>`).join('\n')}\n</urlset>\n`);
+writeFileSync(join(ROOT, 'site/robots.txt'), `User-agent: *\nAllow: /\nDisallow: /tank/\nSitemap: ${BASE}/sitemap.xml\n`);
+console.log('pages: press, embed, api, sitemap (' + urls.length + ' urls), robots');

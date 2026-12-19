@@ -10,3 +10,4 @@ site/tank/
 site/media/*.mp4
 site/live/
 !site/data/
+!docs/paper/data/
