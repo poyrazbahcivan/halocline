@@ -209,7 +209,9 @@ void main(){
   reef = mix(reef, vec3(0.30, 0.60, 0.55), smoothstep(0.66, 0.74, pick));                          // teal
   reef = mix(reef, vec3(0.78, 0.34, 0.36), (1.0 - smoothstep(0.24, 0.30, pick)));                          // red
   corC = mix(corC, clamp(reef * mix(0.78, 0.95, n2), 0.0, 0.9), uVivid);           // crustose coralline algae
-  vec4 ben = texture(uBen, vec2(vP.x / LX, vP.y / LY));
+  // the living surface is a 3 cm field: jitter its lookup by an organic noise so its cells never read as squares
+  vec2 jit = (vec2(fbm3(vP.xy * 23.0 + 3.1), fbm3(vP.xy * 23.0 + 8.7)) - 0.5) * 0.05;
+  vec4 ben = texture(uBen, vec2((vP.x + jit.x) / LX, (vP.y + jit.y) / LY));
   coral *= clamp(0.25 + 2.2 * ben.g, 0.0, 1.0);                                      // coralline cover from the simulation
   vec3 c = mix(lime, corC, coral * 0.85);
   // filamentous turf where the simulation grows it: olive to rusty brown, chemically defended turf darker and redder
@@ -887,7 +889,7 @@ export class Renderer {
           // outside the rock: pull the vertex up the slope onto the RIM contour, so the outline follows the smooth
           // silhouette instead of the grid's staircase, and close the two shells there (bulge 0)
           const gx = (hAt(hs, i + 1, j) - hAt(hs, i - 1, j)) / 2, gy = (hAt(hs, i, j + 1) - hAt(hs, i, j - 1)) / 2, g = Math.hypot(gx, gy);
-          const d = g > 1e-7 ? Math.min(0.7, (RIM - h) / g) / g : 0;
+          const d = g > 1e-7 ? Math.min(1.6, (RIM - h) / g) / g : 0;   // reach the contour from up to 1.6 cells out (0.7 left 8 mm steps in close-ups)
           P_.push([(i + 0.5 + d * gx) / W * LX, (j + 0.5 + d * gy) / H * LY, ROCK_Z]);
         }
         const at = (i, j) => P_[Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))];

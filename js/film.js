@@ -15,6 +15,7 @@ const SCENES = {
   v3night: { tank: 'data/site-media/film-v3.json', hour: 22.4, night: 1 },
 };
 const SCENE_OF = { 'habitat-pan': 'v3day', night: 'v3night' };
+// shots that continue from the previous one: no dip to black, no cut (the pullback starts on the hook's animal)
 const OVERLAY = { 'stats-overlay': '#stats', 'reproduce-overlay': '#repro', 'census-overlay': '#census', 'split-twin': '#exp', 'notebook-overlay': '#nb', 'ledger-overlay': '#ledger', 'brain-overlay': '#brain', 'pump-flow': '#lens', 'lens-nh4': '#lens' };
 
 const F = { shots: [], cur: -1, scene: null, info: null };
@@ -151,7 +152,7 @@ function drawNotebook(u) { $('#nb .list').style.transform = `translateY(${(-ease
 function buildLedger() { $('#ledger .rows').innerHTML = 'nitrogen &nbsp;&nbsp;&nbsp;conserved to <span>0.01 %</span><br>phosphorus &nbsp;conserved to <span>0.01 %</span><br>pools &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;water, animals, plants,<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;sediment, bacteria, detritus'; }
 function buildEnd() {
   const S = F.story, nb = S.lab.notebook.length;
-  $('#end .stats').innerHTML = [[Math.floor(S.tank.day).toLocaleString('en-US'), 'days running'], [S.tank.gen, 'generations'], [S.tank.animals.toLocaleString('en-US'), 'animals'], [nb, 'experiments logged']].map(([b, i]) => `<div><b>${b}</b><i>${i}</i></div>`).join('');
+  $('#end .stats').innerHTML = [[Math.floor(S.tank.day).toLocaleString('en-US'), 'days running'], [S.tank.gen, 'generations'], [S.tank.animals.toLocaleString('en-US'), 'animals'], [nb, 'notebook entries']].map(([b, i]) => `<div><b>${b}</b><i>${i}</i></div>`).join('');
 }
 
 // the followed animal's own nervous system, live: senses left, neurons middle, drives right

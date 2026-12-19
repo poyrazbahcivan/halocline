@@ -51,7 +51,9 @@ S.ready = (async () => {
 const sandAt = (x, z) => S.sim.ter.sandAt(x, z);
 function inWater(e) {
   const R = rock3d(S.sim.ter);
-  return e[0] > 0.05 && e[0] < LX - 0.05 && e[2] > 0.045 && e[2] < LZ - 0.045 && e[1] < LY - 0.07 && e[1] > sandAt(e[0], e[2]) + 0.035 && R.depth(e[0], e[1], e[2], 0.04) < 0;
+  if (!(e[0] > 0.05 && e[0] < LX - 0.05 && e[2] > 0.045 && e[2] < LZ - 0.045 && e[1] < LY - 0.07 && e[1] > sandAt(e[0], e[2]) + 0.035 && R.depth(e[0], e[1], e[2], 0.04) < 0)) return false;
+  for (const p of S.sim.biota.plants) if (Math.abs(p.x - e[0]) < 0.06 && Math.abs(p.z - e[2]) < 0.06 && e[1] < p.yb + (p.top || 0.15) + 0.04) return false;   // no blade against the lens
+  return true;
 }
 const eyeOf = (T, yaw, pitch, dist) => [T[0] + Math.sin(yaw) * Math.cos(pitch) * dist, T[1] + Math.sin(pitch) * dist, T[2] - Math.cos(yaw) * Math.cos(pitch) * dist];
 /** fraction of the sight line from eye to target that passes through rock or seagrass (0 = clear) */
@@ -132,14 +134,18 @@ const SHOTS = {
   'tank-orbit': { cam: (s, u) => outside({ zoom: 1.06, yaw: lerp(-0.72, 0.62, ease(u)), pitch: lerp(0.2, 0.12, ease(u)) }) },
   'wide-side': { cam: (s, u) => outside({ zoom: lerp(1.0, 1.08, u), yaw: lerp(0.62, 0.46, ease(u)), pitch: 0.09 }) },
   'final-pullback': { cam: (s, u) => ({ tx: lerp(LX * 0.48, LX / 2, ease(u)), ty: lerp(0.5, LY * 0.47, ease(u)), tz: lerp(0.4, LZ * 0.45, ease(u)), yaw: lerp(0.3, 0, ease(u)), pitch: lerp(0.12, 0.06, ease(u)), dist: lerp(0.35, 4.2, ease(Math.min(1, u * 1.3)) ** 1.6), zoom: 1 }) },
-  pullback: { cam: (s, u) => ({ tx: LX * 0.55, ty: 0.48, tz: 0.4, yaw: lerp(-0.35, -0.05, ease(u)), pitch: lerp(0.18, 0.08, ease(u)), dist: lerp(0.25, 3.9, ease(u) ** 1.7), zoom: 1 }) },
+  // from the animal just shown, out through the glass to the whole tank (one continuous move)
+  pullback: {
+    begin: s => { const c = S.cam, P0 = S.lastPos || { x: LX * 0.55, y: 0.48, z: 0.4 }; s.p0 = [P0.x, P0.y, P0.z]; s.y0 = c.yaw || 0; s.pi0 = c.pitch || 0.1; s.d0 = c.dist || 0.3; s.keep = true; },
+    cam: (s, u) => { const e = ease(u), m = ease(Math.min(1, u * 1.15)); return { tx: lerp(s.p0[0], LX / 2, m), ty: lerp(s.p0[1], LY * 0.47, m), tz: lerp(s.p0[2], LZ * 0.45, m), yaw: lerp(s.y0, 0.02, e), pitch: lerp(s.pi0, 0.07, e), dist: lerp(s.d0, 4.3, e ** 1.6), zoom: 1 }; },
+  },
   'glide-reef': {
     begin: s => { s.dir = rnd() < 0.5 ? 1 : -1; s.y = 0.38 + rnd() * 0.12; },
     cam: (s, u) => ({ tx: LX / 2 + s.dir * lerp(-0.75, 0.75, ease(u)), ty: s.y, tz: 0.42, yaw: s.dir * 0.55, pitch: 0.12, dist: 0.52, zoom: 1 }),
   },
   'surface-down': { cam: (s, u) => ({ tx: LX * 0.42, ty: lerp(LY - 0.14, 0.5, ease(u)), tz: 0.32, yaw: lerp(0.15, -0.1, ease(u)), pitch: lerp(-0.55, 0.16, ease(u)), dist: 0.55, zoom: 1 }) },
   'low-sand': { begin: s => { s.side = rnd() < 0.5 ? 1 : -1; }, cam: (s, u) => ({ tx: LX / 2, ty: sandAt(LX / 2, 0.3) + lerp(0.1, 0.16, u), tz: 0.3, yaw: s.side * lerp(1.38, 1.2, ease(u)), pitch: 0.03, dist: 1.05, zoom: 1 }) },
-  'pump-flow': { lens: 'O2', cam: (s, u) => ({ tx: EQUIP.air.x, ty: lerp(0.42, 0.85, ease(u)), tz: 0.42, yaw: lerp(-0.35, 0.2, ease(u)), pitch: 0.08, dist: 0.85, zoom: 1 }) },
+  'pump-flow': { lens: 'O2', cam: (s, u) => outside({ zoom: lerp(1.04, 1.16, ease(u)), yaw: lerp(-0.16, 0.08, ease(u)), pitch: lerp(0.09, 0.05, u) }) },
   'lens-nh4': { lens: 'NH3', cam: (s, u) => outside({ zoom: lerp(1.08, 1.18, u), yaw: lerp(-0.12, 0.1, ease(u)), pitch: 0.06 }) },
   'habitat-pan': { cam: (s, u) => outside({ zoom: lerp(1.0, 1.12, u), yaw: lerp(-0.5, 0.5, ease(u)), pitch: lerp(0.3, 0.16, ease(u)) }) },
   night: { cam: (s, u) => outside({ zoom: lerp(1.0, 1.25, ease(u)), yaw: lerp(0.15, -0.05, ease(u)), pitch: 0.07 }) },
@@ -179,11 +185,12 @@ S.frame = (dt, noRender) => {
   if (s.def.sub) {
     let f = s.def.sub(s, u);
     if (f && f.dead) f = null;
-    if (f) { s.last = { x: f.x, y: f.y, z: f.z, L: f.L, sessile: f.sessile }; g = trackCam(s, f, u, dt); S.subject = f; }
+    if (f) { s.last = { x: f.x, y: f.y, z: f.z, L: f.L, sessile: f.sessile }; S.lastPos = s.last; g = trackCam(s, f, u, dt); S.subject = f; }
     else if (s.last) { g = trackCam(s, s.last, u, dt); S.subject = null; }
     else g = SHOTS['glide-reef'].cam(Object.assign(s, { dir: s.dir || 1, y: s.y || 0.45 }), u);
   } else { g = s.def.cam(s, u); S.subject = null; }
-  if (S.cutPending || s.snap) { Object.assign(c, g); S.cutPending = false; s.snap = false; }
+  if ((S.cutPending && !s.keep) || s.snap) { Object.assign(c, g); S.cutPending = false; s.snap = false; }
+  else if (S.cutPending) { S.cutPending = false; Object.assign(c, g); }
   else {
     const tp = s.def.sub ? 0.55 : 0.0001, tr = s.def.sub ? 0.9 : 0.0001;
     for (const k of ['tx', 'ty', 'tz']) c[k] = smooth(c[k], g[k], dt, tp);
