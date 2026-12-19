@@ -85,4 +85,12 @@ export function radStocked(k) {
   const R = FOUNDERS.length - BASE_N, M = Math.min(P.radLineages, R), j = k - BASE_N;
   return Math.floor((j + 1) * M / R) > Math.floor(j * M / R);
 }
+// M8 equal-biomass founding (P.radBudget grams per relative, notebook 66): a relative whose adults are small enough
+// settles as a group of adults (2-12, mean founding adult mass 0.55 x maximum) that can breed at once; larger ones
+// settle as juveniles (P.radCount, P.radJuv). Returns null when the budget rule is off.
+export function radFounding(fd) {
+  if (!(P.radBudget > 0)) return null;
+  const mAd = 0.55 * Math.pow(10, fd.t.logMmax), n = Math.min(12, Math.floor(P.radBudget / mAd));
+  return n >= 2 ? { n, adult: true } : { n: fd.count, adult: !P.radJuv };
+}
 export const radiationSize = () => BASE_N + Object.values(RADIATION_N).reduce((a, b) => a + b, 0);
