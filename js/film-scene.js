@@ -32,7 +32,7 @@ S.ready = (async () => {
   // warm-up at the tank's own time ratio to the requested clock hour, so the first frame is in the right light
   const H = +(QS.get('hour') || -1), cap = +(QS.get('warmCap') || 6000);
   let n = 0;
-  if (H >= 0) while (Math.abs(((hourOf(sim.day) - H) + 36) % 24 - 12) > 0.08 && n < cap) { sim.advance(16); n += 16; if (n % 256 === 0) await new Promise(r => setTimeout(r, 0)); }
+  if (H >= 0) while ((((hourOf(sim.day) - H) % 24) + 24) % 24 > 0.5 && n < cap)   // advance until the clock is in [H, H + 0.5 h) { sim.advance(16); n += 16; if (n % 256 === 0) await new Promise(r => setTimeout(r, 0)); }
   sim.advance(120); n += 120;                                // bodies settle into solid contact
   // filming time ratio: 1 s of film = chrono s of tank time (the model's own time-scale separation knob)
   if (QS.get('chrono')) P.chrono = +QS.get('chrono');
