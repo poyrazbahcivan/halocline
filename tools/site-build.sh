@@ -7,6 +7,8 @@ $NODE tools/site-data.mjs .
 $NODE tools/site-species.mjs .
 $NODE tools/gazette.mjs . --audio   # narrated edition every build, so the audio always matches the text
 python3 tools/notebook-pdf.py >/dev/null 2>&1 || echo '  notebook PDF failed (previous copy kept)'
+# the technical report, with today's tank figures (pgfplots data from tools/paper-data.mjs)
+$NODE tools/paper-data.mjs . >/dev/null && (cd docs/paper && pdflatex -interaction=nonstopmode halocline.tex >/dev/null 2>&1; pdflatex -interaction=nonstopmode halocline.tex > build.log 2>&1; grep -q '^!' build.log && echo '  report: LaTeX errors (see docs/paper/build.log)' || true)
 $NODE tools/site-pages.mjs .
 # the in-browser tank is assembled beside the live one and swapped in, so visitors never see a half-copied folder
 rm -rf site/.tank-new && mkdir -p site/.tank-new/css
