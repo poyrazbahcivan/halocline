@@ -319,6 +319,17 @@ lazy('#vis-lab', () => {
     const seeds = t.seeds || [], v = (t.verdict || '').toLowerCase(), col = /pass/.test(v) ? '#a9cc8d' : /fail/.test(v) ? '#e8ab84' : '#8fc1d8';
     return `<div class="test"><header><b>${esc(t.T)} · ${esc(t.name)}</b><span class="vb" style="color:${col};border-color:${col}66">${esc(t.verdict || 'running')}</span></header><p>${esc(t.q)}</p><div class="seeds" title="seeds: passed, failed, running">${seeds.map(s => `<i class="${s === 'pass' || s === true ? 'p' : s === 'fail' || s === false ? 'f' : 'r'}"></i>`).join('')}</div></div>`;
   }).join('');
+  // M11: whole-tank rates against reef field measurements, fails shown as fails
+  const R = S.lab.real;
+  if (R) {
+    const unit = u => ({ 'kg CaCO3 m-2 yr-1': 'kg CaCO₃ per m² per year', 'g C m-2 d-1': 'g carbon per m² per day', '-': '' })[u] ?? u;
+    const pr = R.rows.find(r => r.q === 'Production : respiration');
+    $('#real').innerHTML = `<h3>How close to a real reef?</h3><p class="rnote">The tank's whole-system rates against field measurements on coral reefs, per square metre of floor (${R.days} simulated days).</p>
+<table><thead><tr><th>Rate</th><th>Halocline</th><th>Real reefs</th><th></th></tr></thead><tbody>${R.rows.map(r => { const c = r.status === 'PASS' ? '#a9cc8d' : r.status === 'FAIL' ? '#e8ab84' : '#8fc1d8';
+      return `<tr><td>${esc(r.q)}<small>${esc(unit(r.unit))}</small></td><td class="m">${esc(r.model)}</td><td class="m">${esc(r.range.replace(' - ', ' to '))}</td><td><span class="vb" style="color:${c};border-color:${c}66">${r.status === 'PASS' ? 'in range' : r.status === 'FAIL' ? 'outside' : 'info'}</span></td></tr>`; }).join('')}</tbody></table>
+${pr && +pr.model < 0.7 ? '<p class="rnote">It photosynthesises like a sandy reef flat but breathes like a well-fed aquarium: the animals burn more carbon than everything green fixes, and the keeper\'s food makes up the difference. The fix is on the list; the result stays on the page.</p>' : ''}`;
+    $('#real').hidden = false;
+  }
   const chips = $('#nbchips'), list = $('#nb'), q = $('#nbq');
   let filt = 'all';
   const kinds = ['all', ...Object.keys(S.lab.kinds)];
@@ -348,7 +359,7 @@ lazy('#vis-hab', () => {
   });
   svg += `<text class="habnum" x="${W - 10}" y="${H - 8}" text-anchor="end">eddy exchange between sections · Kh 3×10⁻⁴</text></svg>`;
   $('#vis-hab').innerHTML = svg;
-  $('#habnote').textContent = 'Each habitat has its own water, chemistry, light and community; water and plankton leak between them by eddy diffusion, and animals can swim across. In a 60-day test the lagoon and crest communities diverged from a shared founding.';
+  $('#habnote').textContent = 'Each habitat has its own water, chemistry, light and community; water and plankton leak between them by eddy diffusion, and animals can swim across. In a 60-day test the lagoon and crest communities diverged from a shared founding (Bray-Curtis dissimilarity 0.49; coral biomass 337 g against 894 g), with the whole-tank mass ledger still balanced to 0.001 %.';
 });
 
 // ------------------------------------------------------------------ VIII. the machine

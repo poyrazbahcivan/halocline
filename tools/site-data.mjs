@@ -1,7 +1,7 @@
 // Public showcase data (site/data/story.json): a distilled, privacy-safe view of the real tank, its history, the lab
 // record and the code base. Only simulation content: no hostnames, addresses or personal data.
 // usage: node tools/site-data.mjs [root]
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { join } from 'node:path';
 const ROOT = process.argv[2] || new URL('..', import.meta.url).pathname;
@@ -50,7 +50,18 @@ const moments = [
   { t: 0, title: 'First water', text: 'A fresh tank: 17 founding lineages, a sand bed, two reef formations, a sump with skimmer and refugium.' },
   ...notebook.filter(e => ['bug', 'finding'].includes(e.kind)).slice(-8).map(e => ({ n: e.n, date: e.date, title: e.title, text: e.verdict })),
 ];
-const out = { v: 1, built: new Date().toLocaleDateString('en-CA'), tank, species, phylo: d.phylo, pop, popIds: ids, chem, brain, lab: { kinds, total: entries.length, notebook, tests }, code, moments, lh: d.lh };
+// M11 reality check (newest data/m11/run-*.txt): the model's whole-tank rates against reef literature, fails included
+const real = (() => {
+  const dir = join(ROOT, 'data/m11'); if (!existsSync(dir)) return null;
+  const f = readdirSync(dir).filter(x => /^run-.*\.txt$/.test(x)).map(x => join(dir, x)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+  if (!f) return null;
+  const want = { 'Gross primary production (planform)': 'Photosynthesis', 'GPP : R ratio': 'Production : respiration', 'Biogenic calcification (coral+CCA+Halimeda), per planform m2': 'Limestone laid down', 'Net community production (GPP - R)': 'Net production' };
+  const rows = [];
+  for (const l of readFileSync(f, 'utf8').split('\n')) { const c = l.split(' | '); if (c.length >= 5 && want[c[0]]) rows.push({ q: want[c[0]], model: c[1], range: c[2], unit: c[3], status: c[4] }); }
+  const head = readFileSync(f, 'utf8').match(/M11 validation: ([\d.]+) sim-days/);
+  return rows.length ? { days: head ? +head[1] : null, rows } : null;
+})();
+const out = { v: 1, built: new Date().toLocaleDateString('en-CA'), tank, species, phylo: d.phylo, pop, popIds: ids, chem, brain, lab: { kinds, total: entries.length, notebook, tests, real }, code, moments, lh: d.lh };
 mkdirSync(join(ROOT, 'site/data'), { recursive: true });
 writeFileSync(join(ROOT, 'site/data/story.json'), JSON.stringify(out));
 console.log('story.json', (JSON.stringify(out).length / 1024).toFixed(0), 'KB · day', tank.day, '· gen', tank.gen, '· species', species.length, '· notebook', out.lab.total, '· commits', code.commits, '· loc', code.loc);
