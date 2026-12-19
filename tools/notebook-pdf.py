@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The lab notebook as a designed PDF (docs/press/lab-notebook.pdf): cover, verdict summary, every entry with a coloured
-# verdict tag. Source: docs/LAB-NOTEBOOK.md (prose + verdict kinds, parsed by js/lab-export.js). Uses pdflatex, sans
-# (TeX Gyre Heros), no italics, to match the site. (Geist via LuaLaTeX needs the texlive-luatex package.)
+# verdict tag. Source: docs/LAB-NOTEBOOK.md (prose + verdict kinds, parsed by js/lab-export.js). Uses LuaLaTeX with the
+# site's fonts (Geist, JetBrains Mono from docs/fonts), no italics; font cache in data/texmf-var (sandbox-safe).
 # usage: python3 tools/notebook-pdf.py
 import json, os, re, subprocess
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -26,7 +26,7 @@ def tex(s):
     # unicode the fonts lack
     for a, b in [('→', r'$\rightarrow$'), ('←', r'$\leftarrow$'), ('×', r'$\times$'), ('≤', r'$\leq$'), ('≥', r'$\geq$'), ('±', r'$\pm$'), ('µ', r'$\mu$'), ('°', r'$^\circ$'), ('≈', r'$\approx$'), ('−', '-'), ('–', '--'), ('—', '--'), ('…', '...'), ('²', r'$^2$'), ('³', r'$^3$'), ('¾', r'3/4'), ('⁻¹', r'$^{-1}$'), ('⁻', '-'), ('¹', r'$^1$'), ('½', '1/2'), ('τ', r'$\tau$'), ('σ', r'$\sigma$'), ('λ', r'$\lambda$'), ('Δ', r'$\Delta$'), ('κ', r'$\kappa$'), ('α', r'$\alpha$'), ('β', r'$\beta$'), ('π', r'$\pi$'), ('Ω', r'$\Omega$'), ('ω', r'$\omega$'), ('u̇', r'$\dot u$'), ('√', r'$\surd$'), ('∑', r'$\Sigma$'), ('Σ', r'$\Sigma$'), ('ρ', r'$\rho$'), ('μ', r'$\mu$'), ('“', '``'), ('”', "''"), ('’', "'"), ('‘', '`'), ('₂', r'$_2$'), ('₃', r'$_3$'), ('₄', r'$_4$'), ('⁺', r'$^+$'), ('ℓ', 'l'), ('≠', r'$\neq$'), ('∞', r'$\infty$'), ('∝', r'$\propto$'), ('·', r'$\cdot$'), ('✓', 'ok'), ('é', r"\'e"), ('ü', r'\"u'), ('ö', r'\"o'), ('Å', r'\AA{}')]:
         s = s.replace(a, b)
-    return s.encode('ascii', 'replace').decode().replace('?', '?')
+    return s   # LuaLaTeX takes Unicode; glyphs Geist lacks are reported as 'Missing character' in the log
 
 body, date = [], ''
 for line in md.splitlines():
@@ -45,7 +45,7 @@ for k in kind.values(): counts[k] = counts.get(k, 0) + 1
 summary = ' \\quad '.join(r'\tag{%s}{%d %s}' % (COL.get(k, 'cool'), v, LABEL.get(k, k)) for k, v in sorted(counts.items(), key=lambda x: -x[1]))
 doc = r'''\documentclass[10pt]{article}
 \usepackage[paperwidth=6in,paperheight=9in,margin=0.62in,bottom=0.75in]{geometry}
-\usepackage[T1]{fontenc}\usepackage{tgheros}\renewcommand{\familydefault}{\sfdefault}\usepackage{microtype}\renewcommand{\emph}[1]{\textcolor{cool}{#1}}\newcommand{\heavy}{\bfseries}\renewcommand{\ttdefault}{lmtt}\usepackage{xcolor,graphicx,tikz,fancyhdr}
+\usepackage{fontspec}\usepackage{microtype}\defaultfontfeatures{Path=../fonts/,Extension=.ttf}\setmainfont{Geist}[UprightFont=*-Regular,BoldFont=*-Bold,ItalicFont=*-Medium,BoldItalicFont=*-Bold]\setsansfont{Geist}[UprightFont=*-Regular,BoldFont=*-Bold,ItalicFont=*-Medium,BoldItalicFont=*-Bold]\setmonofont{JetBrainsMono}[UprightFont=*-Regular,BoldFont=*-SemiBold,ItalicFont=*-Regular,Scale=0.86]\newfontfamily\heavy{Geist}[UprightFont=*-ExtraBold]\usepackage{xcolor,graphicx,tikz,fancyhdr}
 \usetikzlibrary{fadings}
 \definecolor{deep}{HTML}{05090b}\definecolor{cool}{HTML}{3c7f99}\definecolor{warm}{HTML}{c07446}\definecolor{green2}{HTML}{5f8f43}\definecolor{gold}{HTML}{a88f22}\definecolor{rose}{HTML}{b0567a}\definecolor{violet}{HTML}{7f5aa6}\definecolor{mute}{HTML}{6b7b80}
 \newcommand{\tag}[2]{{\sffamily\scriptsize\color{#1}\fbox{\MakeUppercase{#2}}}}
@@ -73,6 +73,6 @@ doc = r'''\documentclass[10pt]{article}
 out = os.path.join(ROOT, 'docs/press')
 open(os.path.join(out, 'lab-notebook.tex'), 'w').write(doc)
 for _ in range(2):
-    r = subprocess.run(['pdflatex', '-interaction=nonstopmode', 'lab-notebook.tex'], cwd=out, capture_output=True, text=True)
+    r = subprocess.run(['lualatex', '-interaction=nonstopmode', 'lab-notebook.tex'], cwd=out, capture_output=True, text=True, env={**os.environ, 'TEXMFVAR': os.path.join(os.path.abspath(ROOT), 'data', 'texmf-var')})
 errs = [l for l in r.stdout.splitlines() if l.startswith('!')]
 print('errors:', errs[:5]); print([l for l in r.stdout.splitlines() if 'Output written' in l])

@@ -6,17 +6,18 @@
 import { writeFileSync, renameSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { join, extname } from 'node:path';
-const ROOT = process.argv[2] || new URL('..', import.meta.url).pathname;
+import { join, extname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const ROOT = resolve(process.argv[2] || new URL('..', import.meta.url).pathname);
 const STEPS = +(process.argv[3] || 7168), EVERY = +(process.argv[4] || 896), SEED = 4127, CHUNK = 64, KEEP = 0.02;
 const T = join(ROOT, 'site/tank/js');
 // code hash: every file the worker can import, so the page can tell a stale reference
 const files = []; (function walk(d) { for (const f of readdirSync(d).sort()) { const p = join(d, f); if (statSync(p).isDirectory()) { if (!f.startsWith('.')) walk(p); } else if (f.endsWith('.js')) files.push(p); } })(T);
 const hash = createHash('sha256'); for (const f of files) hash.update(f.slice(T.length) + '\0' + readFileSync(f)); const code = hash.digest('hex').slice(0, 12);
 
-const { Simulation } = await import(join(T, 'sim.js'));
-const { keeper } = await import(join(T, 'keeper.js'));
-const { stateDigest, meanO2 } = await import(join(T, 'digest.js'));
+const { Simulation } = await import(pathToFileURL(join(T, 'sim.js')).href);
+const { keeper } = await import(pathToFileURL(join(T, 'keeper.js')).href);
+const { stateDigest, meanO2 } = await import(pathToFileURL(join(T, 'digest.js')).href);
 const t1 = Date.now(), sim = new Simulation(SEED, 0), cps = []; let keepDay = sim.day;
 for (let s = 0; s < STEPS; s += CHUNK) {
   sim.advance(CHUNK); if (sim.day - keepDay > KEEP) { keepDay = sim.day; keeper(sim); }
