@@ -129,7 +129,7 @@ const watch = () => { document.body.classList.add('watching'); scrollTo({ top: 0
 $('#gotank').addEventListener('click', () => { if (tankF.hidden) startLive(); watch(); });
 $('#fulltank').addEventListener('click', () => $('#tank').requestFullscreen?.());
 addEventListener('scroll', () => { if (scrollY > 80) document.body.classList.remove('watching'); }, { passive: true });
-$('.tankveil').addEventListener('click', () => document.body.classList.toggle('watching'));
+addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('watching')) document.body.classList.remove('watching'); });   // watch mode: Esc brings the text back
 
 // ------------------------------------------------------------------ live status of the real tank (a public read-only feed, when the owner turns it on)
 (async () => {

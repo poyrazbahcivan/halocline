@@ -106,12 +106,11 @@ hashed; the digest must match before and after a change. V8-level optimisation (
 neighbour copies for perception, exact replicas of \texttt{Math.hypot}) raised throughput from about 29 to about 80 simulated days
 per hour at 520 animals with the digest unchanged.
 
-\paragraph{Emergence suite.} Nine tests (Table~\ref{tab:emerge}) each fork the same evolved tank into a treatment and
+\paragraph{Emergence suite.} Ten tests (Table~\ref{tab:emerge}) each fork the same evolved tank into a treatment and
 a control that removes one causal pressure, run 150 days, and are scored by a rule written before the run. A test
 passes when at least three of five seeds pass and the control does not.
 
-\paragraph{Lab notebook.} Every attempt is recorded, failures included (\fnbentries{} entries: 17 passed, 15 bugs
-found and fixed, 8 failed, 7 findings, 6 partial, 2 open, 3 abandoned).
+\paragraph{Lab notebook.} Every attempt is recorded, failures included (\fnbentries{} entries: \fnbkinds).
 
 \begin{table}[t]\centering\small
 \caption{Preregistered emergence tests. Seeds are scored test versus control; status as of \fbuilt{} (queue running).}\label{tab:emerge}
@@ -122,10 +121,11 @@ E3 & Do prey school under predation? & predators removed & running \\
 E4 & Do toxic lineages become conspicuous? & predators cannot learn & seed 1 fail \\
 E5 & Do cleaners evolve? & no parasites & seed 1 pass (55 vs 0) \\
 E6 & Do guests evolve host-tolerated mucus? & hosts do not sting & seed 1 fail \\
-E7 & Do kin groups evolve alarm signals? & offspring scattered at birth & queued \\
+E7 & Do kin groups evolve alarm signals? & offspring scattered at birth & running \\
 E8 & Does territoriality evolve when it pays? & defence switched off & queued \\
 E9 & Does egg guarding evolve under egg predation? & no egg predation & queued \\
-E10 & Does water colour steer body colour? & clear water & queued \\\bottomrule
+E10 & Does water colour steer body colour? & clear water & queued \\
+E11 & Does electroreception evolve when informative? & shuffled readings & queued \\\bottomrule
 \end{tabular}\end{table}
 
 \section{The record}

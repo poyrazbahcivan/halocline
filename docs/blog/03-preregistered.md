@@ -14,8 +14,9 @@ Every claim in Halocline is a test with four parts, written before the run:
 3. **Seeds.** The same evolved tank is forked into treatment and control under five random seeds.
 4. **A verdict rule.** Pass if at least three of five seeds pass and the control does not.
 
-The suite has nine tests: communication, schooling, warning colours, cleaning symbiosis, shelter in stinging hosts,
-alarm signals, territoriality, parental care and sensory drive (does water colour steer body colour?). Each runs 150
+The suite has ten tests: communication, schooling, warning colours, cleaning symbiosis, shelter in stinging hosts,
+alarm signals, territoriality, parental care, sensory drive (does water colour steer body colour?) and
+electroreception (does a sense of electric fields spread when it carries information?). Each runs 150
 simulated days.
 
 ## Early results, honestly

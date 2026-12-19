@@ -12,7 +12,8 @@ const K = d.series.keys.map(k => k.k), si = d.series.t.map((t, i) => i).filter(i
 const n2 = csv('chemistry.csv', ['day', ...K], si.map(i => [d.series.t[i], ...K.map(k => d.series.s[k]?.[i])]));
 const n3 = csv('lineages.csv', ['id', 'name', 'alive_members', 'agents', 'generation', 'sessile', 'length_cm', 'mass_g', 'diet', 'armour', 'toxicity', 'vision', 'organs', 'synapses', 'swim_cm_s'],
   d.species.map(s => [s.id, s.name, s.lh?.members ?? s.n, s.n, s.gen, s.sessile ? 1 : 0, s.L, s.M, s.diet, s.armour, s.toxic, s.vision, s.organs, s.syn, s.swim]));
-const n4 = csv('lab-notebook.csv', ['entry', 'date', 'kind', 'title', 'verdict', 'text'], lab.notebook.map(e => [e.n, e.date, e.kind, e.title, e.verdict, e.text]));
+const n4 = csv('lab-notebook.csv', ['entry', 'is_update', 'date', 'kind', 'title', 'verdict', 'text'], lab.notebook.map(e => [e.n, e.upd ? 1 : 0, e.date, e.kind, e.title, e.verdict, e.text]));
+const nEntries = new Set(lab.notebook.map(e => e.n)).size;
 const n5 = csv('tests.csv', ['test', 'name', 'question', 'statistic', 'control', 'verdict'], lab.tests.map(t => [t.T, t.name, t.q, t.stat, t.ctrl, t.verdict]));
 const units = d.series.keys.map(k => `| ${k.k} | ${k.l} | ${k.u || ''} |`).join('\n');
 writeFileSync(O + 'README.md', `# Halocline open dataset (snapshot of ${new Date().toLocaleDateString('en-CA')})
@@ -26,7 +27,7 @@ simulated from physics, chemistry and genomes (hc.poyraz.us). Regenerate with \`
 | census.csv | ${n1} | agents per lineage at each census, day ${Math.round(P[0].t)} to ${Math.round(P[P.length - 1].t)} |
 | chemistry.csv | ${n2} | water chemistry and community totals over the same period |
 | lineages.csv | ${n3} | traits of each living lineage at the last save |
-| lab-notebook.csv | ${n4} | every lab notebook entry, failures included |
+| lab-notebook.csv | ${n4} | all ${nEntries} lab notebook entries, failures included (rows with is_update = 1 are later updates to an entry) |
 | tests.csv | ${n5} | the preregistered emergence tests and their current verdicts |
 
 Lineage ids: ${ids.map(i => `${i} = ${nm(i)}`).join('; ')}.
