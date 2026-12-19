@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 # The lab notebook as a designed PDF (docs/press/lab-notebook.pdf): cover, verdict summary, every entry with a coloured
-# verdict tag. Source: docs/LAB-NOTEBOOK.md (prose) + data/lab.json (kinds). Uses pdflatex.
+# verdict tag. Source: docs/LAB-NOTEBOOK.md (prose + verdict kinds, parsed by js/lab-export.js). Uses pdflatex, sans
+# (TeX Gyre Heros), no italics, to match the site. (Geist via LuaLaTeX needs the texlive-luatex package.)
 # usage: python3 tools/notebook-pdf.py
 import json, os, re, subprocess
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 md = open(os.path.join(ROOT, 'docs/LAB-NOTEBOOK.md')).read()
-lab = json.load(open(os.path.join(ROOT, 'data/lab.json')))
+# kinds parsed fresh from the notebook (the engine's data/lab.json can lag behind it)
+NODE = os.path.expanduser('~/.local/node22/bin/node')
+lab = json.loads(subprocess.run([NODE, '--input-type=module', '-e', "const { labExport } = await import(process.argv[1] + '/js/lab-export.js'); console.log(JSON.stringify(labExport(process.argv[1])));", os.path.abspath(ROOT)], capture_output=True, text=True, check=True).stdout)
 kind = {}
 for e in lab['notebook']:   # an (update) entry replaces the entry it updates
     if e['n'] not in kind or e.get('upd'): kind[e['n']] = e['kind']
@@ -42,9 +45,8 @@ for k in kind.values(): counts[k] = counts.get(k, 0) + 1
 summary = ' \\quad '.join(r'\tag{%s}{%d %s}' % (COL.get(k, 'cool'), v, LABEL.get(k, k)) for k, v in sorted(counts.items(), key=lambda x: -x[1]))
 doc = r'''\documentclass[10pt]{article}
 \usepackage[paperwidth=6in,paperheight=9in,margin=0.62in,bottom=0.75in]{geometry}
-\usepackage[T1]{fontenc}\usepackage{mathpazo}\usepackage[scaled=.9]{helvet}\usepackage{microtype}\usepackage{xcolor,graphicx,tikz,fancyhdr}
+\usepackage[T1]{fontenc}\usepackage{tgheros}\renewcommand{\familydefault}{\sfdefault}\usepackage{microtype}\renewcommand{\emph}[1]{\textcolor{cool}{#1}}\newcommand{\heavy}{\bfseries}\renewcommand{\ttdefault}{lmtt}\usepackage{xcolor,graphicx,tikz,fancyhdr}
 \usetikzlibrary{fadings}
-\renewcommand{\ttdefault}{lmtt}
 \definecolor{deep}{HTML}{05090b}\definecolor{cool}{HTML}{3c7f99}\definecolor{warm}{HTML}{c07446}\definecolor{green2}{HTML}{5f8f43}\definecolor{gold}{HTML}{a88f22}\definecolor{rose}{HTML}{b0567a}\definecolor{violet}{HTML}{7f5aa6}\definecolor{mute}{HTML}{6b7b80}
 \newcommand{\tag}[2]{{\sffamily\scriptsize\color{#1}\fbox{\MakeUppercase{#2}}}}
 \newcommand{\daterule}[1]{\par\vspace{14pt}{\sffamily\small\color{cool}\textbf{#1}}\par\vspace{2pt}{\color{cool!40}\hrule}\vspace{8pt}}
@@ -57,10 +59,10 @@ doc = r'''\documentclass[10pt]{article}
 \fill[deep] (current page.south west) rectangle (current page.north east);
 \node[anchor=north,inner sep=0] at (current page.north){\includegraphics[width=\paperwidth,height=5.2in,trim=200 0 200 0,clip]{../../site/media/stills/still-5.jpg}};
 \fill[deep,path fading=north] ([yshift=-5.21in]current page.north west) rectangle ([yshift=-3.2in]current page.north east);
-\node[anchor=north west,text=white,align=left,text width=4.8in] at ([xshift=0.6in,yshift=-5.4in]current page.north west){{\fontsize{40}{40}\selectfont\itshape Halocline}\\[8pt]{\Large\itshape The lab notebook}\\[22pt]{\sffamily\small\color{white!75}Every experiment, trial, test and fix attempt, in order, including the ones that failed. Nothing deleted or rewritten: when an entry turned out wrong, a later entry says so.}\\[20pt]{\sffamily\scriptsize\color{white!60}%d entries \textperiodcentered{} Poyraz \textperiodcentered{} hc.poyraz.us}};
+\node[anchor=north west,text=white,align=left,text width=4.8in] at ([xshift=0.6in,yshift=-5.4in]current page.north west){{\fontsize{40}{40}\selectfont\heavy Halocline}\\[8pt]{\Large\bfseries The lab notebook}\\[22pt]{\sffamily\small\color{white!75}Every experiment, trial, test and fix attempt, in order, including the ones that failed. Nothing deleted or rewritten: when an entry turned out wrong, a later entry says so.}\\[20pt]{\sffamily\scriptsize\color{white!60}%d entries \textperiodcentered{} Poyraz \textperiodcentered{} hc.poyraz.us}};
 \end{tikzpicture}
 \newpage
-{\Large\itshape How to read this}\par\vspace{8pt}
+{\Large\bfseries How to read this}\par\vspace{8pt}
 {\small Each entry is one attempt: the question, the method (tool, snapshot, days, seeds, controls), the measured result, a verdict and what it led to. Verdict tags:}\par\vspace{8pt}
 %s
 \par\vspace{10pt}{\small The rule for every agent and every human on the project: write the entry when the result is in, before moving on, whether it worked or not.}

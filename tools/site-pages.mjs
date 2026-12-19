@@ -1,7 +1,8 @@
 // Secondary pages of the public site: press kit, embed, API docs, sitemap, robots. From site/data/story.json.
 // usage: node tools/site-pages.mjs [root] [base url, default https://hc.poyraz.us]
-import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, copyFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { execSync } from 'node:child_process';
 const ROOT = process.argv[2] || new URL('..', import.meta.url).pathname, BASE = process.argv[3] || 'https://hc.poyraz.us';
 const S = JSON.parse(readFileSync(join(ROOT, 'site/data/story.json'), 'utf8')), T = S.tank, C = S.code;
 const fmt = (v, d = 0) => (+v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -17,6 +18,15 @@ const one = `Halocline is an evolving reef ecosystem simulated from physics, che
 const para = `Halocline is an open-ended evolutionary simulation of a coral reef, written from scratch in JavaScript with no simulation libraries. Light, water flow, carbonate chemistry, the nitrogen cycle and a living sediment are computed on a grid; animals are grown from organ genomes into bodies whose abilities follow from their anatomy, and behave through evolved neural networks. A headless engine has run the tank continuously for ${fmt(T.day)} simulated days and ${T.gen} generations, with nitrogen and phosphorus conserved to within 0.01 %. It is run like a lab: preregistered experiments against controls, and a notebook of ${S.lab.total} entries that keeps the failures.`;
 const embedCode = `<iframe src="${BASE}/embed.html" width="640" height="360" style="border:0;border-radius:12px" title="Halocline, a live evolving reef" allow="fullscreen" loading="lazy"></iframe>`;
 const stills = existsSync(join(ROOT, 'site/media/stills')) ? readdirSync(join(ROOT, 'site/media/stills')).filter(f => f.endsWith('.jpg')).sort() : [];
+// documents: copied into site/media at build time so the site always serves the latest PDFs
+const DOCS = [['docs/paper/halocline.pdf', 'halocline-report.pdf', 'Technical report', 'the system, the verification and the record'],
+  ['docs/press/lab-notebook.pdf', 'halocline-lab-notebook.pdf', 'Lab notebook', 'every experiment, failures included']];
+const docs = DOCS.filter(([src]) => existsSync(join(ROOT, src))).map(([src, dst, name, what]) => {
+  copyFileSync(join(ROOT, src), join(ROOT, 'site/media', dst));
+  let pages = 0; try { pages = +(execSync(`pdfinfo "${join(ROOT, src)}"`).toString().match(/Pages:\s+(\d+)/) || [])[1] || 0; } catch {}
+  const kb = Math.round(statSync(join(ROOT, src)).size / 1024);
+  return `<a class="btn" href="media/${dst}">${name} · PDF</a> <small class="faint">${what}${pages ? ` · ${pages} pages` : ''} · ${kb} KB</small><br>`; });
+const docsBlock = docs.length ? `<h2>Documents</h2><p style="line-height:2.6">${docs.join('')}</p>` : '';
 writeFileSync(join(ROOT, 'site/press.html'), head('Press kit · Halocline', one, 'press') + `
 <main class="pmain"><div class="prose"><p class="eyebrow">Press kit</p><h1 class="ph1">Halocline, in brief</h1>
 <div class="filmbox"><video controls preload="metadata" poster="media/film-poster.jpg" src="media/film-720.mp4"></video></div>
@@ -26,7 +36,7 @@ writeFileSync(join(ROOT, 'site/press.html'), head('Press kit · Halocline', one,
 <h2>Facts</h2><div class="kv4" style="margin:8px 0 6px"><div><b>${fmt(T.day)}</b><small>simulated days</small></div><div><b>${T.gen}</b><small>generations</small></div><div><b>${fmt(T.animals)}</b><small>animals alive</small></div><div><b>${S.species.length}</b><small>living lineages</small></div><div><b>${fmt(C.loc)}</b><small>lines of code</small></div><div><b>${C.commits}</b><small>commits</small></div><div><b>${S.lab.total}</b><small>lab notebook entries</small></div><div><b>0.01 %</b><small>max internal N, P imbalance</small></div></div>
 <h2>Stills</h2></div><div class="stills">${stills.map(f => `<a href="media/stills/${f}" download><img src="media/stills/${f}" alt="Halocline tank still" loading="lazy"></a>`).join('')}</div><div class="prose">
 <p class="faint small">1280 x 720, free to use with credit "Halocline / Poyraz". Click to download.</p>
-<h2>Embed a live tank</h2><p>One line puts a tank on any page. It is simulated in the visitor's browser; nothing is tracked.</p><pre><code>${embedCode.replace(/</g, '&lt;')}</code></pre>
+${docsBlock}<h2>Embed a live tank</h2><p>One line puts a tank on any page. It is simulated in the visitor's browser; nothing is tracked.</p><pre><code>${embedCode.replace(/</g, '&lt;')}</code></pre>
 <h2>Mark</h2><p><img src="media/favicon.svg" width="64" height="64" alt="Halocline mark" style="vertical-align:middle;margin-right:14px"> <a href="media/favicon.svg" download>SVG</a> · type: JetBrains Mono italic · ink #dfe8e6 on deep water #05090b.</p>
 <h2>Contact</h2><p>Poyraz, electrical and computer engineering: <a href="https://poyraz.us">poyraz.us</a>. Commissions: <a href="work.html">work with me</a>.</p></div></main>` + foot);
 writeFileSync(join(ROOT, 'site/embed.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Halocline · live tank</title>

@@ -6,6 +6,7 @@ NODE=${NODE:-$HOME/.local/node22/bin/node}
 $NODE tools/site-data.mjs .
 $NODE tools/site-species.mjs .
 $NODE tools/gazette.mjs . --audio   # narrated edition every build, so the audio always matches the text
+python3 tools/notebook-pdf.py >/dev/null 2>&1 || echo '  notebook PDF failed (previous copy kept)'
 $NODE tools/site-pages.mjs .
 rm -rf site/tank && mkdir -p site/tank/css
 cp showcase.html site/tank/; cp css/showcase.css site/tank/css/
