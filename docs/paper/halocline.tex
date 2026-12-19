@@ -128,6 +128,8 @@ transmit through water and contact and meet host immunity; ectoparasites attach 
 cleaners; stinging hosts tolerate guests whose mucus signature matches. Sessile animals broadcast-spawn a few nights
 after the full moon \cite{harrison1984}. Large populations are represented by super-individuals \cite{scheffer1995}.
 
+\paragraph{Solid bodies.} Animals are capsules along their drawn body axis, inflated by the body radius. One rock volume, the renderer's own smoothed shell, is shared by renderer and physics, and each step keeps every body out of it (settled flat bodies are lifted onto the surface). Overlapping capsules are pushed apart in inverse proportion to mass; settled animals are immovable, and a predator and the prey it is striking are exempt, since the strike is the contact. On the golden tank 288 of 2,701 animals had part of their body inside the rock and 69 body pairs overlapped (worst 26\,mm); after 120 steps 1 animal and 3 pairs remained, within a few millimetres. In the young reef, a three-section tank, a review found bodies pushed past a section wall and clamped back into the stone; after the fix, bodies in rock fell from 129 to 10 and overlapping pairs from 45 to 1 (notebook entries 69, 71). The cost is about 30\,\% more per step. With the switch off the old path is unchanged and the golden digest is bit-identical, so every test and control pair keeps the physics it started with.
+
 \section{Verification}
 \paragraph{Mass ledger.} Every process books its nitrogen and phosphorus flows. Boundary terms (feeding, water
 changes, keeper stocking, nutrient pulses) are separated from internal transfers, so any internal residual is a bug.
@@ -241,6 +243,8 @@ are restocked by the keeper and included).}\label{fig:found}\end{figure}
 Lineage & body plan & alive & gen. & $L$ & diet & organs & synapses \\\midrule
 \speciesrows\bottomrule\end{tabular}\end{table}
 
+\subsection{Validation against reef literature (M11, ongoing)}\label{sec:m11} We compare whole-system rates with measured reef values \cite{kinsey1985,owen2020,tebbett2021}, using a copy of the golden tank (day 4,120, 2,713 animals) run for two simulated days. These windows are transients and the work is unfinished. The first comparison (notebook entry 60) passed on gross primary production per planform area (1.06\,g\,C\,m$^{-2}$\,d$^{-1}$, inside the 1--20 range but at the sand end) and failed on community metabolism: net production $-2.54$ against $-1$ to $1$, production:respiration 0.29 against 0.7--1.3, and calcification 0.18 against 1--3\,kg\,CaCO$_3$\,m$^{-2}$\,yr$^{-1}$ with 2.1\,\% coral cover. Animal respiration (1,166\,mmol\,C) exceeded all photosynthesis (479\,mmol\,C), and the keeper's food covers the deficit. A natural hypothesis was overstocking, and we tested it: removing every second non-coral agent (2,701 to 1,467) raised production:respiration only to 0.39 (entry 70, \textbf{fail}), because the populations regrew to carrying capacity within the window; even with no animal respiration the ratio would be 1.10, so the shortfall lies in production, not stocking. The fix tested next was an areal production model for turf and algal mat (shared canopy, saturating in biomass, a respired fraction and a sloughing ceiling) that replaced logistic space terms. Over the same two days gross production rose from 1.06 to 1.73\,g\,C\,m$^{-2}$\,d$^{-1}$, production:respiration from 0.29 to 0.43, and turf net $P{:}B$ entered its literature band (0.09\,d$^{-1}$). This is a \textbf{partial pass}: it misses the plan's targets (2.0 and 0.55), and equilibrium turf biomass over longer runs is unchecked (entry 72). With the model off, the golden digest is unchanged.
+
 \section{Implementation}
 The simulation, renderer and tools are \floc{} lines of JavaScript with no third-party simulation, physics or
 rendering libraries (\fcommits{} commits; \fnparams{} documented parameters, each with a source or a stated
@@ -252,12 +256,8 @@ lab state; a public site narrates the record and runs a fresh tank in the visito
 The world is 2.5D rather than fully 3D (a three-section version, lagoon, crest and back reef, passed a 60-day
 habitat test: Bray-Curtis 0.49 between lagoon and crest, 10\,\% spread in bed oxygen, internal N error $-0.001$\,\%); phytoplankton sits at its floor because measured suspension-feeder clearance
 exceeds phytoplankton growth at this stocking; most emergence tests have not finished their five seeds; and the
-founding diversity (17 lineages) is small. A first comparison with reef literature (2 simulated days) puts gross
-primary production at 1.06\,g\,C\,m$^{-2}$\,d$^{-1}$, inside the measured range but at its sand-flat end, while the
-community is strongly heterotrophic (production:respiration 0.29 against about 1 on reef flats) and calcifies
-0.18\,kg\,CaCO$_3$\,m$^{-2}$\,yr$^{-1}$ against 1--3, with corals covering 2\,\% of the floor: the tank behaves like a
-densely stocked, fed aquarium rather than a reef. Next: the radiation tank (about half its founding lineages are lost in the first three weeks, mostly juveniles eaten
-or stung), higher coral cover, a stocking test of the heterotrophy, electroreception (built, off by default) under its emergence test, and
+founding diversity (17 lineages) is small. The literature comparison of Section~\ref{sec:m11} shows the tank still behaves like a fed aquarium rather than a reef (production:respiration 0.43 after the first production fix, against about 1 on reef flats; corals cover 2\,\% of the floor), and halving the animals did not change that. An emergence run (E11, seed 1) was lost at day 145 of 150 to an operator error and does not count. Next: the radiation tank (about half its founding lineages are lost in the first three weeks, mostly juveniles eaten
+or stung), higher coral cover, light and substrate production in the M11 plan, electroreception (built, off by default) under its emergence test, and
 the full emergence suite.
 
 \begin{thebibliography}{99}\small\setlength{\itemsep}{1pt}
@@ -272,6 +272,8 @@ the full emergence suite.
 \bibitem{kooijman2010} S.~A.~L.~M. Kooijman. \emph{Dynamic Energy Budget Theory for Metabolic Organisation}. Cambridge University Press, 3rd ed., 2010.
 \bibitem{landeau1986} L. Landeau and J. Terborgh. Oddity and the `confusion effect' in predation. \emph{Animal Behaviour} 34:1372--1380, 1986.
 \bibitem{mumby2007} P.~J. Mumby, A. Hastings and H.~J. Edwards. Thresholds and the resilience of Caribbean coral reefs. \emph{Nature} 450:98--101, 2007.
+\bibitem{kinsey1985} D.~W. Kinsey. In \emph{Proceedings of the 5th International Coral Reef Congress}, vol.~4, pp.~503--542, 1985.
+\bibitem{owen2020} Owen, Long, Fitt and Hopkinson. Taxon-specific primary production rates on coral reefs in the Florida Keys. \emph{Limnology and Oceanography}, 2020. doi:10.1002/lno.11627.
 \bibitem{ofria2004} C. Ofria and C.~O. Wilke. Avida: a software platform for research in computational evolutionary biology. \emph{Artificial Life} 10(2):191--229, 2004.
 \bibitem{ray1991} T.~S. Ray. An approach to the synthesis of life. In \emph{Artificial Life II}, pp.~371--408. Addison-Wesley, 1991.
 \bibitem{redfield1934} A.~C. Redfield. On the proportions of organic derivatives in sea water and their relation to the composition of plankton. In \emph{James Johnstone Memorial Volume}, pp.~176--192, 1934.
@@ -279,6 +281,7 @@ the full emergence suite.
 \bibitem{sims1994} K. Sims. Evolving virtual creatures. In \emph{Proceedings of SIGGRAPH '94}, pp.~15--22, 1994.
 \bibitem{stanley2002} K.~O. Stanley and R. Miikkulainen. Evolving neural networks through augmenting topologies. \emph{Evolutionary Computation} 10(2):99--127, 2002.
 \bibitem{taylor2016} T. Taylor et al. Open-ended evolution: perspectives from the OEE workshop in York. \emph{Artificial Life} 22(3):408--423, 2016.
+\bibitem{tebbett2021} S.~B. Tebbett and D.~R. Bellwood. Algal turf productivity on coral reefs: a meta-analysis. \emph{Marine Environmental Research}, 2021.
 \bibitem{yaeger1994} L. Yaeger. Computational genetics, physiology, metabolism, neural systems, learning, vision, and behavior or PolyWorld: life in a new context. In \emph{Artificial Life III}, pp.~263--298, 1994.
 \end{thebibliography}
 \end{document}
