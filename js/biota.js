@@ -13,6 +13,7 @@ import { templateOf } from './evo/founders.js';
 import { think } from './evo/brain.js';
 import { fillPorts, bioField } from './evo/sense.js';
 import { SENSE_OPT } from './evo/develop.js';
+import { radStocked } from './evo/radiation.js';
 import { develop as devDevelop } from './evo/develop.js';
 import { express as devExpress } from './evo/genome.js';
 import { organDescriptors } from './evo/biomech2.js';
@@ -228,11 +229,12 @@ export class Biota {
     const r = this.rng, sim = this.sim;
     for (let k = 0; k < FOUNDERS.length; k++) {
       const fd = FOUNDERS[k];
+      if (P.radiation && !radStocked(k)) continue;                       // M8 founding subset (P.radLineages, notebook 65)
       // M8 waves (P.radWaves days, notebook 64): predator relatives settle in a second wave, as aquarists stock a new tank
       if (k >= 17 && P.radiation && P.radWaves > 0 && fd.t.diet >= 0.6) { (sim.flags ??= {}).radWave = day + P.radWaves; continue; }
       const sp = sim.species.create({ genus: fd.genus, epithet: fd.epithet, founder: true, day });
       fd.spId = sp.id;
-      const adult = !(k >= 17 && P.radiation && P.radJuv);   // M8 relatives settle as juveniles (5 % of adult mass; notebook 62)
+      const adult = !(k >= 17 && P.radiation && P.radJuv);   // M8 relatives settle as juveniles (5 % of adult mass; notebook 63)
       for (let n = 0; n < fd.count; n++) this.spawnFounder(fd, sp.id, pools[k], day, adult);
     }
   }

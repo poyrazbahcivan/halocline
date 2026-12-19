@@ -11,7 +11,7 @@ import { Biota } from './biota.js';
 import { SpeciesRegistry } from './species.js';
 import { Analytics } from './analytics.js';
 import { FOUNDERS, founderPools } from './genome.js';
-import { ensureRadiation } from './evo/radiation.js';
+import { ensureRadiation, radStocked } from './evo/radiation.js';
 import { hypot2, hypot3 } from './fmath.js';
 
 export const DT_B = 1 / 60;
@@ -212,7 +212,7 @@ export class Simulation {
     // new macroalgae); after that they live or die on their own
     if (this.flags.radWave != null && day >= this.flags.radWave) {   // M8 second founding wave (P.radWaves)
       this.flags.radWave = null; let n = 0;
-      for (let k = 17; k < FOUNDERS.length; k++) { const fd = FOUNDERS[k]; if (fd.spId === undefined && fd.t.diet >= 0.6) { this.stock(k, fd.count, true, !P.radJuv); n++; } }
+      for (let k = 17; k < FOUNDERS.length; k++) { const fd = FOUNDERS[k]; if (fd.spId === undefined && fd.t.diet >= 0.6 && radStocked(k)) { this.stock(k, fd.count, true, !P.radJuv); n++; } }
       this.log('keeper', `Second founding wave: ${n} predator lineages settled.`);
     }
     if (!this.flags.flora2) {
