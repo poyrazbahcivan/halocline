@@ -184,6 +184,9 @@ const R = [
   ['stormSurge', 'Forcing', 'Storm surge', 'x flow', 2.5, 1, 6, 0.1, 'Water motion during a storm, as a multiple of the pump jet.'],
   ['stormResusp', 'Forcing', 'Storm resuspension', 'd⁻¹', 1.5, 0, 10, 0.1, 'Daily fraction of the fresh (labile) sediment lifted back into the water as detritus during a storm.'],
   ['stormBreak', 'Forcing', 'Storm breakage', 'd⁻¹', 0.5, 0, 5, 0.05, 'Daily chance a clonal colony above the minimum size breaks during a storm, times its clonal gene (fragments may reattach and grow).'],
+  ['seasonAmp', 'Forcing', 'Seasonal temperature swing', '°C', 0, 0, 4, 0.1, 'Half the annual range of the thermostat set-point (reef waters swing 1-3 °C; warmest at day 200 of each 365-day year). 0 = no seasons.'],
+  ['pulseEvery', 'Forcing', 'Nutrient pulse interval', 'days', 0, 0, 1000, 5, 'Mean days between nutrient pulses (upwelling or runoff events; 0 = none).'],
+  ['pulseN', 'Forcing', 'Nutrient pulse size', 'µM N', 4, 0, 50, 0.5, 'Nitrate added to every water cell by a pulse, with phosphate at the Redfield 16:1.'],
   // ---------------------------------------------------------------- Photosymbiosis
   ['symbRate', 'Photosymbiosis', 'Symbiont translocation at saturation', 'J d⁻¹ g⁻¾ per unit', 60, 0, 300, 1, 'Energy symbionts pass to the host per unit of symbiont capacity (tentacle area × density) per g^¾ of host at saturating light. Symbiotic cnidarians receive most of their daily energy this way (Muscatine 1990).'],
   ['symbIk', 'Photosymbiosis', 'Symbiont light saturation', 'µmol m⁻² s⁻¹', 200, 20, 800, 5, 'Half-saturation irradiance of symbiont photosynthesis (hyperbolic P–I).'],

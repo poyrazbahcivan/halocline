@@ -84,6 +84,17 @@ export class Simulation {
     const envs = this.allEnvs;
     if (P.lunarLight) { const ph = ((this.day % 29.53) + 29.53) % 29.53, mf = (1 - Math.cos(2 * Math.PI * ph / 29.53)) / 2; for (const e of envs) e.moonF = mf; }
     else if (envs[0].moonF != null) for (const e of envs) delete e.moonF;
+    { const so = P.seasonAmp > 0 ? P.seasonAmp * Math.cos(2 * Math.PI * (this.day - 200) / 365) : 0;   // seasons: set-point cycle
+      if (so || envs[0].seasonOff) for (const e of envs) e.seasonOff = so; }
+    if (P.pulseEvery > 0) {                               // nutrient pulses: a boundary input (booked in env.flux.pulseN / pulseP)
+      if (this.nextPulse == null) this.nextPulse = this.day + P.pulseEvery * (0.5 + this.rng.f());
+      if (this.day >= this.nextPulse) {
+        this.nextPulse = this.day - Math.log(1 - this.rng.f() * 0.999) * P.pulseEvery;
+        const n = P.pulseN, p = n / 16, eq = this.env;
+        for (const e of envs) for (const c of e.water) { e.f.NO3[c] += n; e.f.PO4[c] += p; eq.flux.pulseN = (eq.flux.pulseN || 0) + n * e.VC; eq.flux.pulseP = (eq.flux.pulseP || 0) + p * e.VC; }
+        this.log('system', `Nutrient pulse: +${n.toFixed(1)} µM nitrate, +${p.toFixed(2)} µM phosphate.`);
+      }
+    }
     if (!(P.stormEvery > 0)) { if (this.storm) { this.storm = null; for (const e of envs) e.surge = 1; } return; }
     if (this.nextStorm == null) this.nextStorm = this.day + P.stormEvery * (0.5 + this.rng.f());
     if (this.storm && this.day > this.storm.until) { this.storm = null; for (const e of envs) e.surge = 1; this.log('system', 'The storm has passed.'); }

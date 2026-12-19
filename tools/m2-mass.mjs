@@ -102,6 +102,7 @@ const bur = (fl.burial - f0.burial), den = fl.denit - f0.denit, nfix = (fl.nfix 
 const skN = (fl.skimN || 0) - (f0.skimN || 0), skP = (fl.skimP || 0) - (f0.skimP || 0);
 led.set('BOUNDARY burial', [-bur * NC, -bur * PC]); led.set('BOUNDARY denitrification', [-den, 0]);
 led.set('BOUNDARY mat N2 fixation', [nfix, 0]); led.set('BOUNDARY skimmer', [-skN, -skP]);
+const puN = (fl.pulseN || 0) - (f0.pulseN || 0), puP = (fl.pulseP || 0) - (f0.pulseP || 0); if (puN || puP) led.set('BOUNDARY nutrient pulse', [puN, puP]);
 const sub2 = (k, v) => { const q = led.get(k) || [0, 0]; q[0] -= v[0]; q[1] -= v[1]; led.set(k, q); };
 sub2('env.sediment', [-bur * NC - den, -bur * PC]); sub2('benthos.step', [nfix, 0]); sub2('env.pump', [-skN, -skP]);
 
