@@ -28,7 +28,7 @@ writeFileSync(join(ROOT, 'site/press.html'), head('Press kit · Halocline', one,
 <p class="faint small">1280 x 720, free to use with credit "Halocline / Poyraz". Click to download.</p>
 <h2>Embed a live tank</h2><p>One line puts a tank on any page. It is simulated in the visitor's browser; nothing is tracked.</p><pre><code>${embedCode.replace(/</g, '&lt;')}</code></pre>
 <h2>Mark</h2><p><img src="media/favicon.svg" width="64" height="64" alt="Halocline mark" style="vertical-align:middle;margin-right:14px"> <a href="media/favicon.svg" download>SVG</a> · type: IBM Plex Serif italic · ink #dfe8e6 on deep water #05090b.</p>
-<h2>Contact</h2><p>Poyraz, electrical and computer engineering: <a href="https://poyraz.us">poyraz.us</a>.</p></div></main>` + foot);
+<h2>Contact</h2><p>Poyraz, electrical and computer engineering: <a href="https://poyraz.us">poyraz.us</a>. Commissions: <a href="work.html">work with me</a>.</p></div></main>` + foot);
 writeFileSync(join(ROOT, 'site/embed.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Halocline · live tank</title>
 <style>html,body{margin:0;height:100%;background:#04080a;overflow:hidden;font-family:system-ui,sans-serif}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 a{position:absolute;left:12px;bottom:10px;z-index:2;color:#dfe8e6;font:italic 14px Georgia,serif;text-decoration:none;opacity:.78;text-shadow:0 1px 6px #000}a:hover{opacity:1}</style></head>
@@ -42,7 +42,22 @@ writeFileSync(join(ROOT, 'site/api.html'), head('Open data · Halocline', 'Read-
 <h2>Example</h2><pre><code>const s = await (await fetch('${BASE}/data/story.json')).json();
 console.log(\`Day \${s.tank.day}: \${s.tank.animals} animals in \${s.species.length} lineages\`);</code></pre>
 <p class="faint">Data is free to use with credit "Halocline / Poyraz".</p></div></main>` + foot);
-const urls = ['', 'species/', 'gazette.html', 'press.html', 'api.html', ...readdirSync(join(ROOT, 'site/species')).filter(f => f !== 'index.html').map(f => 'species/' + f)];
+// Work page: the commercial path from the showcase
+writeFileSync(join(ROOT, 'site/work.html'), head('Work with me · Halocline', 'Interactive simulations, scroll-driven stories and live data sites, built to order by the maker of Halocline.', 'work') + `
+<main class="pmain"><div class="prose"><p class="eyebrow">Work with me</p><h1 class="ph1">Sites that feel alive</h1>
+<p>Halocline is a narrated story, a live simulation and an open data service in one static site. I build the same kind
+of thing for other people: research labs, technical startups, museums and data teams who need a page people
+remember and share.</p>
+<h2>What I build</h2>
+<div class="offer"><div><h3>Story page</h3><p>One scroll-driven page from your research or data: charts that build as you read, optional narration, a share card.</p></div>
+<div><h3>Live visual</h3><p>A WebGL or canvas view of your system, simulation, network or map, embedded in your site and fed by your data.</p></div>
+<div><h3>Lab or exhibit site</h3><p>Several pages with a live data feed, dashboards, a public API page and a film, like this one.</p></div></div>
+<h2>How it works</h2><p>Fixed scope and price agreed up front, two rounds of changes, and you own the source at the end. A first call is
+free: send me what you have and I will come back with a one-page plan.</p>
+<h2>Why me</h2><div class="kv4" style="margin:8px 0 6px"><div><b>${fmt(C.loc)}</b><small>lines of code in Halocline, no frameworks</small></div><div><b>${fmt(T.day)}</b><small>days the simulation has run</small></div><div><b>3:24</b><small>film made on the same machine</small></div><div><b>${S.lab.total}</b><small>logged experiments</small></div></div>
+<p>I study electrical and computer engineering at Carnegie Mellon and build hardware and software end to end.</p>
+<h2>Get in touch</h2><p><a class="btn" href="https://poyraz.us">poyraz.us</a></p></div></main>` + foot);
+const urls = ['', 'species/', 'gazette.html', 'press.html', 'api.html', 'work.html', ...readdirSync(join(ROOT, 'site/species')).filter(f => f !== 'index.html').map(f => 'species/' + f)];
 writeFileSync(join(ROOT, 'site/sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${BASE}/${u}</loc><lastmod>${S.built}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 writeFileSync(join(ROOT, 'site/robots.txt'), `User-agent: *\nAllow: /\nDisallow: /tank/\nSitemap: ${BASE}/sitemap.xml\n`);
-console.log('pages: press, embed, api, sitemap (' + urls.length + ' urls), robots');
+console.log('pages: press, embed, api, work, sitemap (' + urls.length + ' urls), robots');

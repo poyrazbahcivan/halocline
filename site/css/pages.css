@@ -32,3 +32,5 @@ a.card{text-decoration:none;color:inherit;display:block}
 .masthead{border-top:3px double var(--hair2);border-bottom:1px solid var(--hair2);padding:14px 0;margin:6px 0 34px;display:flex;justify-content:space-between;font:12px var(--mono);color:var(--faint)}
 @media (max-width:860px){.sphead,.spgrid{grid-template-columns:1fr}.kv4{grid-template-columns:repeat(2,1fr)}.stills{grid-template-columns:1fr 1fr}.pnav a{padding:6px 8px}}
 @media (max-width:520px){.pnav{display:none}}
+
+.offer{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:10px 0 4px}.offer>div{border:1px solid var(--hair,rgba(223,232,230,.12));border-radius:12px;padding:14px 16px}.offer h3{font:italic 400 19px/1.2 'IBM Plex Serif',serif;margin:0 0 6px}.offer p{margin:0;font-size:14px;color:var(--mute,rgba(223,232,230,.72))}@media (max-width:760px){.offer{grid-template-columns:1fr}}
