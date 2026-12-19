@@ -12,4 +12,6 @@ cp showcase.html site/tank/; cp css/showcase.css site/tank/css/
 git ls-files js | while read -r f; do mkdir -p "site/tank/$(dirname "$f")"; cp "$f" "site/tank/$f"; done
 # working-tree edits not yet committed still count (the site tracks the code as it is)
 for f in js/showcase.js; do cp "$f" "site/tank/$f"; done
+# reference digests for site/reproduce.html, computed from the exact code just copied (~40 s)
+$NODE tools/reproduce-ref.mjs . 7168 896
 du -sh site site/tank site/media 2>/dev/null | sed 's/^/  /'

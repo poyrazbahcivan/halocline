@@ -57,7 +57,7 @@ free: send me what you have and I will come back with a one-page plan.</p>
 <h2>Why me</h2><div class="kv4" style="margin:8px 0 6px"><div><b>${fmt(C.loc)}</b><small>lines of code in Halocline, no frameworks</small></div><div><b>${fmt(T.day)}</b><small>days the simulation has run</small></div><div><b>3:24</b><small>film made on the same machine</small></div><div><b>${S.lab.total}</b><small>logged experiments</small></div></div>
 <p>I study electrical and computer engineering at Carnegie Mellon and build hardware and software end to end.</p>
 <h2>Get in touch</h2><p><a class="btn" href="https://poyraz.us">poyraz.us</a></p></div></main>` + foot);
-const urls = ['', 'species/', 'gazette.html', 'press.html', 'api.html', 'work.html', 'ambient.html', ...readdirSync(join(ROOT, 'site/species')).filter(f => f !== 'index.html').map(f => 'species/' + f)];
+const urls = ['', 'species/', 'gazette.html', 'press.html', 'api.html', 'work.html', 'ambient.html', 'reproduce.html', ...readdirSync(join(ROOT, 'site/species')).filter(f => f !== 'index.html').map(f => 'species/' + f)];
 writeFileSync(join(ROOT, 'site/sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${BASE}/${u}</loc><lastmod>${S.built}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 writeFileSync(join(ROOT, 'site/robots.txt'), `User-agent: *\nAllow: /\nDisallow: /tank/\nSitemap: ${BASE}/sitemap.xml\n`);
 console.log('pages: press, embed, api, work, sitemap (' + urls.length + ' urls), robots');

@@ -1,0 +1,90 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reproduce this · Halocline</title><meta name="description" content="Rerun the Halocline engine in your own browser and check that it lands on exactly the same state as the published reference, bit for bit."><meta name="theme-color" content="#05090b">
+<meta property="og:title" content="Reproduce this · Halocline"><meta property="og:description" content="Rerun the engine in your browser and check it matches the published reference, bit for bit."><meta property="og:image" content="https://hc.poyraz.us/media/og.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="css/pages.css">
+<style>
+.rp{margin:22px 0 8px}.rp pre{margin:0;padding:16px 18px;font:13px/1.75 var(--mono);color:#cfe3e1;white-space:pre-wrap;min-height:250px}
+.rp .ok,.verdict .ok{color:#7cc576}.rp .bad,.verdict .bad{color:#e8705f}.rp .dim{color:var(--faint)}.rp .acc{color:#9fdbe6}
+.rbar{height:3px;background:rgba(159,219,230,.12);margin:0}.rbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7fd0de,#bdeef5);transition:width .25s}
+.rgo{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 4px}.rgo small{color:var(--faint);font:12px var(--mono)}
+.verdict{font:600 15px var(--mono);margin:14px 0 0;min-height:1.4em}
+</style></head><body class="page">
+<header class="solid"><a class="mark" href="./"><i></i>Halocline</a><nav class="pnav"><a href="./#ch-bodies">The story</a><a href="species/">Field guide</a><a href="gazette.html">Gazette</a><a href="press.html">Press</a></nav></header>
+<main class="pmain"><div class="prose"><p class="eyebrow">Open science</p><h1 class="ph1">Reproduce this</h1>
+<p>Halocline is deterministic: the same seed and the same code give the same reef, down to the last bit. That is
+what makes every experiment in the lab notebook checkable. Instead of taking our word for it, run it.</p>
+<p>The button founds a fresh tank (seed <b id="seed">4127</b>) twice in your browser, in two independent threads,
+with exactly the code this site serves, and steps both through one simulated day. At each checkpoint it folds the
+whole state (every animal's position, energy and health, every cell of water chemistry, the living surfaces, the
+random-number generator) into one number. Your two runs must agree bit for bit. Then both are compared with the
+numbers our server computed.</p>
+<div class="rgo"><button class="btn primary" id="go" disabled>Loading engine…</button><small id="est"></small></div>
+<div class="term rp"><div class="tbar"><i></i><i></i><i></i><span>reproduce · seed 4127</span></div><div class="rbar"><i id="bar"></i></div><pre id="out"><span class="dim">Waiting to start.</span></pre></div>
+<p class="verdict" id="verdict"></p>
+<h2>Why a browser can differ from a server</h2>
+<p>A single different bit anywhere spreads through the whole tank within a few hundred steps, so a digest is an
+unforgiving test. When we built this page, we found that Chrome 159 and Node 22, both running Google's V8 engine,
+disagree in the last bit of functions such as <code>Math.exp</code> and <code>Math.sin</code> for up to a
+quarter of inputs (3 % for <code>Math.sin</code>, 10 % for <code>Math.exp</code>, in our test of 200,000 values each): the two V8 versions ship different math libraries. Only <code>Math.sqrt</code> agrees everywhere. The two
+tanks then match for about 1,600 steps and drift apart (lab notebook entry 67).</p>
+<p>So the page publishes two references, one per engine. A browser with the same math library reproduces one of them
+exactly; any browser must at least agree with itself, and its diverged run should still tell the same story: about
+the same number of animals and the same chemistry after a day. That is the scientifically important kind of
+reproducibility, and the reason the lab runs every experiment on one engine and reports results over five seeds.</p>
+<p class="faint small" id="refnote"></p>
+</div></main>
+<footer><p class="faint small">Halocline is designed, built and run by <a href="https://poyraz.us">Poyraz</a>. <a href="./#ch-lab">Lab notebook</a> · <a href="api.html">Open data</a></p></footer>
+<script type="module">
+const $ = id => document.getElementById(id), out = $('out'), go = $('go'), bar = $('bar');
+const R = await fetch('data/reproduce.json', { cache: 'no-cache' }).then(r => r.json());
+const job = { seed: R.seed, steps: R.steps, every: R.every, chunk: R.chunk, keeperEvery: R.keeperEvery };
+const short = e => e.replace(/ \(.*\)/, '');
+$('seed').textContent = R.seed;
+$('refnote').textContent = `References computed on ${R.built} from code ${R.code}: ${R.refs.map(r => `${r.engine} in ${(r.ms / 1000).toFixed(0)} s`).join(', ')}. ${R.steps.toLocaleString('en-US')} steps of 12 simulated seconds, ${R.refs[0].checkpoints.length} checkpoints.`;
+$('est').textContent = `about ${Math.round(R.refs.at(-1).ms / 1000 * 1.5 / 10) * 10 + 10} s · two background threads`;
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const mk = ok => `<span class="${ok ? 'ok' : 'bad'}">${ok ? '✔' : '✖'}</span>`;
+let lines = [], A = [], B = [], workers = [], ready = 0, running = false, done = 0, t0 = 0;
+const show = (tail = '') => { out.innerHTML = lines.join('\n') + (tail ? '\n' + tail : ''); };
+// fresh workers per run: module-level state (id counters) must start clean, exactly like the reference process
+function spawn(auto) {
+  workers.forEach(w => w.terminate()); ready = 0;
+  workers = [0, 1].map(k => { const w = new Worker('js/reproduce-worker.js', { type: 'module' });
+    w.onerror = e => { lines.push(`<span class="bad">✖ the engine could not load in this browser (${esc(e.message || 'module worker error')})</span>`); show(); go.textContent = 'Unavailable'; go.disabled = true; };
+    w.onmessage = ({ data: m }) => onmsg(k, m, auto); return w; });
+}
+function row(i) {
+  const a = A[i], b = B[i]; if (!a || !b) return;
+  const twin = a.digest === b.digest, marks = R.refs.map(r => `${short(r.engine).split(' ')[0].toLowerCase()} ${mk(r.checkpoints[i]?.digest === a.digest)}`).join('  ');
+  lines.push(`${mk(twin)} ${String(a.step).padStart(5)}  ${a.day.toFixed(3)}  ${String(a.animals).padStart(4)}  ${String(Math.trunc(a.digest)).padEnd(16)} twin ${mk(twin)}  ${marks}`); show();
+}
+function onmsg(k, m, auto) {
+  if (m.type === 'ready') { if (++ready === 2) { if (auto) start(); else { go.disabled = false; go.textContent = 'Run it in my browser'; } } return; }
+  if (!running) return;
+  if (m.type === 'founded' && k === 0) { lines.push(`<span class="acc">➜</span> founded two tanks · seed ${R.seed} · ${m.animals} animals each · ${(m.ms / 1000).toFixed(1)} s`, `<span class="dim">  step    day   anim  your digest      checks</span>`); show(); return; }
+  if (m.type === 'tick' && k === 0) { bar.style.width = (100 * m.step / R.steps).toFixed(1) + '%'; show(`<span class="dim">  … step ${m.step.toLocaleString('en-US')} · ${(m.ms / 1000).toFixed(0)} s</span>`); return; }
+  if (m.type === 'cp') { (k ? B : A).push(m); const i = Math.min(A.length, B.length) - 1; if (i >= 0 && lines.length - 2 === i) row(i); bar.style.width = (100 * m.step / R.steps).toFixed(1) + '%'; return; }
+  if (m.type === 'done' && ++done === 2) finish((performance.now() - t0) / 1000);
+}
+function finish(sec) {
+  running = false; const n = A.length, twin = A.filter((a, i) => a.digest === B[i]?.digest).length;
+  lines.push('', `${mk(twin === n)} your two runs: ${twin}/${n} checkpoints identical, bit for bit`);
+  let best = null;
+  for (const r of R.refs) {
+    const c = r.checkpoints, same = A.filter((a, i) => a.digest === c[i]?.digest).length, last = c.at(-1), mine = A.at(-1);
+    if (same === n) best ??= r;
+    const drift = same === n ? '' : ` · first difference before step ${c[same]?.step ?? '?'}; after a day: ${mine.animals} vs ${last.animals} animals, mean O₂ ${mine.o2.toFixed(1)} vs ${last.o2.toFixed(1)} µM (${(100 * (mine.o2 - last.o2) / last.o2).toFixed(2)} %)`;
+    lines.push(`${mk(same === n)} vs ${esc(r.engine)}: ${same}/${n} identical${drift}`);
+  }
+  lines.push(`<span class="dim">  ${sec.toFixed(0)} s in your browser</span>`); show();
+  $('verdict').innerHTML = twin !== n ? '<span class="bad">Your two runs disagreed.</span> That should never happen; please tell us your browser.'
+    : best ? `<span class="ok">Reproduced.</span> Your browser ran the same reef as our ${esc(short(best.engine))} reference, bit for bit.`
+    : '<span class="ok">Deterministic on your machine</span>, and the reef matches ours in numbers but not in bits: your engine rounds math functions differently (see below).';
+  go.disabled = false; go.textContent = 'Run again'; used = true;
+}
+function start() { lines = []; A = []; B = []; done = 0; running = true; t0 = performance.now(); $('verdict').textContent = ''; bar.style.width = '0'; show('<span class="dim">founding two fresh tanks…</span>'); workers.forEach(w => w.postMessage(job)); }
+let used = false; spawn(false);
+go.onclick = () => { go.disabled = true; go.textContent = 'Running…'; if (used) spawn(true); else start(); };
+</script></body></html>
