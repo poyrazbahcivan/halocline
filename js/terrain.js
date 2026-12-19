@@ -114,7 +114,7 @@ export function buildTerrain(seed) {
     // per column, top down: a run of stone with water beneath it, above rock or sand, is an overhang; the water under
     // it is filled as deep as the stone above it (its deepest h), except where a cave opening is cut
     const pass = () => {
-      let filled = 0;
+      let filled = 0; const fills = [];
       for (let i = 0; i < W; i++) {
         let j = H - 1;
         while (j > ground[i]) {
@@ -122,8 +122,20 @@ export function buildTerrain(seed) {
           let hmax = 0; while (j > ground[i] && rockH[idx(i, j)] >= HS) { hmax = Math.max(hmax, rockH[idx(i, j)]); j--; }
           if (j <= ground[i] || !hmax) break;                              // the stone reaches the sand
           let k = j; while (k > ground[i] && rockH[idx(i, k)] < HS) k--;   // the water beneath it, down to rock or sand
-          for (let m = j; m > k - (k <= ground[i] ? 2 : 0) && m >= 0; m--) { const n = idx(i, m); if (!hole(i, m) && rockH[n] < 0.85 * hmax) { rockH[n] = 0.85 * hmax; filled++; } }
+          for (let m = j; m > k - (k <= ground[i] ? 2 : 0) && m >= 0; m--) {
+            const dd = j - m, v = Math.min(1, 0.85 * hmax * (1 + 0.3 * Math.min(1, dd / 20)));   // deeper toward the base
+            const n = idx(i, m); if (!hole(i, m) && rockH[n] < v) { rockH[n] = v; filled++; fills.push(i, m, v, dd); }
+          }
           j = k;
+        }
+      }
+      // a support is a pile, not a column: it widens toward the bottom (about 1 cell sideways per 2 cells down, the
+      // ~25 deg slope of a scree of blocks) and thins toward its flanks
+      for (let q = 0; q < fills.length; q += 4) {
+        const i = fills[q], m = fills[q + 1], v = fills[q + 2], R = Math.floor(fills[q + 3] * 0.45);
+        for (let kk = 1; kk <= R; kk++) for (const a of [i - kk, i + kk]) {
+          if (a < 0 || a >= W || m <= ground[a] - 2 || hole(a, m)) continue;
+          const n = idx(a, m), w = v * Math.sqrt(1 - kk / (R + 1)); if (rockH[n] < w) { rockH[n] = w; filled++; }
         }
       }
       return filled;
