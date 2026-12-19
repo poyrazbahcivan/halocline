@@ -193,7 +193,7 @@ function trackCam(s, f, u, dt) {
   const close = s.kind === 'closeup-novel' || s.kind === 'corals' || s.kind === 'organ-tour';
   const T = [f.x, f.y + (f.sessile ? f.L * 0.4 : 0), f.z];
   const dist0 = close ? clamp(f.L * 4.2, 0.09, 0.32) : s.kind === 'school' ? 0.62 : s.kind === 'brain-overlay' ? clamp(f.L * 9, 0.25, 0.55) : clamp(f.L * 6.5, 0.16, 0.45);
-  if (!s.view || s.viewOf !== f) { s.view = solveView(T, -0.15 + (rnd() - 0.5) * 0.6, close ? 0.22 : 0.12, dist0) || { yaw: 0, pitch: 0.12, dist: dist0 }; s.viewOf = f; s.snap = true; s.orbit = (rnd() < 0.5 ? -1 : 1) * (close ? 0.5 : 0.3) * (s.dur < 4 ? 0 : 1); }
+  if (!s.view || s.viewOf !== f) { s.view = solveView(T, -0.15 + (rnd() - 0.5) * 0.6, close ? 0.22 : 0.12, dist0) || { yaw: 0, pitch: 0.12, dist: dist0 }; s.viewOf = f; s.snap = true; s.pAdj = null; s.orbit = (rnd() < 0.5 ? -1 : 1) * (close ? 0.5 : 0.3) * (s.dur < 4 ? 0 : 1); }
   const g = { tx: T[0], ty: T[1], tz: T[2], yaw: s.view.yaw + s.orbit * (u - 0.5), pitch: s.view.pitch, dist: s.view.dist, zoom: 1 };
   return g;
 }
@@ -213,7 +213,16 @@ S.frame = (dt, noRender) => {
   if ((S.cutPending && !s.keep) || s.snap) { Object.assign(c, g); S.cutPending = false; s.snap = false; }
   else if (S.cutPending) { S.cutPending = false; Object.assign(c, g); }
   else {
-    const tp = s.def.sub ? (s.dur < 4 ? 0.2 : 0.55) : 0.0001, tr = s.def.sub ? 0.9 : 0.0001;   // short shots track tightly: a darting fish stays in frame
+    // a tracking shot makes the GOAL legal (eye in water, clear of rock and sand) and keeps each correction for the rest
+    // of the shot (pitch only rises, distance only shrinks): corrected every frame, the camera flipped between the
+    // free and the corrected view as the animal moved, which read as a camera losing its mind
+    if (s.def.sub && g.dist != null) {
+      if (s.pAdj == null) { s.pAdj = 0; s.dAdj = 1; }
+      const q = { ...g, pitch: g.pitch + s.pAdj, dist: g.dist * s.dAdj }; legal(q);
+      s.pAdj = Math.max(s.pAdj, q.pitch - g.pitch); s.dAdj = Math.min(s.dAdj, q.dist / g.dist);
+      g.pitch += s.pAdj; g.dist *= s.dAdj;
+    }
+    const tp = s.def.sub ? (s.dur < 4 ? 0.35 : 0.8) : 0.0001, tr = s.def.sub ? 1.1 : 0.0001;   // calm: the camera eases after the animal
     for (const k of ['tx', 'ty', 'tz']) c[k] = smooth(c[k], g[k], dt, tp);
     for (const k of ['yaw', 'pitch']) c[k] = smooth(c[k], g[k], dt, tr);
     c.zoom = g.zoom ?? 1;

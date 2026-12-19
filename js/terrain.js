@@ -1,5 +1,6 @@
 // Tank geometry: sand heightfield, live-rock formations, equipment, derived masks.
 import { RNG, makeNoise } from './rng.js';
+import { P } from './params.js';
 
 export const NX = 96, NY = 45;
 export const LX = 3.0, LZ = 0.9;
@@ -98,6 +99,42 @@ export function buildTerrain(seed) {
       rock[o + 1] = Math.round(coral * 255);
       rock[o + 2] = Math.round(sponge * 255);
       rock[o + 3] = Math.round(nz.fbm(x * 30, y * 30, 2) * 255);
+    }
+  }
+  // rockSupport (notebook 77): no stone floats. The silhouette is extruded into 3D by its depth h, so a blob with open
+  // water beneath it (or one joined only through a thin neck, which the renderer's blur dissolves) hung in mid-water,
+  // and the cave cut at x 2.2 split the right formation's boulder from its base. Every piece not joined to the sand
+  // through substantial stone (h >= 0.15) gets a pedestal down to rock or sand, as deep as the piece above it and
+  // tapered at its sides; the cave openings are then cut again, so they become arches with stone on both sides.
+  if (P.rockSupport) {
+    const W = ROCK_W, H = ROCK_H, HS = 0.15, idx = (i, j) => j * W + i;
+    const ground = new Int32Array(W); for (let i = 0; i < W; i++) ground[i] = Math.floor(sandAt((i + 0.5) / W * LX, ROCK_Z) / LY * H);
+    const hole = (i, j) => { const x = (i + 0.5) / W * LX, y = (j + 0.5) / H * LY;
+      return holes.some(c => Math.hypot((x - c.cx) / c.rx, (y - c.cy) / c.ry) * (1 + 0.25 * (nz.fbm(x * 9 + 5, y * 9, 3) - 0.5)) < 1); };
+    // per column, top down: a run of stone with water beneath it, above rock or sand, is an overhang; the water under
+    // it is filled as deep as the stone above it (its deepest h), except where a cave opening is cut
+    const pass = () => {
+      let filled = 0;
+      for (let i = 0; i < W; i++) {
+        let j = H - 1;
+        while (j > ground[i]) {
+          while (j > ground[i] && rockH[idx(i, j)] < HS) j--;            // water above the stone
+          let hmax = 0; while (j > ground[i] && rockH[idx(i, j)] >= HS) { hmax = Math.max(hmax, rockH[idx(i, j)]); j--; }
+          if (j <= ground[i] || !hmax) break;                              // the stone reaches the sand
+          let k = j; while (k > ground[i] && rockH[idx(i, k)] < HS) k--;   // the water beneath it, down to rock or sand
+          for (let m = j; m > k - (k <= ground[i] ? 2 : 0) && m >= 0; m--) { const n = idx(i, m); if (!hole(i, m) && rockH[n] < 0.85 * hmax) { rockH[n] = 0.85 * hmax; filled++; } }
+          j = k;
+        }
+      }
+      return filled;
+    };
+    const filled = pass();
+    if (filled) for (let j = 0; j < ROCK_H; j++) for (let i = 0; i < ROCK_W; i++) {   // the texture follows the new depth
+      const h = rockH[idx(i, j)], o = idx(i, j) * 4; if (Math.round(h * 255) === rock[o]) continue;
+      const x = (i + 0.5) / ROCK_W * LX, y = (j + 0.5) / ROCK_H * LY;
+      rock[o] = Math.round(h * 255);
+      rock[o + 1] = Math.round((h > 0 ? Math.max(0, Math.min(1, (nz.fbm(x * 3.2 + 11, y * 3.2, 4) - 0.48) * 6)) : 0) * 255);
+      rock[o + 2] = Math.round((h > 0 ? Math.max(0, Math.min(1, (nz.n2(x * 14 + 2, y * 14 + 9) - 0.82) * 8)) : 0) * 255);
     }
   }
   const rockAt = (x, y) => {

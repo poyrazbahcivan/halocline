@@ -2043,6 +2043,20 @@ export class Biota {
     for (const pl of this.plants) {
       const env = this.envOf(pl), F = env.f, VC = env.VC;    // M9: the plant's water section
       const gp = pl.ph && pl.g ? pl.ph : this.plantForm(pl);
+      // rockSupport (notebook 77): a blade cannot grow through stone. The clearance above the root (to the first rock,
+      // 2 cm short) caps every blade; computed once per plant (the rock never moves), not saved
+      if (P.rockSupport && P.solidBodies) {
+        if (pl._clr === undefined) {
+          const R = rock3d(this.ter); let c = 0.02;
+          while (c < 0.8 && R.depth(pl.x, pl.yb + c, pl.z, 0.01) < 0) c += 0.01;
+          Object.defineProperty(pl, '_clr', { value: Math.max(0, c - 0.02), enumerable: false, writable: true });
+        }
+        // a root now inside stone (the rock grew a pedestal over it) is buried; trimmed or buried tissue becomes detritus
+        const buried = pl._clr < 0.01 || rock3d(this.ter).depth(pl.x, pl.yb + 0.01, pl.z, 0) >= 0;   // no room to grow
+        let cut = 0; for (const b of pl.blades) { if (b.max > pl._clr) b.max = pl._clr; const nl = buried ? 0 : Math.min(b.len, pl._clr); cut += b.len - nl; b.len = nl; }
+        if (buried) pl.blades.length = 0;
+        if (cut > 0) { env.dep.DET[env.cellAt(pl.x, pl.yb + 0.02)] += cut * pl.dens; (this.pstat || (this.pstat = { gross: 0, resp: 0, loss: 0, shed: 0, graze: 0, wasted: 0, died: 0 })).died += cut * pl.dens; }
+      }
       // average light along the canopy, sampled at mid-height of each blade
       let I = 0, nb = 0, maxLen = 0;
       for (const b of pl.blades) { I += env.light[env.cellAt(pl.x, pl.yb + b.len * 0.5)]; nb++; if (b.len > maxLen) maxLen = b.len; }
@@ -2164,6 +2178,8 @@ export class Biota {
       if (P.soilPath > 0 && r.f() > Math.exp(-this.soilLoad(type, x, z) / P.soilPathK)) continue;
       const np = this.addPlant(type, x, z, 0.15, g);
       if (!np) continue;
+      // rockSupport: a propagule that lands where stone stands cannot root (no carbon has moved yet)
+      if (P.rockSupport && P.solidBodies && rock3d(this.ter).depth(np.x, np.yb + 0.01, np.z, 0) >= 0) { const k = this.plants.lastIndexOf(np); if (k >= 0) this.plants.splice(k, 1); continue; }
       // the recruit is built from the parent's tissue (runner, fragment or seed reserves)
       const got = this.grazePlant(par, np.C, true);
       if (got < np.C) this.shrinkPlant(np, np.C - got);

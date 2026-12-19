@@ -6,6 +6,7 @@
 // The constants in KC are fitted by tools/organ-calib.mjs so the founders keep their capabilities.
 import { T, GP, T_DENS, describeOrgan } from './organ.js';
 import { organsOf } from './translate.js';
+import { P } from '../params.js';
 
 const RHO_W = 1.025, DENS = { soft: 1.04, muscle: 1.06, mineral: 2.6 };
 const sat = (x, k, m = k) => m * (1 - Math.exp(-x / k));
@@ -13,6 +14,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 // scale constants fitted by tools/organ-calib.mjs --fit (2026-12-06, 85 founder draws + 80 evolved bodies)
 export const KC = {
+  finPow: 0.05, finCf: 0.01,   // finPhys: muscle-power thrust scale (organ-fin units), fin skin-friction coefficient
   thrust: 127.6, support: 186.9, anchor: 1156, spineArea: 37.5, pump: 40, shellK: 129,
   venom: 224.7, sting: 93, filter: 74.9, symb: 191, chemo: 420, mechano: 420,
   gill: 0.558, rough: 0.2082, partMass: 0.372, neural: 389.3, muscle: 0.03433,
@@ -21,7 +23,11 @@ export const KC = {
 /** Organ descriptors for a body (cached on the body object; non-enumerable so it never serialises). */
 export function organDescriptors(body) {
   if (body._org) return body._org;
-  const list = organsOf(body).map(o => Object.assign(describeOrgan(o.g, o.a, o.tb, o.tt, o.gp), { x: o.x, depth: o.depth, side: o.side, gene: o.gene }));
+  // finPhys (notebook 77): an unpaired (midline) organ can only stand on the midline, dorsal or ventral. Its azimuth gene
+  // used to place it anywhere around the body, and at az 0.5 the root sat on the body axis: a fin inside the body
+  // that still pushed water. Snap it to the nearer midline so the body physics and the drawing agree.
+  const mid = o => P.finPhys && !body.radial && o.side === 0 && o.depth === 1 ? Object.assign(Array.from(o.a), { 1: o.a[1] <= 0.5 ? 0 : 1 }) : o.a;
+  const list = organsOf(body).map(o => Object.assign(describeOrgan(o.g, mid(o), o.tb, o.tt, o.gp), { x: o.x, depth: o.depth, side: o.side, gene: o.gene }));
   Object.defineProperty(body, '_org', { value: list, enumerable: false, configurable: true });
   return list;
 }
@@ -46,7 +52,7 @@ export function biomech2(body, org = organDescriptors(body)) {
   depthR = Math.min(1.2, Math.max(0.04, depthR)); widthR = Math.min(1.4, Math.max(0.03, widthR));
 
   // ---- per-organ functional readings (geometry x tissue)
-  let finThrust = 0, caudalish = 0, caudalSz = 0, pectSz = 0, fork = 0;
+  let finWet = 0, finThrust = 0, caudalish = 0, caudalSz = 0, pectSz = 0, fork = 0;
   let legN = 0, legLenSum = 0, legSupport = 0, anchor = 0, burrow = 0;
   let jawSize = -1, jawBite = 0, clawBite = 0, teeth = 0, beak = 0, venomRaw = 0, stingRaw = 0, toxRaw = 0;
   let filterExt = 0, jawVenom = 0, stingJaw = 0, filterRaw = 0, meshSum = 0, meshW = 0, symbRaw = 0, eyeSz = 0, nEye = 0, chemo = 0, mechano = 0, gill = 0;
@@ -59,7 +65,7 @@ export function biomech2(body, org = organDescriptors(body)) {
     const basal = az > 0.8 && elev < 0.2;            // pressed against the substrate: grips, does not paddle
     if (!isPlate && !basal && fwd < 0.7) {
       const th = d.Ap * Math.sqrt(Math.min(d.AR, 6)) * (0.3 + 4 * fb[T.MIN]) * 4 * fb[T.MUS] * (0.005 + 0.995 * blade);   // no muscle, no thrust
-      finThrust += th;
+      finThrust += th; finWet += 2 * d.Ap * blade;   // both faces of the membrane are wetted
       if (blade > 0.5) {
         const sz = Math.sqrt(d.Ap / 0.02) - 0.2;
         if (d.x > 0.65) { caudalish += d.Ap / 0.02 * Math.sqrt(Math.min(d.AR, 6)); caudalSz = Math.max(caudalSz, sz); fork = Math.max(fork, (d.AR - 0.3) / 3); }
@@ -137,10 +143,15 @@ export function biomech2(body, org = organDescriptors(body)) {
   const negBuoy = Math.max(0, (rhoEff - RHO_W) / rhoEff), posBuoy = Math.max(0, (RHO_W - rhoEff) / RHO_W);
   // ---- swimming
   const undulation = (a.elong > 0.45 ? 1 : 0.4) * segMuscle * 0.6 * (1 - mineralFrac);
-  const thrust = (finThrust * KC.thrust * 0.35 + undulation) * (0.3 + muscleFrac);
+  // finPhys (notebook 77): fins are not free. (1) Power: muscle delivers a fixed power, so thrust saturates in fin area
+  // (Froude efficiency; more fins share the same muscle): T = Tp (1 - exp(-F / Tp)) with Tp ∝ muscle. (2) Friction:
+  // every fin adds skin-friction drag over its wetted area, Cf ~ 0.01 referred to frontal area (Webb 1975; Vogel 1994).
+  const Tp = KC.finPow * (0.3 + muscleFrac);
+  const finT = P.finPhys ? Tp * (1 - Math.exp(-finThrust / Tp)) : finThrust;
+  const thrust = (finT * KC.thrust * 0.35 + undulation) * (0.3 + muscleFrac);
   const roughness = rough + 0.15 * shell + 0.08 * spine;
-  const Cd = 0.05 + 0.3 * Math.abs(depthR - widthR) + roughness + 0.2 * (body.radial ? 1 : 0);
   const frontal = Math.max(depthR * widthR, 0.002);
+  const Cd = 0.05 + 0.3 * Math.abs(depthR - widthR) + roughness + 0.2 * (body.radial ? 1 : 0) + (P.finPhys ? KC.finCf * finWet / frontal : 0);
   const swimBL = overload * Math.min(12, 2.2 * Math.sqrt(thrust / (Cd * frontal * 40)) * (1 - 0.9 * negBuoy));
   // ---- walking
   const legLen = legN ? legLenSum / legN : 0;
@@ -185,7 +196,7 @@ export function biomech2(body, org = organDescriptors(body)) {
   const toxic = 1 - Math.exp(-toxRaw / 2e-5);
   const metab = Math.min(4, Math.max(0.45, 0.6 + 0.9 * muscleFrac + 3 * neural + 0.8 * partMass + 0.25 * venom + 0.6 * gasFrac - 0.35 * mineralFrac - 0.4 * sessile));
   const buildCost = 1 + 0.8 * mineralFrac + 0.3 * venom;
-  return {
+  const out = {
     M, L, logMmax: Math.log10(M), depthR, widthR, rho, rhoEff, negBuoy, posBuoy, gasFrac, pump: pumpRaw, filterExt,
     swimBL, walkBL: walk, sessile, burrow: Math.min(1, burrow), hold,
     gape, bite, teeth, graze, sting, filter: filterA, mesh, venom, diet, carn, herb,
@@ -194,4 +205,6 @@ export function biomech2(body, org = organDescriptors(body)) {
     caudal: 0.1 + 0.3 * Math.min(1, caudalSz), pectS: Math.min(0.32, 0.06 + 0.26 * Math.min(1, pectSz)), fork: Math.min(1, fork),
     _caudalish: caudalish,
   };
+  Object.defineProperty(out, '_fin', { value: { finThrust, finT, finWet, frontal, Cd, thrust, swimBL }, enumerable: false });
+  return out;
 }

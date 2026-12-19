@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+globalThis.HALOCLINE_PINS = { solidBodies: 0, prodModel: 0, finPhys: 0, rockSupport: 0 };   // baseline physics (notebook 77)
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const [TEST, COND, SEED, DAYS, SNAP, OUT] = process.argv.slice(2);
 const { P } = await import(join(ROOT, 'js/params.js'));
@@ -24,7 +25,7 @@ repairFounderIds(sim); if (P.organGenomes) { completeFishSenses(sim); addGates(s
 Object.assign(sim.rng, new RNG(+SEED));
 P.maxFish = 600;   // the base tank's size: keeps every run fast and comparable
 P.solidBodies = 0; // the queue began before solid bodies (notebook 69): every pair runs the physics it started with
-P.prodModel = 0;   // the areal production model (notebook 72) is off for every queued pair, like solid bodies
+P.prodModel = 0; P.finPhys = 0;   // notebook 77: pinned off (predates honest fins)   // the areal production model (notebook 72) is off for every queued pair, like solid bodies
 const ctrl = COND === 'ctrl', B = sim.biota, nm = id => sim.species.byId.get(id)?.name;
 if (ctrl && TEST === 'E3') for (const f of B.fish) if (!f.sessile && f.ph.diet >= 0.6) f.dead = true;
 if (ctrl && TEST === 'E3') if ('immig' in P) P.immig = 0;

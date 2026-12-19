@@ -162,4 +162,5 @@ function changedParams() { const o = {}; for (const p of PARAMS) if (P[p.key] !=
 function applyParams(snap) {
   for (const p of PARAMS) P[p.key] = p.def;
   if ((snap.pv || 1) >= 2) for (const [k, v] of Object.entries(snap.params || {})) if (k in P) P[k] = v;   // retired keys ignored
+  Object.assign(P, globalThis.HALOCLINE_PINS || {});   // regression tools pin physics that postdates their baseline
 }
