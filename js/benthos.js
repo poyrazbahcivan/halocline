@@ -66,9 +66,18 @@ export class Benthos {
       const tc = this.turf[k] / P.turfMax, mc = this.mat[k] / P.turfMax, free = Math.max(0, 1 - tc - mc - this.cca[k]);
       const d = this.def[k];
       // turf: logistic in space, defence costs growth
-      let gT = muT * fI * Math.min(fN, fP) * this.turf[k] * (1 - 0.45 * d) * Math.min(1, free + tc) * (1 - tc) * dtd;
-      // mat: N-fixing (no DIN limitation), P-limited, smothers turf when it has space and nutrients
-      let gM = muM * fI * fP * this.mat[k] * Math.min(1, free + mc) * (1 - mc) * dtd;
+      let gT, gM;
+      if (P.prodModel) {
+        // areal-saturating gross production (notebook 72): the canopy B = turf + mat photosynthesises as one layer whose areal
+        // rate saturates with standing crop; space limits losses (sloughing), not gross fixation. CCA occupies rock only.
+        const B = this.turf[k] + this.mat[k], sat = B > 0 ? P.turfBk * (1 - Math.exp(-B / P.turfBk)) / B : 1, sp = 1 - this.cca[k];
+        gT = muT * fI * Math.min(fN, fP) * this.turf[k] * sat * (1 - 0.45 * d) * sp * dtd;
+        gM = muM * fI * fP * this.mat[k] * sat * sp * dtd;
+      } else {
+        gT = muT * fI * Math.min(fN, fP) * this.turf[k] * (1 - 0.45 * d) * Math.min(1, free + tc) * (1 - tc) * dtd;
+        // mat: N-fixing (no DIN limitation), P-limited, smothers turf when it has space and nutrients
+        gM = muM * fI * fP * this.mat[k] * Math.min(1, free + mc) * (1 - mc) * dtd;
+      }
       // CCA: slow lateral growth into free space, needs light, calcifies
       let gC = muC * fI * this.cca[k] * free * dtd;
       // resource caps (mmol in the adjacent cell)
@@ -78,20 +87,37 @@ export class Benthos {
       gT *= Math.min(sP, sC, capN / (reqT + 1e-12)); gM *= Math.min(sP, sC);
       const fixT = gT * A, fixM = gM * A;                      // mmol C
       F.DIC[c] -= (fixT + fixM) / V; F.O2[c] += (fixT + fixM) * 1.3 / V;
-      const nUp = fixT * NC, fNH = F.NH4[c] / (DIN + 1e-12);
+      // prodModel: part of the gross fixation is respired at once (growth respiration); only the rest becomes biomass
+      const gk = P.prodModel ? 1 - P.turfGrowthResp : 1;
+      if (P.prodModel) { const rg = (fixT + fixM) * (1 - gk); F.DIC[c] += rg / V; F.O2[c] = Math.max(0, F.O2[c] - rg / V); }
+      const nUp = fixT * gk * NC, fNH = F.NH4[c] / (DIN + 1e-12);
       F.NH4[c] = Math.max(0, F.NH4[c] - nUp * fNH / V); F.NO3[c] = Math.max(0, F.NO3[c] - nUp * (1 - fNH) / V);
-      F.PO4[c] = Math.max(0, F.PO4[c] - (fixT + fixM) * PC / V);
+      F.PO4[c] = Math.max(0, F.PO4[c] - (fixT + fixM) * gk * PC / V);
       F.TA[c] += (nUp * (1 - fNH) - nUp * fNH) / V;
-      this.turf[k] += gT; this.mat[k] += gM; gpp += fixT + fixM;
-      env.flux.nfix = (env.flux.nfix || 0) + fixM * NC;          // mat N comes from dissolved N2 (system boundary)
+      this.turf[k] += gT * gk; this.mat[k] += gM * gk; gpp += fixT + fixM;
+      env.flux.nfix = (env.flux.nfix || 0) + fixM * gk * NC;          // mat N comes from dissolved N2 (system boundary)
       // CCA: lateral growth into free space, and calcification (CaCO3 uses 2 TA and 1 DIC; Smith & Key 1975)
       this.cca[k] = Math.min(1, this.cca[k] + gC);
       const calc = P.ccaCalc * this.cca[k] * fI * dtd * A;     // mmol CaCO3
       if (calc > 0 && F.TA[c] * V > 4 * calc) { F.TA[c] -= 2 * calc / V; F.DIC[c] -= calc / V; this.calc = (this.calc || 0) + calc; }
+      // CCA carbon fixation (prodModel only): a crust has no carbon pool here, so what it fixes beyond its growth respiration
+      // goes straight to detritus as turnover (booked as slough), with Redfield N and P taken from the water.
+      if (P.prodModel) {
+        let fx = P.ccaGpp * this.cca[k] * fI * dtd * A;
+        fx = Math.min(fx, 0.3 * F.DIC[c] * V, 0.6 * DIN * V / NC / (1 - P.turfGrowthResp + 1e-9), 0.6 * F.PO4[c] * V / PC / (1 - P.turfGrowthResp + 1e-9));
+        if (fx > 0) {
+          const net = fx * (1 - P.turfGrowthResp), nu = net * NC, fNH2 = F.NH4[c] / (DIN + 1e-12);
+          F.DIC[c] -= net / V; F.O2[c] += (fx * 1.3 - fx * P.turfGrowthResp) / V; F.DET[c] += net / V;
+          F.NH4[c] = Math.max(0, F.NH4[c] - nu * fNH2 / V); F.NO3[c] = Math.max(0, F.NO3[c] - nu * (1 - fNH2) / V);
+          F.PO4[c] = Math.max(0, F.PO4[c] - net * PC / V); F.TA[c] += (nu * (1 - fNH2) - nu * fNH2) / V;
+          gpp += fx; slough += net;
+        }
+      }
       // respiration + sloughing (to detritus)
       // (losses stop at a residual cover of holdfasts and filaments, from which a patch regrows)
       let rT = P.turfResp * Math.pow(1.07, th) * this.turf[k] * dtd, rM = P.turfResp * Math.pow(1.07, th) * this.mat[k] * dtd;
       let sT = P.turfSlough * this.turf[k] * dtd, sM = P.turfSlough * this.mat[k] * dtd;
+      if (P.prodModel) { const cr = 1 + (this.turf[k] + this.mat[k]) / P.turfMax; sT = P.turfSlough * this.turf[k] * cr * dtd; sM = P.turfSlough * this.mat[k] * cr * dtd; }  // crowding raises turnover: the ceiling
       const qT = Math.min(1, Math.max(0, this.turf[k] - 0.5) / (rT + sT + 1e-12)), qM = Math.min(1, Math.max(0, this.mat[k] - 0.2) / (rM + sM + 1e-12));
       rT *= qT; sT *= qT; rM *= qM; sM *= qM;
       this.turf[k] -= rT + sT; this.mat[k] -= rM + sM;

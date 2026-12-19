@@ -49,6 +49,8 @@ const PLAN = LX * LZ;                                         // m2 planform
 
 const sim = ARG && /\.json$/.test(ARG) ? importSnapshot(readFileSync(ARG, 'utf8')).sim : new Sim(+(ARG || 4127));
 const env = sim.env, b = sim.biota;
+// PSET="name=value,..." overrides parameters after the load (e.g. PSET=prodModel=1), as in tools/m2-mass.mjs
+for (const kv of (process.env.PSET || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); if (!(k in P)) throw new Error('unknown param ' + k); P[k] = +v; }
 if (!sim.benthos) sim.advance(64);                            // living surfaces are created on the first chemistry step
 const bn = sim.benthos;
 

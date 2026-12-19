@@ -24,6 +24,7 @@ repairFounderIds(sim); if (P.organGenomes) { completeFishSenses(sim); addGates(s
 Object.assign(sim.rng, new RNG(+SEED));
 P.maxFish = 600;   // the base tank's size: keeps every run fast and comparable
 P.solidBodies = 0; // the queue began before solid bodies (notebook 69): every pair runs the physics it started with
+P.prodModel = 0;   // the areal production model (notebook 72) is off for every queued pair, like solid bodies
 const ctrl = COND === 'ctrl', B = sim.biota, nm = id => sim.species.byId.get(id)?.name;
 if (ctrl && TEST === 'E3') for (const f of B.fish) if (!f.sessile && f.ph.diet >= 0.6) f.dead = true;
 if (ctrl && TEST === 'E3') if ('immig' in P) P.immig = 0;
