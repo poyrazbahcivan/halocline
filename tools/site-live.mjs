@@ -2,7 +2,8 @@
 // Run it after each engine save (or every few minutes) once the site is public; the page shows "Real tank live" while it is fresh.
 // usage: node tools/site-live.mjs [root]
 import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 const ROOT = process.argv[2] || new URL('..', import.meta.url).pathname;
 const d = JSON.parse(readFileSync(join(ROOT, 'data/dash.json'), 'utf8'));
 const out = { at: d.at || Date.now(), day: +(+d.day).toFixed(2), gen: d.gen, animals: d.lh?.members ?? d.animals.length, species: d.species.length,
@@ -13,7 +14,7 @@ console.log(JSON.stringify(out));
 // emergence tests (site/tests.html): verdicts and thinned test/control series, refreshed with the live feed so the
 // page fills in as the queue finishes (data/emerge/*.json, scored by tools/emerge/rules.mjs)
 try {
-  const { labExport } = await import(join(ROOT, 'js/lab-export.js'));
+  const { labExport } = await import(pathToFileURL(resolve(ROOT, 'js/lab-export.js')).href);
   const tests = labExport(ROOT).tests.map(t => ({ T: t.T, name: t.name, q: t.q, stat: t.stat, ctrl: t.ctrl, verdict: t.verdict, seeds: t.seeds }));
   // published only once tests.html is on the site; until then the feed goes to the unserved staging folder
   const dir = existsSync(join(ROOT, 'site/tests.html')) ? 'site/live' : 'site-staging/live'; mkdirSync(join(ROOT, dir), { recursive: true });

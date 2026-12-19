@@ -10,7 +10,7 @@ tools/site-build.sh
 # 3. papers and print
 $NODE tools/paper-data.mjs . >/dev/null
 (cd docs/paper && pdflatex -interaction=nonstopmode halocline.tex >/dev/null 2>&1; pdflatex -interaction=nonstopmode halocline.tex > build.log 2>&1 || true; echo "  report: $(grep -c '^!' build.log) LaTeX errors")
-(cd docs/press && pdflatex -interaction=nonstopmode onepager.tex > build.log 2>&1 || true; echo "  one-pager: $(grep -c '^!' build.log) LaTeX errors")
+(cd docs/press && TEXMFVAR="$PWD/../../data/texmf-var" lualatex -interaction=nonstopmode onepager.tex > build.log 2>&1 || true; echo "  one-pager: $(grep -c '^!' build.log) LaTeX errors")
 python3 tools/notebook-pdf.py | sed 's/^/  notebook: /'
 python3 tools/poster.py >/dev/null && echo "  poster ok"
 $NODE tools/dataset-export.mjs | sed 's/^/  /'

@@ -3,10 +3,11 @@
 // usage: node tools/site-data.mjs [root]
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { execSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 const ROOT = process.argv[2] || new URL('..', import.meta.url).pathname;
 const J = f => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
-const { labExport } = await import(join(ROOT, 'js/lab-export.js'));
+const { labExport } = await import(pathToFileURL(resolve(ROOT, 'js/lab-export.js')).href);
 const d = J('data/dash.json'), lab = labExport(ROOT);   // parsed fresh: the engine's data/lab.json can lag the notebook
 const r = (v, k = 3) => v == null || !Number.isFinite(+v) ? null : +(+v).toFixed(k);
 const thin = (a, n) => { if (a.length <= n) return a; const s = a.length / n, o = []; for (let i = 0; i < n; i++) o.push(a[Math.floor(i * s)]); o.push(a[a.length - 1]); return o; };

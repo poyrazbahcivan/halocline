@@ -3,6 +3,8 @@
 # detailed census, with names, counts and the tank's headline numbers. From site/data/story.json.
 # usage: python3 tools/poster.py [out.pdf]
 import json, math, os, sys
+# the site's fonts (Geist, JetBrains Mono) from docs/fonts, through a project fontconfig
+os.environ['FONTCONFIG_FILE'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'fonts', 'fonts.conf')
 import cairo
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 S = json.load(open(os.path.join(ROOT, 'site/data/story.json')))
@@ -23,14 +25,16 @@ grd = cairo.RadialGradient(W * 0.7, -H * 0.1, 0, W * 0.7, -H * 0.1, H * 0.9)
 grd.add_color_stop_rgb(0, 0.055, 0.145, 0.19); grd.add_color_stop_rgb(1, 0.02, 0.035, 0.043)
 g.set_source(grd); g.paint()
 ink = (0.875, 0.91, 0.9)
-def text(x, y, s, size, face='serif', italic=False, rgb=ink, alpha=1.0, align='left', bold=False):
-    g.select_font_face(face, cairo.FONT_SLANT_ITALIC if italic else cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
+def text(x, y, s, size, face='Geist', italic=False, rgb=ink, alpha=1.0, align='left', bold=False):
+    face = {'serif': 'Geist', 'sans-serif': 'Geist', 'monospace': 'JetBrains Mono'}.get(face, face)
+    # no italics anywhere (matches the site)
+    g.select_font_face(face, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
     g.set_font_size(size); e = g.text_extents(s)
     dx = {'left': 0, 'center': -e.width / 2, 'right': -e.width}[align]
     g.set_source_rgba(*rgb, alpha); g.move_to(x + dx, y); g.show_text(s)
 M = 80
-text(M, 150, 'Halocline', 128, italic=True)
-text(M, 205, 'The census of an evolving reef', 34, italic=True, alpha=0.85)
+text(M, 150, 'Halocline', 128, bold=True)
+text(M, 205, 'The census of an evolving reef', 34, alpha=0.85)
 text(M, 245, f"Every lineage of the real tank, day {round(P[0]['t']):,} to day {round(P[-1]['t']):,}. Band width: square root of the number alive.", 15, face='sans-serif', alpha=0.6)
 # stream: centred (silhouette) layout, time runs down the page
 top, bot, cx, half = 300, H - 330, W / 2, W * 0.36
@@ -56,7 +60,7 @@ for d in range(d0, int(P[-1]['t']) + 1, 100):
     text(M + 26, y + 5, f'day {d:,}', 13, face='monospace', alpha=0.55)
 # legend: living lineages with counts
 lx, ly = M, H - 290
-text(lx, ly, 'LIVING LINEAGES', 12, face='sans-serif', rgb=(0.56, 0.76, 0.85))
+text(lx, ly, 'LIVING LINEAGES', 12, face='monospace', rgb=(0.56, 0.76, 0.85))
 cols, rowh = 3, 26
 for n, s in enumerate(sp):
     x = lx + (n % cols) * ((W - 2 * M) / cols); y = ly + 30 + (n // cols) * rowh

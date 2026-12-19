@@ -8,11 +8,13 @@ $NODE tools/site-species.mjs .
 $NODE tools/gazette.mjs . --audio   # narrated edition every build, so the audio always matches the text
 python3 tools/notebook-pdf.py >/dev/null 2>&1 || echo '  notebook PDF failed (previous copy kept)'
 $NODE tools/site-pages.mjs .
-rm -rf site/tank && mkdir -p site/tank/css
-cp showcase.html site/tank/; cp css/showcase.css site/tank/css/
-git ls-files js | while read -r f; do mkdir -p "site/tank/$(dirname "$f")"; cp "$f" "site/tank/$f"; done
+# the in-browser tank is assembled beside the live one and swapped in, so visitors never see a half-copied folder
+rm -rf site/.tank-new && mkdir -p site/.tank-new/css
+cp showcase.html site/.tank-new/; cp css/showcase.css site/.tank-new/css/
+git ls-files js | while read -r f; do mkdir -p "site/.tank-new/$(dirname "$f")"; cp "$f" "site/.tank-new/$f"; done
 # working-tree edits not yet committed still count (the site tracks the code as it is)
-for f in js/showcase.js; do cp "$f" "site/tank/$f"; done
+for f in js/showcase.js; do cp "$f" "site/.tank-new/$f"; done
+rm -rf site/.tank-old; [ -d site/tank ] && mv site/tank site/.tank-old; mv site/.tank-new site/tank; rm -rf site/.tank-old
 # reference digests for site/reproduce.html, computed from the exact code just copied (~40 s)
 $NODE tools/reproduce-ref.mjs . 7168 896
 du -sh site site/tank site/media 2>/dev/null | sed 's/^/  /'
