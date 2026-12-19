@@ -1146,7 +1146,7 @@ export class Biota {
           // on the rock: in the section model rock spans x-y, so the body sits on its front face at this height
           // (as settled larvae do), not floating at an arbitrary depth
           const h = Math.max(ter.rockAt(f.x, f.y - 0.02), ter.rockAt(f.x - 0.02, f.y), ter.rockAt(f.x + 0.02, f.y));
-          if (h > 0) { let zt = P.solidBodies ? rock3d(ter).front(f.x, f.y) - halfD - 0.002 : ROCK_Z - rockFront(h) - halfD; if (env.S > 1) zt = clamp(zt, env.ter.z0 + 0.005, env.ter.z1 - 0.005); f.z += (zt - f.z) * Math.min(1, 3 * dt); }
+          if (h > 0) { let zt = P.solidBodies ? rock3d(ter).front(f.x, f.y) - halfD - 0.002 : ROCK_Z - rockFront(h) - halfD; if (env.S > 1 && P.solidBodies && zt < env.ter.z0 + 0.005) zt = rock3d(ter).back(f.x, f.y) + halfD + 0.002; if (env.S > 1) zt = clamp(zt, env.ter.z0 + 0.005, env.ter.z1 - 0.005); f.z += (zt - f.z) * Math.min(1, 3 * dt); }
         }
       }
       const sd2 = env.sampleIdx(ter.sdf, f.x / DX - 0.5, f.y / DX - 0.5);
@@ -1214,7 +1214,12 @@ export class Biota {
       hit = true; pushF = Math.max(pushF, z - (R.front(x, y) - r)); pushB = Math.max(pushB, R.back(x, y) + r - z);
     }
     if (!hit) return false;
-    if (f.sessile || f.z < ROCK_Z) { f.z -= pushF + 0.0005; if (f.vz > 0) f.vz = 0; } else { f.z += pushB + 0.0005; if (f.vz < 0) f.vz = 0; }
+    let front = f.sessile || f.z < ROCK_Z;
+    if (env.S > 1) {   // a section tank: take the face that lands inside this section (the other one may be beyond its wall)
+      const lo = env.ter.z0 + 0.005, hi = env.ter.z1 - 0.005, zf = f.z - pushF - 0.0005, zb = f.z + pushB + 0.0005;
+      if (front && zf < lo && zb <= hi) front = false; else if (!front && zb > hi && zf >= lo) front = true;
+    }
+    if (front) { f.z -= pushF + 0.0005; if (f.vz > 0) f.vz = 0; } else { f.z += pushB + 0.0005; if (f.vz < 0) f.vz = 0; }
     f.z = clamp(f.z, 0.04, LZ - 0.04);
     if (env.S > 1) f.z = clamp(f.z, env.ter.z0 + 0.005, env.ter.z1 - 0.005);
     return true;
@@ -1242,11 +1247,11 @@ export class Biota {
     }
     const st = g.start; st.fill(0);
     if (!this._sessFix || (stepIndex & 63) === 0) {                          // settled bodies keep out of the stone (cheap, periodic)
-      this._sessFix = true;
+      Object.defineProperty(this, '_sessFix', { value: true, writable: true, enumerable: false, configurable: true });   // never saved
       for (let n = 0; n < N; n++) { const f = fish[n]; if (f.sessile && !f.dead) this.solidRock(f, this.envOf(f)); }
     }
     for (let n = 0; n < N; n++) {
-      const f = fish[n], c = clamp(Math.floor(f.x / CS), 0, GX - 1) + clamp(Math.floor(f.y / CS), 0, GY - 1) * GX;
+      const f = fish[n], c = (clamp(Math.floor(f.x / CS), 0, GX - 1) | 0) + (clamp(Math.floor(f.y / CS), 0, GY - 1) | 0) * GX;   // |0: a NaN position cannot corrupt the sort
       g.cell[n] = c; st[c + 1]++;
       const r = this.bodyR(f), ax = this.bodyAxis(f);
       g.r[n] = r; g.a[n] = Math.max(0, 0.5 * f.L - r); g.ax[n * 3] = ax[0]; g.ax[n * 3 + 1] = ax[1]; g.ax[n * 3 + 2] = ax[2];
@@ -1254,7 +1259,8 @@ export class Biota {
     for (let c = 0; c < GX * GY; c++) st[c + 1] += st[c];
     const fill = st.slice(0, GX * GY);
     for (let n = 0; n < N; n++) g.ord[fill[g.cell[n]]++] = n;
-    const moved = this._cgMoved || (this._cgMoved = new Set()); moved.clear();
+    if (!this._cgMoved) Object.defineProperty(this, '_cgMoved', { value: new Set(), writable: true, enumerable: false, configurable: true });
+    const moved = this._cgMoved; moved.clear();
     for (let i = 0; i < N; i++) {
       const f = fish[i]; if (f.dead) continue;
       const ri = g.r[i], ai = g.a[i], ei = ri + ai, Rc = Math.ceil(2 * ei / CS);

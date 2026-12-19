@@ -889,7 +889,7 @@ export class Renderer {
           // outside the rock: pull the vertex up the slope onto the RIM contour, so the outline follows the smooth
           // silhouette instead of the grid's staircase, and close the two shells there (bulge 0)
           const gx = (hAt(hs, i + 1, j) - hAt(hs, i - 1, j)) / 2, gy = (hAt(hs, i, j + 1) - hAt(hs, i, j - 1)) / 2, g = Math.hypot(gx, gy);
-          const d = g > 1e-7 ? Math.min(1.6, (RIM - h) / g) / g : 0;   // reach the contour from up to 1.6 cells out (0.7 left 8 mm steps in close-ups)
+          const d = g > 1e-7 ? Math.min(0.95, (RIM - h) / g) / g : 0;   // reach the contour from up to 0.95 cell out (0.7 left 8 mm steps; past 1 cell a vertex can cross its neighbour)
           P_.push([(i + 0.5 + d * gx) / W * LX, (j + 0.5 + d * gy) / H * LY, ROCK_Z]);
         }
         const at = (i, j) => P_[Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))];

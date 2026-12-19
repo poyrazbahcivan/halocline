@@ -29,7 +29,7 @@ const boot = (async () => {
   L.forEach((l, i) => {
     const t0 = i === 0 ? 0 : l.start - 0.7, t1 = i + 1 < L.length ? L[i + 1].start - 0.7 : tl.total;
     const first = i === 0 || L[i - 1].chapter !== l.chapter;
-    F.shots.push({ i, kind: l.shot, t0, t1, scene: SCENE_OF[l.shot] || 'main', chapter: l.chapter, title: first ? l.chapterTitle : '', first });
+    F.shots.push({ i, kind: l.shot, t0, t1, f0: Math.round(t0 * FPS), f1: Math.round(t1 * FPS), scene: SCENE_OF[l.shot] || 'main', chapter: l.chapter, title: first ? l.chapterTitle : '', first });
   });
   // chapter numbers for the titled chapters
   let n = 0; for (const s of F.shots) if (s.first && s.title) s.num = ++n;
@@ -41,7 +41,7 @@ const boot = (async () => {
   await document.fonts.ready;
 })();
 
-F.segments = async key => { await boot; const seg = []; for (const s of F.shots) if (s.scene === key) { const a = Math.round(s.t0 * FPS), b = Math.round(s.t1 * FPS); const l = seg[seg.length - 1]; if (l && l[1] === a) l[1] = b; else seg.push([a, b]); } return seg; };
+F.segments = async key => { await boot; const seg = []; for (const s of F.shots) if (s.scene === key) { const a = s.f0, b = s.f1; const l = seg[seg.length - 1]; if (l && l[1] === a) l[1] = b; else seg.push([a, b]); } return seg; };
 F.ready = async key => {
   await boot;
   const c = SCENES[key], q = new URLSearchParams({ tank: c.tank, hour: c.hour, ss: QS.get('ss') || 2 });
@@ -55,8 +55,9 @@ F.ready = async key => {
 };
 
 F.frame = async (i, noRender) => {
-  const t = i / FPS, si = F.shots.findIndex(s => t >= s.t0 && t < s.t1), s = F.shots[si < 0 ? F.shots.length - 1 : si];
-  if (s.i !== F.cur) { F.cur = s.i; F.scene.begin(s.kind, s.t1 - s.t0, s.i); F.shotT = 0; }
+  // the shot is chosen by frame index, exactly as segments() tiles the frames (no stray frame at a rounded boundary)
+  const t = i / FPS, si = F.shots.findIndex(s => i >= s.f0 && i < s.f1), s = F.shots[si < 0 ? F.shots.length - 1 : si];
+  if (s.i !== F.cur) { F.cur = s.i; F.scene.begin(s.kind, (s.f1 - s.f0) / FPS, s.i); F.shotT = 0; }
   const info = F.scene.frame(1 / FPS, noRender); F.shotT = t - s.t0;
   if (noRender) return info;
   overlays(t, s, info);
@@ -197,4 +198,6 @@ function buildRepro() {
 function drawRepro(u) { const rows = document.querySelectorAll('#repro .r'); rows.forEach((r, k) => r.style.opacity = Math.min(1, Math.max(0, (u * 1.6 - k / rows.length) * rows.length)).toFixed(3)); }
 
 /** preview: the frame index inside each shot of a scene worth looking at (1/3 of the way in) */
-F.previewFrames = async key => { await boot; return F.shots.filter(s => s.scene === key).map(s => ({ i: s.i, kind: s.kind, a: Math.round(s.t0 * FPS), at: Math.round((s.t0 + (s.t1 - s.t0) * 0.4) * FPS) })); };
+F.previewFrames = async key => { await boot; return F.shots.filter(s => s.scene === key).map(s => ({ i: s.i, kind: s.kind, a: s.f0, at: Math.round(s.f0 + (s.f1 - s.f0) * 0.4) })); };
+/** the shots a frame range covers, for the clip's sidecar (a re-cut never reuses a stale clip) */
+F.shotsIn = async (a, b) => { await boot; return { total: F.total, shots: F.shots.filter(s => s.f1 > a && s.f0 < b).map(s => [s.kind, s.f0, s.f1]) }; };

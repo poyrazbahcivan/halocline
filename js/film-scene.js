@@ -32,7 +32,8 @@ S.ready = (async () => {
   // warm-up at the tank's own time ratio to the requested clock hour, so the first frame is in the right light
   const H = +(QS.get('hour') || -1), cap = +(QS.get('warmCap') || 6000);
   let n = 0;
-  if (H >= 0) while ((((hourOf(sim.day) - H) % 24) + 24) % 24 > 0.5 && n < cap)   // advance until the clock is in [H, H + 0.5 h) { sim.advance(16); n += 16; if (n % 256 === 0) await new Promise(r => setTimeout(r, 0)); }
+  // advance until the clock is in [H, H + 0.5 h)
+  if (H >= 0) while ((((hourOf(sim.day) - H) % 24) + 24) % 24 > 0.5 && n < cap) { sim.advance(16); n += 16; if (n % 256 === 0) await new Promise(r => setTimeout(r, 0)); }
   sim.advance(120); n += 120;                                // bodies settle into solid contact
   // filming time ratio: 1 s of film = chrono s of tank time (the model's own time-scale separation knob)
   if (QS.get('chrono')) P.chrono = +QS.get('chrono');
@@ -81,7 +82,8 @@ function solveView(T, yaw0, pitch0, dist0, spread = 1.2) {
 function legal(c) {
   if (c.dist == null) return;
   const T = [c.tx, c.ty, c.tz];
-  for (let k = 0; k < 24 && !inWater(eyeOf(T, c.yaw, c.pitch, c.dist)); k++) c.dist *= 0.9;
+  const outside = e => e[2] < 0 || e[0] < 0 || e[0] > LX || e[2] > LZ || e[1] > LY + 0.02;   // a camera outside the glass is legal
+  for (let k = 0; k < 24; k++) { const e = eyeOf(T, c.yaw, c.pitch, c.dist); if (outside(e) || inWater(e)) return; c.dist *= 0.9; }
 }
 
 // ------------------------------------------------------------------ subjects

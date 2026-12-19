@@ -53,20 +53,25 @@ try {
   }
   for (const [a, b] of segs) {
     const out = join(OUT, `${TEST ? 'test' : 'clip'}-${String(a).padStart(6, '0')}.mkv`);
-    if (!TEST && existsSync(out) && statSync(out).size > 1e6) { console.log('have', out); continue; }
+    const sig = JSON.stringify(await page.evaluate(([a, b]) => film.shotsIn(a, b), [a, b])), sidecar = out + '.shots.json';
+    const { readFileSync: rf, writeFileSync: wf } = await import('node:fs');
+    if (!TEST && existsSync(out) && statSync(out).size > 1e6 && existsSync(sidecar) && rf(sidecar, 'utf8') === sig) { console.log('have', out); continue; }
     const enc = spawn('nice', ['-n', '5', FF, '-nostdin', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-',
       '-c:v', 'libx264', '-preset', 'slow', '-crf', '8', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-r', String(FPS), out + '.part.mkv'], { stdio: ['pipe', 'inherit', 'inherit'] });
+    let encErr = null; enc.stdin.on('error', e => { encErr = e; });
     const done = new Promise(r => enc.on('close', r));
     const ts = Date.now();
     for (let i = a; i < b; i++) {
       await page.evaluate(i => film.frame(i), i);
       const shot = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
-      if (!enc.stdin.write(Buffer.from(shot.data, 'base64'))) await new Promise(r => enc.stdin.once('drain', r));
+      if (encErr) throw new Error('encoder pipe: ' + encErr.message);
+      if (!enc.stdin.write(Buffer.from(shot.data, 'base64'))) await Promise.race([new Promise(r => enc.stdin.once('drain', r)), done.then(c => { throw new Error('encoder exited ' + c); })]);
       if ((i - a) % 120 === 0) console.log(`  frame ${i} (${i - a + 1}/${b - a}) ${((Date.now() - ts) / (i - a + 1)).toFixed(0)} ms/frame`);
     }
     enc.stdin.end(); const code = await done;
     if (code) throw new Error('encoder exit ' + code);
     const { renameSync } = await import('node:fs'); renameSync(out + '.part.mkv', out);
+    if (!TEST) wf(sidecar, sig);
     console.log('clip', out, b - a, 'frames');
   }
 } catch (e) { failed = true; console.error(e); }
