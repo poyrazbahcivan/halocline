@@ -16,7 +16,7 @@ const SCENES = {
 };
 const SCENE_OF = { 'habitat-pan': 'v3day', night: 'v3night' };
 // shots that continue from the previous one: no dip to black, no cut (the pullback starts on the hook's animal)
-const OVERLAY = { 'stats-overlay': '#stats', 'reproduce-overlay': '#repro', 'census-overlay': '#census', 'split-twin': '#exp', 'notebook-overlay': '#nb', 'ledger-overlay': '#ledger', 'brain-overlay': '#brain', 'pump-flow': '#lens', 'lens-nh4': '#lens' };
+const OVERLAY = { 'stats-overlay': '#stats', 'reproduce-overlay': '#repro', 'census-overlay': '#census', 'split-twin': '#exp', 'notebook-overlay': '#nb', 'ledger-overlay': '#ledger', 'brain-overlay': '#brain', 'pump-flow': '#lens' };
 
 const F = { shots: [], cur: -1, scene: null, info: null };
 window.film = F;

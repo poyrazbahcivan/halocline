@@ -69,11 +69,14 @@ function occlusion(e, T) {
 }
 /** diver camera: the widest clear view of T near the wanted direction, inside the water, not through stone */
 function solveView(T, yaw0, pitch0, dist0, spread = 1.2) {
-  let best = null, bs = 1e9;
+  let best = null, bs = 1e9; const R = rock3d(S.sim.ter);
   for (let a = -6; a <= 6; a++) for (const dp of [0, 0.15, -0.1, 0.3]) for (const df of [1, 0.8, 0.62, 0.48]) {
     const yaw = yaw0 + a / 6 * spread, pitch = clamp(pitch0 + dp, -0.6, 0.85), dist = dist0 * df;
-    const e = eyeOf(T, yaw, pitch, dist); if (!inWater(e)) continue;
-    const sc = occlusion(e, T) * 4 + Math.abs(yaw - yaw0) * 0.8 + Math.abs(dp) + (1 - df) * 2;
+    const e = eyeOf(T, yaw, pitch, dist); if (!inWater(e) || R.depth(e[0], e[1], e[2], 0.08) >= 0) continue;
+    // backdrop: rock just behind the subject fills a close-up with magnified stone; prefer open water behind it
+    const dx = T[0] - e[0], dy = T[1] - e[1], dz = T[2] - e[2], dl = Math.hypot(dx, dy, dz) || 1;
+    let back = 0; for (const k of [0.12, 0.25, 0.4]) if (R.depth(T[0] + dx / dl * k, T[1] + dy / dl * k, T[2] + dz / dl * k, 0) >= 0) back += 0.4 / k;
+    const sc = occlusion(e, T) * 4 + Math.abs(yaw - yaw0) * 0.8 + Math.abs(dp) + (1 - df) * 2 + back * 1.5;
     if (sc < bs) { bs = sc; best = { yaw, pitch, dist, sc }; }
   }
   return best;
@@ -82,8 +85,14 @@ function solveView(T, yaw0, pitch0, dist0, spread = 1.2) {
 function legal(c) {
   if (c.dist == null) return;
   const T = [c.tx, c.ty, c.tz];
-  const outside = e => e[2] < 0 || e[0] < 0 || e[0] > LX || e[2] > LZ || e[1] > LY + 0.02;   // a camera outside the glass is legal
-  for (let k = 0; k < 24; k++) { const e = eyeOf(T, c.yaw, c.pitch, c.dist); if (outside(e) || inWater(e)) return; c.dist *= 0.9; }
+  // a camera outside the glass is legal, but only above the sand line (below it the eye sees the slab's edge)
+  const outside = e => (e[2] < 0 || e[0] < 0 || e[0] > LX || e[2] > LZ || e[1] > LY + 0.02) && e[1] > sandAt(clamp(e[0], 0.05, LX - 0.05), clamp(e[2], 0.05, LZ - 0.05)) + 0.04;
+  const ok = e => outside(e) || inWater(e);
+  if (ok(eyeOf(T, c.yaw, c.pitch, c.dist))) return;
+  // first look down on the subject from higher up (a subject on the sand puts a low eye under the sand plane) ...
+  for (let k = 1; k <= 8; k++) { const p = Math.min(0.85, c.pitch + 0.08 * k); if (ok(eyeOf(T, c.yaw, p, c.dist))) { c.pitch = p; return; } }
+  // ... then come closer
+  for (let k = 0; k < 24; k++) { const e = eyeOf(T, c.yaw, c.pitch, c.dist); if (ok(e)) return; c.dist *= 0.9; }
 }
 
 // ------------------------------------------------------------------ subjects
@@ -152,7 +161,8 @@ const SHOTS = {
   'stats-overlay': { cam: (s, u) => outside({ zoom: lerp(1.02, 1.12, ease(u)), yaw: lerp(-0.22, -0.1, ease(u)), pitch: lerp(0.1, 0.07, u) }) },
   'reproduce-overlay': { cam: (s, u) => outside({ zoom: lerp(1.1, 1.02, ease(u)), yaw: lerp(0.3, 0.18, ease(u)), pitch: 0.08 }) },
   'pump-flow': { lens: 'O2', cam: (s, u) => outside({ zoom: lerp(1.04, 1.16, ease(u)), yaw: lerp(-0.16, 0.08, ease(u)), pitch: lerp(0.09, 0.05, u) }) },
-  'lens-nh4': { lens: 'NH3', cam: (s, u) => outside({ zoom: lerp(1.08, 1.18, u), yaw: lerp(-0.12, 0.1, ease(u)), pitch: 0.06 }) },
+  // ammonia sits in a few hot spots over a flat background, so a colour lens only floods the tank: a clean wide shot instead
+  'lens-nh4': { cam: (s, u) => outside({ zoom: lerp(1.08, 1.18, u), yaw: lerp(-0.12, 0.1, ease(u)), pitch: 0.06 }) },
   'habitat-pan': { cam: (s, u) => outside({ zoom: lerp(1.0, 1.12, u), yaw: lerp(-0.5, 0.5, ease(u)), pitch: lerp(0.3, 0.16, ease(u)) }) },
   night: { cam: (s, u) => outside({ zoom: lerp(1.0, 1.25, ease(u)), yaw: lerp(0.15, -0.05, ease(u)), pitch: 0.07 }) },
   'empty-dark': { grade: 'dark', cam: (s, u) => ({ tx: lerp(0.5, 0.75, u), ty: 0.3, tz: 0.35, yaw: -0.5, pitch: 0.2, dist: 0.6, zoom: 1 }) },
@@ -178,7 +188,7 @@ function trackCam(s, f, u, dt) {
   const close = s.kind === 'closeup-novel' || s.kind === 'corals' || s.kind === 'organ-tour';
   const T = [f.x, f.y + (f.sessile ? f.L * 0.4 : 0), f.z];
   const dist0 = close ? clamp(f.L * 4.2, 0.09, 0.32) : s.kind === 'school' ? 0.62 : s.kind === 'brain-overlay' ? clamp(f.L * 9, 0.25, 0.55) : clamp(f.L * 6.5, 0.16, 0.45);
-  if (!s.view || s.viewOf !== f) { s.view = solveView(T, -0.15 + (rnd() - 0.5) * 0.6, close ? 0.22 : 0.12, dist0) || { yaw: 0, pitch: 0.12, dist: dist0 }; s.viewOf = f; s.snap = true; s.orbit = (rnd() < 0.5 ? -1 : 1) * (close ? 0.5 : 0.3); }
+  if (!s.view || s.viewOf !== f) { s.view = solveView(T, -0.15 + (rnd() - 0.5) * 0.6, close ? 0.22 : 0.12, dist0) || { yaw: 0, pitch: 0.12, dist: dist0 }; s.viewOf = f; s.snap = true; s.orbit = (rnd() < 0.5 ? -1 : 1) * (close ? 0.5 : 0.3) * (s.dur < 4 ? 0 : 1); }
   const g = { tx: T[0], ty: T[1], tz: T[2], yaw: s.view.yaw + s.orbit * (u - 0.5), pitch: s.view.pitch, dist: s.view.dist, zoom: 1 };
   return g;
 }
@@ -198,7 +208,7 @@ S.frame = (dt, noRender) => {
   if ((S.cutPending && !s.keep) || s.snap) { Object.assign(c, g); S.cutPending = false; s.snap = false; }
   else if (S.cutPending) { S.cutPending = false; Object.assign(c, g); }
   else {
-    const tp = s.def.sub ? 0.55 : 0.0001, tr = s.def.sub ? 0.9 : 0.0001;
+    const tp = s.def.sub ? (s.dur < 4 ? 0.2 : 0.55) : 0.0001, tr = s.def.sub ? 0.9 : 0.0001;   // short shots track tightly: a darting fish stays in frame
     for (const k of ['tx', 'ty', 'tz']) c[k] = smooth(c[k], g[k], dt, tp);
     for (const k of ['yaw', 'pitch']) c[k] = smooth(c[k], g[k], dt, tr);
     c.zoom = g.zoom ?? 1;
@@ -214,7 +224,7 @@ S.frame = (dt, noRender) => {
 const LENS = {
   // oxygen varies by tens of uM across a mixed tank: the colour range spans the water's own spread (2nd-98th percentile), and the legend says so
   O2: { cmap: 'oxy', f: (e, c) => e.f.O2[c], pct: [0.02, 0.98], span: 8 },
-  NH3: { cmap: 'matter', f: (e, c) => e.f.NH4[c] * nh3Fraction(e.f.T[c], e.pH[c]), lo: 0, auto: 0.02 },
+  NH3: { cmap: 'matter', f: (e, c) => e.f.NH4[c] * nh3Fraction(e.f.T[c], e.pH[c]), pct: [0.02, 0.995], span: 0.002 },
 };
 S.setLens = id => { S.lensOn = LENS[id] ? id : null; S.lensT = 0; S.lensFix = null; if (!S.lensOn) S.r.setLens('none'); else { S.r.lensCmap = LENS[id].cmap; S.updateLens(true); } };
 S.updateLens = force => {
