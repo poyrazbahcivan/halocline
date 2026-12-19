@@ -24,6 +24,10 @@ tank, hashed) gives the same digest to the last bit.
 organ carries both. One "organ gained a tissue" mutation can make the first ampulla. Whether it spreads is a question
 for an experiment, not for me.
 
-**The experiment (E11).** Test: electroreception on. Control: the same organs, the same cost, but each animal is fed
-another animal's reading, so the sense carries no information. If ampullae wired into brains spread in the test and not
-in the control, the sense evolved because it was useful. If not, it goes in the notebook as a fail, like the others.
+**The experiment (E11), and its first design failing.** The first version waited for the mutation to appear on its
+own. After 40 simulated days neither arm had a single carrier, and the arithmetic said why: the gain fires about once
+per 10,000 gametes, so a 150-day run expects less than one. A test that cannot answer its question is a design bug,
+so it went in the notebook as abandoned and was redesigned before any real result existed. Now both arms start from
+the same seeded minority: 15 % of the animals that have a lateral line get the jelly canal and one wired input. In the
+test arm the organ reads the real field. In the control each animal is fed another animal's reading: same cost, no
+information. If carriers end up more common in the test arm, the sense spread because it was useful.
