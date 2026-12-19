@@ -8,3 +8,4 @@ test,name,question,statistic,control,verdict
 "E8","Territoriality","Does defending a nest or grazing patch evolve when it pays?","rise in the aggression gene since day 0","territorial defence switched off","QUEUED"
 "E9","Parental care","Does guarding eggs evolve when eggs are eaten?","egg-guarding gene","no egg predation","QUEUED"
 "E10","Sensory drive","Does the colour of the water steer the evolution of body colour?","hue divergence, tea-coloured vs clear water","clear water (and the drift between clear-water seeds)","QUEUED"
+"E11","Electroreception","Does a sense of electric fields spread when it carries information? (both arms start with the same 15 % of carriers)","share of animals with ampullae wired to a neuron","the same carriers, fed another animal's reading (no information)","RUNNING"

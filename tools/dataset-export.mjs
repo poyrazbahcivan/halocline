@@ -17,7 +17,8 @@ const nEntries = new Set(lab.notebook.map(e => e.n)).size;
 const n5 = csv('tests.csv', ['test', 'name', 'question', 'statistic', 'control', 'verdict'], lab.tests.map(t => [t.T, t.name, t.q, t.stat, t.ctrl, t.verdict]));
 // M8 founding experiments (notebooks 63-65): daily animals / lineages / O2 under each founding rule, failures included
 const FOUND = [['adults-4plus', 'diagnose-12d.txt'], ['juvenile-pairs', 'diagnose-pairs-juv-20d.txt'], ['juvenile-six', 'diagnose-six-juv-20d.txt'],
-  ['pairs-predator-wave', 'diagnose-pairs-waves7-20d.txt'], ['wave-plus-refuge', 'diagnose-waves-refuge-20d.txt'], ['wave-60d', 'diagnose-v3rule-60d.txt']];
+  ['pairs-predator-wave', 'diagnose-pairs-waves7-20d.txt'], ['wave-plus-refuge', 'diagnose-waves-refuge-20d.txt'], ['wave-60d', 'diagnose-v3rule-60d.txt'],
+  ['subset-60x6-60d', 'diagnose-sub60x6-60d.txt'], ['equal-biomass-10g-60d', 'diagnose-budget10-60d.txt']];
 const fr = [];
 for (const [rule, f] of FOUND) {
   const path = new URL('../data/m8/' + f, import.meta.url); if (!existsSync(path)) continue;
@@ -45,7 +46,7 @@ simulated from physics, chemistry and genomes (hc.poyraz.us). Regenerate with \`
 | lineages.csv | ${n3} | traits of each living lineage at the last save |
 | lab-notebook.csv | ${n4} | all ${nEntries} lab notebook entries, failures included (rows with is_update = 1 are later updates to an entry) |
 | tests.csv | ${n5} | the preregistered emergence tests and their current verdicts |
-| founding.csv | ${n6} | M8 founding experiments with 202 lineages: daily animals, lineages alive and dissolved O2 under each founding rule, including the one that went extinct (lab notebook 63-65; blank where not logged: the first rule's run logged every 5 days without O2) |
+| founding.csv | ${n6} | M8 founding experiments with 202 lineages: daily animals, lineages alive and dissolved O2 under each founding rule, including the one that went extinct (lab notebook 63-66; blank where not logged: the first rule's run logged every 5 days without O2) |
 
 Lineage ids: ${ids.map(i => `${i} = ${nm(i)}`).join('; ')}.
 
