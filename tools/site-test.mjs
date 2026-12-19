@@ -8,7 +8,7 @@ const glob = fs.readdirSync(os.homedir() + '/.cache/ms-playwright').filter(d => 
 const b = await chromium.launch({ executablePath: `${os.homedir()}/.cache/ms-playwright/${glob}/chrome-linux64/chrome`, headless: true,
   args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-gl=angle', '--use-angle=gl-egl', '--autoplay-policy=no-user-gesture-required'] });
 const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
-const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('requestfailed', r => errs.push('failed ' + r.url()));
+const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('requestfailed', r => { const why = r.failure()?.errorText || ''; if (/ERR_ABORTED/.test(why) && /\.(m4a|mp4|mp3|wav)$/.test(r.url())) return; errs.push('failed ' + r.url() + ' ' + why); });   // media the page itself stops (sound off) is aborted on purpose
 const ok = [], bad = []; const check = (name, cond, info = '') => (cond ? ok : bad).push(name + (info ? ` (${info})` : ''));
 await p.goto(url, { waitUntil: 'networkidle' });
 // the visitor's tank reports its numbers
