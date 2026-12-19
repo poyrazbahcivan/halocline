@@ -13,7 +13,8 @@ const TYPES = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.mp4': 'video/mp4', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.vtt': 'text/vtt; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.csv': 'text/csv; charset=utf-8',
-  '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.glsl': 'text/plain; charset=utf-8',
+  '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.glsl': 'text/plain; charset=utf-8', '.pdf': 'application/pdf',
+  '.webmanifest': 'application/manifest+json',
 };
 const SEC = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',
