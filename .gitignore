@@ -12,3 +12,6 @@ site/live/
 !site/data/
 !docs/paper/data/
 hw/sensor-twin/secrets.h
+docs/**/*.aux
+docs/**/*.log
+docs/**/*.out
