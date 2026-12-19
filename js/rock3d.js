@@ -33,8 +33,25 @@ export function rock3d(ter) {
     const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, o = j * W + i;
     return (a[o] * (1 - u) + a[o + 1] * u) * (1 - v) + (a[o + W] * (1 - u) + a[o + W + 1] * u) * v;
   };
+  // cells whose 2x2 bilinear support can reach hs >= ROCK_RIM: columns/rows outside this box are rock-free (exact: a
+  // convex combination of values all below ROCK_RIM - 1e-4 stays below ROCK_RIM)
+  let i0 = W, i1 = -1, j0 = H, j1 = -1;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (hs[j * W + i] >= ROCK_RIM - 1e-4) { if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; }
   const R = {
-    hs, hb, bf, bb,
+    hs, hb, bf, bb, f: 0, b: 0,
+    /** depth() that also leaves the inflated faces in R.f (front - r) and R.b (back + r) when inside the rock's
+     *  footprint: one set of bilinear weights for all three maps, same arithmetic as depth/front/back */
+    probe(x, y, z, r) {
+      const fx = Math.min(W - 1.001, Math.max(0, x / LX * W - 0.5)), fy = Math.min(H - 1.001, Math.max(0, y / LY * H - 0.5));
+      const i = Math.floor(fx), j = Math.floor(fy);
+      if (i > i1 || i + 1 < i0 || j > j1 || j + 1 < j0) return -1;
+      const u = fx - i, v = fy - j, o = j * W + i, u1 = 1 - u, v1 = 1 - v;
+      if (!((hs[o] * u1 + hs[o + 1] * u) * v1 + (hs[o + W] * u1 + hs[o + W + 1] * u) * v >= ROCK_RIM)) return -1;
+      const f = ROCK_Z - ((bf[o] * u1 + bf[o + 1] * u) * v1 + (bf[o + W] * u1 + bf[o + W + 1] * u) * v) - r;
+      const b = ROCK_Z + ((bb[o] * u1 + bb[o + 1] * u) * v1 + (bb[o + W] * u1 + bb[o + W + 1] * u) * v) + r;
+      this.f = f; this.b = b;
+      return z > f && z < b ? Math.min(z - f, b - z) : -1;
+    },
     /** silhouette height (smoothed) at (x, y) */
     h: (x, y) => samp(hs, x, y),
     /** z of the front face at (x, y); ROCK_Z where there is no rock */

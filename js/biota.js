@@ -1201,17 +1201,24 @@ export class Biota {
     const pitch = f.body && f.benthic ? 0 : (f.pitch || 0), cp = Math.cos(pitch);
     return [Math.cos(f.yaw) * cp, Math.sin(pitch), Math.sin(f.yaw) * cp];
   }
+  /** bodyAxis into a caller's array (no allocation; same values) */
+  axisInto(f, o, k) {
+    if (f.body && f.body.radial) { o[k] = 0; o[k + 1] = 1; o[k + 2] = 0; return; }
+    const pitch = f.body && f.benthic ? 0 : (f.pitch || 0), cp = Math.cos(pitch);
+    o[k] = Math.cos(f.yaw) * cp; o[k + 1] = Math.sin(pitch); o[k + 2] = Math.sin(f.yaw) * cp;
+  }
   /** No part of the body inside the rock as drawn: the axis is sampled at both ends and the middle; a sample inside
    *  the rock (inflated by the body radius) moves the animal out along z to the nearer face (settled animals: the
    *  front face they settled on). The rock outline in x-y stays the fluid grid's (the sdf push above). */
   solidRock(f, env) {
-    const R = rock3d(env.ter), r = this.bodyR(f), a = Math.max(0, 0.5 * f.L - r), ax = this.bodyAxis(f);
+    const R = rock3d(env.ter), r = this.bodyR(f), a = Math.max(0, 0.5 * f.L - r), ax = this._ax3 || (Object.defineProperty(this, '_ax3', { value: new Float64Array(3), enumerable: false }), this._ax3);
+    this.axisInto(f, ax, 0);
     let pushF = 0, pushB = 0, hit = false;
     for (let s = -1; s <= 1; s++) {
       const x = f.x + ax[0] * a * s, y = f.y + ax[1] * a * s, z = f.z + ax[2] * a * s;
-      const d = R.depth(x, y, z, r);
+      const d = R.probe(x, y, z, r);
       if (d < 0) continue;
-      hit = true; pushF = Math.max(pushF, z - (R.front(x, y) - r)); pushB = Math.max(pushB, R.back(x, y) + r - z);
+      hit = true; pushF = Math.max(pushF, z - R.f); pushB = Math.max(pushB, R.b - z);
     }
     if (!hit) return false;
     let front = f.sessile || f.z < ROCK_Z;
@@ -1242,7 +1249,7 @@ export class Biota {
     let g = this._cg;
     if (!g || g.cap < N) {
       const cap = Math.max(1024, N * 2);
-      g = { cap, start: new Int32Array(GX * GY + 1), cell: new Int32Array(cap), ord: new Int32Array(cap), r: new Float64Array(cap), a: new Float64Array(cap), ax: new Float64Array(cap * 3) };
+      g = { cap, start: new Int32Array(GX * GY + 1), cell: new Int32Array(cap), ord: new Int32Array(cap), r: new Float64Array(cap), e: new Float64Array(cap), a: new Float64Array(cap), ax: new Float64Array(cap * 3) };
       Object.defineProperty(this, '_cg', { value: g, writable: true, enumerable: false, configurable: true });
     }
     const st = g.start; st.fill(0);
@@ -1253,8 +1260,8 @@ export class Biota {
     for (let n = 0; n < N; n++) {
       const f = fish[n], c = (clamp(Math.floor(f.x / CS), 0, GX - 1) | 0) + (clamp(Math.floor(f.y / CS), 0, GY - 1) | 0) * GX;   // |0: a NaN position cannot corrupt the sort
       g.cell[n] = c; st[c + 1]++;
-      const r = this.bodyR(f), ax = this.bodyAxis(f);
-      g.r[n] = r; g.a[n] = Math.max(0, 0.5 * f.L - r); g.ax[n * 3] = ax[0]; g.ax[n * 3 + 1] = ax[1]; g.ax[n * 3 + 2] = ax[2];
+      const r = this.bodyR(f); this.axisInto(f, g.ax, n * 3);
+      g.r[n] = r; const an = Math.max(0, 0.5 * f.L - r); g.a[n] = an; g.e[n] = r + an;
     }
     for (let c = 0; c < GX * GY; c++) st[c + 1] += st[c];
     const fill = st.slice(0, GX * GY);
@@ -1263,16 +1270,17 @@ export class Biota {
     const moved = this._cgMoved; moved.clear();
     for (let i = 0; i < N; i++) {
       const f = fish[i]; if (f.dead) continue;
-      const ri = g.r[i], ai = g.a[i], ei = ri + ai, Rc = Math.ceil(2 * ei / CS);
-      const cx = g.cell[i] % GX, cy = (g.cell[i] / GX) | 0;
-      for (let yy = Math.max(0, cy - Rc); yy <= Math.min(GY - 1, cy + Rc); yy++) for (let xx = Math.max(0, cx - Rc); xx <= Math.min(GX - 1, cx + Rc); xx++) {
+      const ri = g.r[i], ai = g.a[i], ei = g.e[i], Rc = Math.ceil(2 * ei / CS), fsess = f.sessile;
+      const cx = g.cell[i] % GX, cy = (g.cell[i] / GX) | 0, y1 = Math.min(GY - 1, cy + Rc), x0 = Math.max(0, cx - Rc), x1 = Math.min(GX - 1, cx + Rc);
+      for (let yy = Math.max(0, cy - Rc); yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) {
         const cc = xx + yy * GX;
         for (let k = st[cc]; k < st[cc + 1]; k++) {
           const j = g.ord[k]; if (j === i) continue;
-          const ej = g.r[j] + g.a[j]; if (ej > ei || (ej === ei && j < i)) continue;   // the larger body resolves the pair
-          const o = fish[j]; if (o.dead || (f.sessile && o.sessile)) continue;
+          const ej = g.e[j]; if (ej > ei || (ej === ei && j < i)) continue;   // the larger body resolves the pair
+          const o = fish[j]; if (o.dead || (fsess && o.sessile)) continue;
           const lim = ei + ej;
-          if (Math.abs(o.x - f.x) > lim || Math.abs(o.y - f.y) > lim || Math.abs(o.z - f.z) > lim) continue;
+          const ddx = o.x - f.x, ddy = o.y - f.y, ddz = o.z - f.z;
+          if (ddx > lim || ddx < -lim || ddy > lim || ddy < -lim || ddz > lim || ddz < -lim) continue;
           if ((f.tgt && f.tgt.ref === o) || (o.tgt && o.tgt.ref === f)) continue;
           // closest points of the two axis segments (Ericson 2005, 5.1.9)
           const aj = g.a[j], u0 = g.ax[i * 3], u1 = g.ax[i * 3 + 1], u2 = g.ax[i * 3 + 2], v0 = g.ax[j * 3], v1 = g.ax[j * 3 + 1], v2 = g.ax[j * 3 + 2];
