@@ -45,6 +45,20 @@ does is scripted once the corresponding physical channel exists; (ii) every capa
 anatomy; (iii) every pool of matter is booked in a ledger; (iv) every claim of emergence is a preregistered
 experiment against a control, over five seeds. This report documents the system as of day \fday.
 
+\section{Related work}
+\paragraph{Artificial life.} Digital-organism systems \cite{ray1991,ofria2004} evolve programs in an abstract
+resource economy; PolyWorld \cite{yaeger1994} and Sims' creatures \cite{sims1994} add bodies, vision and neural
+control, but in worlds without conserved chemistry. Neuroevolution methods such as NEAT \cite{stanley2002} grow network
+topology alongside weights, as Halocline's connection genes do, though here wiring is constrained by organ anatomy and
+paid for in energy. Continuous systems such as Lenia \cite{chan2019} show rich self-organisation from local rules
+without genomes or ecology. Open-endedness remains an open research question \cite{taylor2016}; Halocline treats it
+empirically, through preregistered tests with controls rather than through a single metric.
+\paragraph{Ecological modelling.} Individual-based ecology \cite{grimm2005} and super-individual methods
+\cite{scheffer1995} let populations be simulated as agents with state, which Halocline adopts for scale. Reef
+ecosystem models such as that of Mumby et al.\ \cite{mumby2007} capture coral--algae--grazer dynamics at community
+level, but parameterise behaviour and do not evolve it. Halocline sits between the two traditions: a mass-conserving
+biogeochemical mesocosm in which the organisms' bodies, senses and behaviour are inherited and evolve.
+
 \section{The world}
 \paragraph{Geometry and flow.} The tank is 3.0\,m long with a 1.41\,m water column and 0.9\,m depth, discretised as a
 $96\times45$ vertical section (cell volume $V_c=\Delta x^2 L_z$). An optional 2.5D mode couples $S$ such sections
@@ -66,6 +80,25 @@ remineralised in a sediment model with an oxygen profile, a redox discontinuity 
 are booked as ledger boundaries so they cannot break conservation.
 
 \section{Organisms}
+\begin{figure}[t]\centering
+\begin{tikzpicture}[font=\footnotesize\sffamily,node distance=4mm and 5mm,
+  box/.style={draw=ink!55,rounded corners=2pt,fill=cool!8,align=center,minimum height=9mm,text width=21mm,inner sep=2pt},
+  ar/.style={-{Latex[length=1.6mm]},draw=ink!65,thick}]
+\node[box] (g) {Genome\\[-1pt]\scriptsize diploid genes};
+\node[box,right=of g] (d) {Development\\[-1pt]\scriptsize tissues $\rightarrow$ organs};
+\node[box,right=of d] (b) {Body \& senses\\[-1pt]\scriptsize mass, drag, ports};
+\node[box,right=of b] (n) {Brain\\[-1pt]\scriptsize CTRNN from genes};
+\node[box,below=7mm of n] (a) {Behaviour\\[-1pt]\scriptsize swim, eat, mate};
+\node[box,left=of a] (e) {World\\[-1pt]\scriptsize flow, light, chemistry};
+\node[box,left=of e] (l) {Mass ledger\\[-1pt]\scriptsize C, N, P, O conserved};
+\node[box,left=of l] (s) {Selection\\[-1pt]\scriptsize survival, offspring};
+\draw[ar] (g)--(d); \draw[ar] (d)--(b); \draw[ar] (b)--(n); \draw[ar] (n)--(a); \draw[ar] (a)--(e);
+\draw[ar] (e)--(l); \draw[ar] (l)--(s); \draw[ar] (s)--(g);
+\draw[ar,dashed] (e.north) to[out=110,in=-70] node[right,font=\scriptsize,pos=.45]{sensed} (b.south);
+\end{tikzpicture}
+\caption{From genome to ecology. Genes build tissues and organs; anatomy sets the body's physics and the brain's
+inputs and outputs; behaviour acts on a mass-conserving world, which senses read back and selection closes into the
+next generation's genomes.}\label{fig:pipeline}\end{figure}
 \paragraph{Genomes and development.} An organ genome lists organs, each a recipe over 12 tissues (muscle, skeleton,
 gut, nerve, gill, eye, gland, shell, sting, filter, fat, gonad) with geometry genes. At birth the body compiler turns
 recipes into organ descriptors (areas, volumes, aspect ratios, frontal area) and functional roles; capabilities such as
@@ -227,17 +260,22 @@ the full emergence suite.
 \begin{thebibliography}{99}\small\setlength{\itemsep}{1pt}
 \bibitem{beer1995} R.~D. Beer. On the dynamics of small continuous-time recurrent neural networks. \emph{Adaptive Behavior} 3(4):469--509, 1995.
 \bibitem{berg1977} H.~C. Berg and E.~M. Purcell. Physics of chemoreception. \emph{Biophysical Journal} 20:193--219, 1977.
+\bibitem{chan2019} B. W.-C. Chan. Lenia: biology of artificial life. \emph{Complex Systems} 28(3):251--286, 2019.
 \bibitem{domenici1997} P. Domenici and R.~W. Blake. The kinematics and performance of fish fast-start swimming. \emph{Journal of Experimental Biology} 200:1165--1178, 1997.
+\bibitem{grimm2005} V. Grimm and S.~F. Railsback. \emph{Individual-based Modeling and Ecology}. Princeton University Press, 2005.
 \bibitem{harrison1984} P.~L. Harrison et al. Mass spawning in tropical reef corals. \emph{Science} 223:1186--1189, 1984.
 \bibitem{herculano2011} S. Herculano-Houzel. Brains matter, bodies maybe not: the case for examining neuron numbers irrespective of body size. \emph{Annals of the New York Academy of Sciences} 1225:191--199, 2011.
 \bibitem{highsmith1982} R.~C. Highsmith. Reproduction by fragmentation in corals. \emph{Marine Ecology Progress Series} 7:207--226, 1982.
 \bibitem{kooijman2010} S.~A.~L.~M. Kooijman. \emph{Dynamic Energy Budget Theory for Metabolic Organisation}. Cambridge University Press, 3rd ed., 2010.
 \bibitem{landeau1986} L. Landeau and J. Terborgh. Oddity and the `confusion effect' in predation. \emph{Animal Behaviour} 34:1372--1380, 1986.
+\bibitem{mumby2007} P.~J. Mumby, A. Hastings and H.~J. Edwards. Thresholds and the resilience of Caribbean coral reefs. \emph{Nature} 450:98--101, 2007.
 \bibitem{ofria2004} C. Ofria and C.~O. Wilke. Avida: a software platform for research in computational evolutionary biology. \emph{Artificial Life} 10(2):191--229, 2004.
 \bibitem{ray1991} T.~S. Ray. An approach to the synthesis of life. In \emph{Artificial Life II}, pp.~371--408. Addison-Wesley, 1991.
 \bibitem{redfield1934} A.~C. Redfield. On the proportions of organic derivatives in sea water and their relation to the composition of plankton. In \emph{James Johnstone Memorial Volume}, pp.~176--192, 1934.
 \bibitem{scheffer1995} M. Scheffer, J.~M. Baveco, D.~L. DeAngelis, K.~A. Rose and E.~H. van Nes. Super-individuals: a simple solution for modelling large populations on an individual basis. \emph{Ecological Modelling} 80:161--170, 1995.
 \bibitem{sims1994} K. Sims. Evolving virtual creatures. In \emph{Proceedings of SIGGRAPH '94}, pp.~15--22, 1994.
+\bibitem{stanley2002} K.~O. Stanley and R. Miikkulainen. Evolving neural networks through augmenting topologies. \emph{Evolutionary Computation} 10(2):99--127, 2002.
+\bibitem{taylor2016} T. Taylor et al. Open-ended evolution: perspectives from the OEE workshop in York. \emph{Artificial Life} 22(3):408--423, 2016.
 \bibitem{yaeger1994} L. Yaeger. Computational genetics, physiology, metabolism, neural systems, learning, vision, and behavior or PolyWorld: life in a new context. In \emph{Artificial Life III}, pp.~263--298, 1994.
 \end{thebibliography}
 \end{document}
