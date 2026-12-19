@@ -22,7 +22,7 @@ simulated days.
 
 Cleaning passed its first seed decisively (55 animals had cleaned others in the treatment, 0 in the no-parasite
 control). Warning colours and shelter failed their first seeds. The rest are running. Failures stay in the lab
-notebook next to the passes: 58 entries so far, including 8 failed experiments and 15 bugs found and fixed.
+notebook next to the passes: 59 entries so far, including 8 failed experiments and 15 bugs found and fixed.
 
 ## Why bother
 

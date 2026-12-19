@@ -9,7 +9,7 @@
 // main thread recomputes the step serially, stops the workers and carries on alone (never wrong, at worst slower).
 import { Worker } from 'node:worker_threads';
 
-const STRIDE = 40, MAXS = 8192, CTRL = 8;            // doubles per slot, slots per step, control ints
+const STRIDE = 41, MAXS = 8192, CTRL = 8;            // doubles per slot, slots per step, control ints
 const T_NONE = 0, TYPES = ['pellet', 'egg', 'fish', 'plant', 'turf', 'det', 'corpse', 'par'];
 
 /** Encode perception of slot sl into buf at offset o (refs as indices into the replica-identical arrays). */
@@ -21,7 +21,7 @@ function encode(b, sl, buf, o, idx) {
   buf[o + 12] = f.sepx; buf[o + 13] = f.sepy; buf[o + 14] = f.sepz;
   buf[o + 15] = f.foodDir[0]; buf[o + 16] = f.foodDir[1]; buf[o + 17] = f.habx; buf[o + 18] = f.haby;
   buf[o + 19] = sl.thrD; buf[o + 20] = sl.mateS; buf[o + 21] = sl.myReady ? 1 : 0;
-  buf[o + 27] = sl.vS; buf[o + 28] = sl.vD; buf[o + 29] = sl.vBear; buf[o + 30] = sl.vLoom; buf[o + 31] = sl.mecL; buf[o + 32] = sl.mecR; buf[o + 33] = sl.touch; buf[o + 39] = sl.vC;
+  buf[o + 27] = sl.vS; buf[o + 28] = sl.vD; buf[o + 29] = sl.vBear; buf[o + 30] = sl.vLoom; buf[o + 31] = sl.mecL; buf[o + 32] = sl.mecR; buf[o + 33] = sl.touch; buf[o + 39] = sl.vC; buf[o + 40] = sl.ele;
   // giving-up state (biota.perceive): progress distance and time, ignored item (type + index), ignore expiry
   if (f.tgD === undefined) buf[o + 34] = NaN;
   else {
@@ -51,7 +51,7 @@ function decode(b, sl, buf, o) {
   f.foodDir[0] = buf[o + 15]; f.foodDir[1] = buf[o + 16]; f.habx = buf[o + 17]; f.haby = buf[o + 18];
   sl.thrD = buf[o + 19]; sl.mateS = buf[o + 20]; sl.myReady = buf[o + 21] === 1;
   sl.R = f.visR; sl.thr = f.threat; sl.mate = f.mate;
-  sl.vS = buf[o + 27]; sl.vD = buf[o + 28]; sl.vBear = buf[o + 29]; sl.vLoom = buf[o + 30]; sl.mecL = buf[o + 31]; sl.mecR = buf[o + 32]; sl.touch = buf[o + 33]; sl.vC = buf[o + 39];
+  sl.vS = buf[o + 27]; sl.vD = buf[o + 28]; sl.vBear = buf[o + 29]; sl.vLoom = buf[o + 30]; sl.mecL = buf[o + 31]; sl.mecR = buf[o + 32]; sl.touch = buf[o + 33]; sl.vC = buf[o + 39]; sl.ele = buf[o + 40];
   if (buf[o + 34] === buf[o + 34]) {
     if (f.tgD === undefined) for (const k of ['tgD', 'tgT', 'ign', 'ignT']) Object.defineProperty(f, k, { value: null, writable: true, enumerable: false, configurable: true });
     f.tgD = buf[o + 34]; f.tgT = buf[o + 35]; f.ignT = buf[o + 38];

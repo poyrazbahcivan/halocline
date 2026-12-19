@@ -95,9 +95,14 @@ export const MOD_OUT = {
 //       bear (horizontal bearing, -1 left .. +1 right), size (angular size, log)
 //   CHE level (tuned receptor saturation), diff (right - left of a mirrored pair)
 //   MEC flow (lateral-line dipole SNR, log)          LIN o2 (local O2 / 250 µM)       CIL particles (plankton, log)
-//   MEC touch (contact with another body; slot 10)
+//   MEC touch (contact with another body; slot 10)   ELE field (bioelectric field of nearby animals, log; slot 11)
 export const ORG_IN = [['PHO', ['lum', 'loom', 'near', 'bear', 'size']], ['CHE', ['level', 'diff']],
-  ['MEC', ['flow']], ['LIN', ['o2']], ['CIL', ['particles']], ['MEC', ['touch']]];
+  ['MEC', ['flow']], ['LIN', ['o2']], ['CIL', ['particles']], ['MEC', ['touch']], ['ELE', ['field']]];
+// P9 electroreception: ELE.field (slot 11) is an ampullary organ, mechanosensory hair cells (MEC) in a jelly-filled
+// canal (GLA), so it is live only on an organ carrying both tissues, and only while P.electroOn is set (the engine
+// writes SENSE_OPT.electro each step). Off by default: no existing brain gains a port.
+export const SENSE_OPT = { electro: false };
+const portLive = (g, tis) => tis === 'ELE' ? SENSE_OPT.electro && tissueMax(g, 'MEC') >= 0.02 && tissueMax(g, 'GLA') >= 0.02 : tissueMax(g, tis) >= 0.02;
 export const ORG_OUT = [['MUS', ['act']], ['GLA', ['secrete']], ['CHR', ['display']]];
 const ORG_TIS = ['MUS', 'MIN', 'EPI', 'CHR', 'PHO', 'CHE', 'MEC', 'CIL', 'GLA', 'SYM', 'LIN', 'NRV'];
 function tissueMax(g, name) {
@@ -112,7 +117,7 @@ export function portsOf(genes) {
   if (genes.some(g => g.t === 'org')) CORE_MOT.forEach((n, i) => outputs.push({ ref: portRef(0, 32 + CORE_OUT.length + i), name: n, owner: 0 }));
   for (const g of genes) {
     if (g.t === 'org' && g.on) {
-      let i = 0; for (const [tis, names] of ORG_IN) { const live = tissueMax(g, tis) >= 0.02; for (const n of names) { if (live) inputs.push({ ref: portRef(g.id, i), name: `${tis}.${n}`, owner: g.id }); i++; } }
+      let i = 0; for (const [tis, names] of ORG_IN) { const live = portLive(g, tis); for (const n of names) { if (live) inputs.push({ ref: portRef(g.id, i), name: `${tis}.${n}`, owner: g.id }); i++; } }
       let o = 32; for (const [tis, names] of ORG_OUT) { const live = tissueMax(g, tis) >= 0.02; for (const n of names) { if (live) outputs.push({ ref: portRef(g.id, o), name: `${tis}.${n}`, owner: g.id }); o++; } }
       continue;
     }

@@ -174,6 +174,26 @@ export function lateralInputs(lines, f, src, flow = 0) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// P9 electroreception (ampullae of Lorenzini; Kalmijn 1971, 1974). Every animal's muscle and ventilation leave a DC
+// bioelectric dipole field in sea water: potentials of about 100 µV at the body surface (Kalmijn 1974; Bedore & Kajiura
+// 2013 measured 1-500 µV across fishes and invertebrates), falling as a dipole, E(d) = (V0 / a)(a / d)³ with a the body
+// radius. Elasmobranch ampullae respond to about 5 nV/cm = 5e-7 V/m (Kalmijn 1982). The field ignores light,
+// turbidity and camouflage, which is what makes it worth growing. Receptor area scales the threshold like the
+// lateral line (bigger patch, more hair cells averaged); reading per organ: log10(1 + E / Eth) / 3.
+export const ELE_V0 = 1e-4, ELE_TH = 5e-7;
+/** Field (V/m) of one source of speed-independent dipole strength at distance d. a: body radius (m). */
+export const bioField = (a, d) => { const dd = Math.max(d, a); return ELE_V0 / a * (a * a * a) / (dd * dd * dd); };
+/** Ampullary organs of an organ body: patches carrying both MEC (hair cells) and GLA (the jelly canal). */
+export function ampullaeOf(org, L) {
+  const out = [];
+  for (const d of org) {
+    const S = Math.min(d.St[T.MEC], d.St[T.GLA]) * L * L; if (!(S > 1e-8)) continue;
+    out.push({ S, gene: d.gene, eth: ELE_TH * Math.min(30, Math.max(0.3, Math.sqrt(1e-6 / S))) });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // P5 stage 1 (shadow): physical readings for every organ input port of an animal's brain (develop.ORG_IN slots),
 // computed at each behaviour decision from the perception slot (neighbour scan summaries) and the fields.
 // Written to f.portIn (non-enumerable, not saved); the brain does not read it yet (stage 2: distillation + gate).
@@ -181,7 +201,7 @@ const R_BODY = 0.1;                                       // body radius / lengt
 function sensorsOf(f, develop, express, organDescriptors) {
   if (f._sens && f._sens.brain === f.brain) return f._sens;
   const org = organDescriptors(develop(express(f.g.dev))), W = f.ph.widthR || 0.2;
-  const s = { brain: f.brain, eyes: eyesOf(org, f.L), noses: nosesOf(org, f.L, W), lines: linesOf(org, f.L, W) };
+  const s = { brain: f.brain, eyes: eyesOf(org, f.L), noses: nosesOf(org, f.L, W), lines: linesOf(org, f.L, W), amp: ampullaeOf(org, f.L) };
   Object.defineProperty(f, '_sens', { value: s, writable: true, enumerable: false, configurable: true });
   return s;
 }
@@ -222,6 +242,11 @@ export function fillPorts(f, sl, env, inp, dev) {
     } else if (k === 8) v = F.O2[c] / 250;
     else if (k === 9) v = Math.log10(1 + F.PHY[c] + F.ZOO[c]) / 2;
     else if (k === 10) v = sl.touch || 0;
+    else if (k === 11) {                                  // ampullae: summed bioelectric field (slot.ele, V/m)
+      const as = S.amp.filter(a => a.gene === g); let t = 0;
+      for (const a of as) t += Math.log10(1 + (sl.ele || 0) / a.eth) / 3;
+      v = as.length ? t / as.length : 0;
+    }
     out[i] = v;
   }
   return out;

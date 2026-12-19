@@ -1,6 +1,6 @@
 // Emergence tests E2-E7, E9, E10 (master plan K): one run = one test x condition x seed from a tank snapshot.
-// usage: node tools/emerge/run.mjs <E2|E3|E4|E5|E6|E7|E8|E9|E10> <test|ctrl> <seed> <days> <snapshot> <out.json>
-// Controls: E3 removes all mobile predators; E4 turns off learned aversion; E5 removes ectoparasites; E6 removes stings;
+// usage: node tools/emerge/run.mjs <E2|E3|E4|E5|E6|E7|E8|E9|E10|E11> <test|ctrl> <seed> <days> <snapshot> <out.json>
+// Controls: E11 feeds the ampullae another animal's reading (P.eleShuffle); E3 removes all mobile predators; E4 turns off learned aversion; E5 removes ectoparasites; E6 removes stings;
 // E7 scatters hatchlings (no kin neighbourhoods); E10's TEST is tinted water (CDOM x 8), its ctrl clear water; E9 removes egg predation and the clutch's oxygen boundary layer (nothing for a guarding father to protect).
 // Every 5 days it records the test's statistic; the verdict compares test and control runs (tools/emerge/score.mjs).
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -32,7 +32,8 @@ if (ctrl && TEST === 'E9') { P.eggPredOn = 0; P.eggBL = 0; }
 if (ctrl && TEST === 'E7') P.birthScatter = 1;
 if (ctrl && TEST === 'E2') P.dispShuffle = 1;
 if (TEST === 'E8') P.terrOn = ctrl ? 0 : 1;        // E8: defence on vs off; aggression only matters (costs and pays) when on   // receivers see scrambled displays: same cost, no information
-if (!ctrl && TEST === 'E10') P.kCDOM = 0.01;   // tea-coloured water: dissolved organics absorb the blue end (sensory drive)
+if (!ctrl && TEST === 'E10') P.kCDOM = 0.01;
+if (TEST === 'E11') { P.electroOn = 1; P.eleShuffle = ctrl ? 1 : 0; }   // E11: electroreception that informs vs the same sense fed another animal's reading   // tea-coloured water: dissolved organics absorb the blue end (sensory drive)
 const tox = f => !f.cap ? 0 : f.cap.toxic ?? (f.cap.toxic = f.g?.dev ? toxicOf(devDevelop(devExpress(f.g.dev))) : 0);
 const corr = (a, b) => { const n = a.length; if (n < 3) return null; const ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n; let c = 0, va = 0, vb = 0; for (let i = 0; i < n; i++) { c += (a[i] - ma) * (b[i] - mb); va += (a[i] - ma) ** 2; vb += (b[i] - mb) ** 2; } return va && vb ? c / Math.sqrt(va * vb) : null; };
 function stat() {
@@ -65,6 +66,11 @@ function stat() {
     o.aggr = mob.length ? mob.reduce((s, f) => s + (f.ph.aggr ?? 0), 0) / mob.length : null;
     o.residents = mob.filter(f => (f.nest && sim.day <= f.nest.until) || (f.homeD != null && sim.day - f.homeD < 1)).length;
     o.contests = B.terrN || 0;
+  } else if (TEST === 'E11') {   // electroreception: share of animals with an ampulla port, and with that port wired to a neuron
+    const ele = b => { const r = []; if (b?.inOwner) for (let i = 0; i < b.nIn; i++) if (b.inSlot[i] === 11 && b.inOwner[i]) r.push(i); return r; };
+    const wired = f => { const e = ele(f.brain); if (!e.length) return false; const b = f.brain; for (let k = 0; k < b.src.length; k++) if (e.includes(b.src[k]) && b.w[k] !== 0) return true; return false; };
+    o.ampFrac = mob.length ? mob.filter(f => ele(f.brain).length > 0).length / mob.length : 0;
+    o.wiredFrac = mob.length ? mob.filter(wired).length / mob.length : 0;
   } else if (TEST === 'E7') {   // alarm signalling: information a display carries about a threat, above the shuffled 95th percentile
     const I = infoSummary(sim), t = I?.snd?.find(x => x.k === 'threat');
     o.alarm = t && t.I != null ? t.I - t.I0 : null; o.displaying = mob.filter(f => (f.disp || 0) > 0.05).length;

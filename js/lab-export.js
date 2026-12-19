@@ -16,6 +16,7 @@ export const TESTS = {
   E8: ['Territoriality', 'Does defending a nest or grazing patch evolve when it pays?', 'rise in the aggression gene since day 0', 'territorial defence switched off'],
   E9: ['Parental care', 'Does guarding eggs evolve when eggs are eaten?', 'egg-guarding gene', 'no egg predation'],
   E10: ['Sensory drive', 'Does the colour of the water steer the evolution of body colour?', 'hue divergence, tea-coloured vs clear water', 'clear water (and the drift between clear-water seeds)'],
+  E11: ['Electroreception', 'Does a sense of electric fields evolve and get wired into brains when it carries information?', 'share of animals with ampullae wired to a neuron', 'the same organs fed another animal\'s reading (no information)'],
 };
 const thin = (rows, k, n = 60) => { const a = rows.filter(o => o[k] != null), s = Math.max(1, a.length / n), out = []; for (let i = 0; i < a.length; i += s) out.push([r(a[Math.floor(i)].day, 2), r(a[Math.floor(i)][k])]); if (a.length) out.push([r(a[a.length - 1].day, 2), r(a[a.length - 1][k])]); return out; };
 

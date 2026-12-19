@@ -12,7 +12,7 @@ import { KIND, express as devExpress, distance as devDist } from './evo/genome.j
 import { LOCI } from './genome.js';
 import { develop as devDevelop } from './evo/develop.js';
 import { organDescriptors, biomech2 } from './evo/biomech2.js';
-import { eyesOf, visualRange, reflectance, capacity, nosesOf, chemoInputs, bergPurcell, K_D, linesOf, lateralInputs, K_VIS } from './evo/sense.js';
+import { eyesOf, visualRange, reflectance, capacity, nosesOf, chemoInputs, bergPurcell, K_D, linesOf, lateralInputs, K_VIS, ampullaeOf, bioField } from './evo/sense.js';
 import { soundLevels } from './env-signal.js';
 
 const $ = s => document.querySelector(s);
@@ -764,7 +764,7 @@ class MiniMap {
     const f = this.subject(), sim = this.sim, env = sim.env; if (!f || !f.g || !f.g.dev) return null;
     const an = this.memo('sense' + f.id, 30, () => {
       const body = devDevelop(devExpress(f.g.dev)), org = organDescriptors(body), W = biomech2(body, org).widthR || 0.2;
-      return { eyes: eyesOf(org, f.L), noses: nosesOf(org, f.L, W), lines: linesOf(org, f.L, W) };
+      return { eyes: eyesOf(org, f.L), noses: nosesOf(org, f.L, W), lines: linesOf(org, f.L, W), amp: ampullaeOf(org, f.L) };
     });
     const sp = sim.species.get(f.sp), c = env.cellAt(f.x, f.y), cm = v => fmt(v * 100, 1);
     let html = `<div class="who"><span class="sp"><span class="sw" style="background:${sp ? rgbCss(sp.color) : '#999'}"></span>${esc(sp ? sp.name : 'unknown')}</span><span class="v">#${f.id} · ${cm(f.L)} cm</span></div>`;
@@ -797,9 +797,19 @@ class MiniMap {
       html += this.row('Neuromast organs', an.lines.length, 0, `· ${an.lines.filter(n => n.canal).length} canal`, { col: C.O2 }) +
         this.row('Swimmers within 3 BL', near.length, 0, '', { col: C.O2 }) + this.row('Strongest SNR', best, 1, best >= 1 ? '· detecting' : '', { col: C.O2 });
     } else html += this.note('No mechanoreceptor organs.');
+    // P9 electroreception (only when the tank has it on)
+    if (P.electroOn) {
+      html += this.head('Electroreceptors (MEC + GLA ampullae)');
+      if (an.amp.length) {
+        let E = 0; for (const q of sim.biota.fish) { if (q === f || q.dead) continue; const d = Math.hypot(q.x - f.x, q.y - f.y, (q.z || 0) - (f.z || 0)); if (d < 1) E += bioField(0.1 * q.L, d); }
+        const th = Math.min(...an.amp.map(a => a.eth));
+        html += this.row('Ampullary organs', an.amp.length, 0, '', { col: C.PO4 }) + this.row('Threshold', th * 1e7, 1, 'nV/cm', { col: C.PO4 }) +
+          this.row('Field here', E * 1e7, 1, `nV/cm${E >= th ? ' · detecting' : ''}`, { col: C.PO4 });
+      } else html += this.note('No ampullae: needs an organ with both hair cells (MEC) and a jelly canal (GLA).');
+    }
     const snd = this.memo('sound', 5, () => soundLevels(sim));
     html += this.head('Sound field') + this.row('Low band (< 300 Hz)', snd.low, 0, 'dB re 1 µPa', { col: C.PO4 }) + this.row('High band', snd.high, 0, 'dB re 1 µPa', { col: C.PO4 });
-    return html + this.note('Computed from this animal\'s organs: eyes by aperture and cup (Land & Nilsson), smell by receptor area and tuning, lateral line by the dipole near field (Coombs). Not yet wired into its brain (phase P5).');
+    return html + this.note(`Computed from this animal's organs: eyes by aperture and cup (Land & Nilsson), smell by receptor area and tuning, lateral line by the dipole near field (Coombs)${P.electroOn ? ', ampullae by the bioelectric field (Kalmijn)' : ''}. Wired into its brain through the heritable gate (P5).`);
   }
 
 }

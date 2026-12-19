@@ -11,7 +11,8 @@ import { clearVecCache } from './species.js';
 import { grow, childDev, attachFounderDev, devDistance, speedShapeOf, Innovation } from './evo/organism.js';
 import { templateOf } from './evo/founders.js';
 import { think } from './evo/brain.js';
-import { fillPorts } from './evo/sense.js';
+import { fillPorts, bioField } from './evo/sense.js';
+import { SENSE_OPT } from './evo/develop.js';
 import { develop as devDevelop } from './evo/develop.js';
 import { express as devExpress } from './evo/genome.js';
 import { organDescriptors } from './evo/biomech2.js';
@@ -472,7 +473,8 @@ export class Biota {
     // plane) and looming rate (closing speed / distance, 1/s). Near-field flow: dipole velocity U a³/d³ summed over
     // neighbours (a = 0.1 L), split left/right. Touch: any body within contact distance.
     const cyw = Math.cos(f.yaw || 0), syw = Math.sin(f.yaw || 0), fvx = f.vx || 0, fvy = f.vy || 0, fvz = f.vz || 0;
-    let vS = 0, vD = -1, vBear = 0, vLoom = 0, mecL = 0, mecR = 0, touch = 0, vC = 0;
+    const eleOn = SENSE_OPT.electro = !!P.electroOn;
+    let vS = 0, vD = -1, vBear = 0, vLoom = 0, mecL = 0, mecR = 0, touch = 0, vC = 0, ele = 0;
     for (let pass = 0; pass < 2 && seen < ATTN; pass++) for (let j = j0; j <= j1 && seen < ATTN; j++) for (let i = i0; i <= i1; i++) {
       const inner = Math.abs(i - ci) <= 1 && Math.abs(j - cj) <= 1;
       if (inner !== (pass === 0)) continue;
@@ -490,6 +492,7 @@ export class Biota {
           const Uk = Math.sqrt(g.vx[k] * g.vx[k] + g.vy[k] * g.vy[k] + g.vz[k] * g.vz[k]), ak = 0.1 * Lk, dd = Math.max(d, ak);
           const u = Uk * ak * ak * ak / (dd * dd * dd);
           if (sideR >= 0) mecR += u; else mecL += u;
+          if (eleOn) ele += bioField(ak, d);                // P9: DC bioelectric dipole of every neighbour
           if (d < 0.3 * (fL + Lk)) touch = 1;
         }
         // separation: pairwise, half the summed body lengths (nearest-neighbour spacing ~1 BL in fish groups; Partridge
@@ -664,7 +667,7 @@ export class Biota {
     f.sch[4] = ax; f.sch[5] = ay; f.sch[6] = az;
     f.sepx = sx; f.sepy = sy; f.sepz = sz;
     slot.best = best; slot.thrD = thrD; slot.mateS = mateS; slot.myReady = myReady; slot.R = R; slot.thr = thr; slot.mate = mate;
-    slot.vS = vS; slot.vD = vD; slot.vBear = vBear; slot.vLoom = vLoom; slot.mecL = mecL; slot.mecR = mecR; slot.touch = touch; slot.vC = vC;
+    slot.vS = vS; slot.vD = vD; slot.vBear = vBear; slot.vLoom = vLoom; slot.mecL = mecL; slot.mecR = mecR; slot.touch = touch; slot.vC = vC; slot.ele = ele;
   }
 
   /** Decision from perception: build the 14 sensory channels and run the nervous system. */
@@ -947,6 +950,13 @@ export class Biota {
       nd++;
     }
     this.perceiveAll(slots, nd, day, hour);
+    // E11 control (P.eleShuffle): each decider gets another decider's electric reading this step, in a rotating pairing,
+    // so the sense keeps its cost and its distribution of readings but tells nothing about the animal's own neighbours.
+    if (P.eleShuffle && P.electroOn && nd > 1) {
+      const off = 1 + ((this._esh = (this._esh || 0) + 1) * 7919) % (nd - 1), first = new Float64Array(nd);
+      for (let k = 0; k < nd; k++) first[k] = slots[k].ele || 0;
+      for (let k = 0; k < nd; k++) slots[k].ele = first[(k + off) % nd];
+    }
     let di = 0;
     const dt0 = dt, dts0 = dts, dtd0 = dtd;   // (dts0 also drives the parasite pool after the loop)
     for (let n = 0; n < fish.length; n++) {
