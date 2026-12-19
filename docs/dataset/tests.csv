@@ -5,6 +5,6 @@ test,name,question,statistic,control,verdict
 "E5","Cleaning symbiosis","Do some animals become cleaners that eat other animals' parasites?","animals that have cleaned others","no parasites in the tank","RUNNING"
 "E6","Shelter in stinging hosts","Do guests evolve the mucus that lets them live among stinging hosts unharmed?","share of mobile animals whose mucus a host tolerates","hosts do not sting","RUNNING"
 "E7","Alarm signals","Do kin-rich groups evolve alarm calls?","alarm signalling","offspring scattered at birth, so neighbours are not kin","RUNNING"
-"E8","Territoriality","Does defending a nest or grazing patch evolve when it pays?","rise in the aggression gene since day 0","territorial defence switched off","QUEUED"
-"E9","Parental care","Does guarding eggs evolve when eggs are eaten?","egg-guarding gene","no egg predation","QUEUED"
+"E8","Territoriality","Does defending a nest or grazing patch evolve when it pays?","rise in the aggression gene since day 0","territorial defence switched off","RUNNING"
+"E9","Parental care","Does guarding eggs evolve when eggs are eaten?","egg-guarding gene","no egg predation","RUNNING"
 "E10","Sensory drive","Does the colour of the water steer the evolution of body colour?","hue divergence, tea-coloured vs clear water","clear water (and the drift between clear-water seeds)","QUEUED"
