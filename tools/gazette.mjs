@@ -45,7 +45,7 @@ const lead = stories[0];
 writeFileSync(join(ROOT, 'site/gazette.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Halocline Gazette · day ${fmt(ed.day)}</title><meta name="description" content="${esc(lead.h)}. News from an evolving reef, written by the data.">
 <meta property="og:title" content="The Halocline Gazette · day ${fmt(ed.day)}"><meta property="og:description" content="${esc(lead.h)}"><meta property="og:image" content="media/og.jpg"><meta name="theme-color" content="#05090b">
-<link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="css/pages.css"></head><body class="page">
 <header class="solid"><a class="mark" href="./"><i></i>Halocline</a><nav class="pnav"><a href="./#ch-bodies">The story</a><a href="species/">Field guide</a><a href="gazette.html" class="on">Gazette</a><a href="press.html">Press</a></nav></header>
 <main class="pmain"><p class="eyebrow">News from the reef, written by the data</p><h1 class="ph1">The Halocline Gazette</h1>

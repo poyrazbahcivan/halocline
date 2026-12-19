@@ -100,7 +100,10 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !filmS.hidden) clos
 
 // ------------------------------------------------------------------ hero
 const T = S.tank, C = S.code;
-$('#herofacts').innerHTML = [[fmt(T.day), 'days running'], [fmt(T.gen), 'generations'], [fmt(T.animals), 'animals'], [fmt(S.species.length), 'living lineages']].map(([b, s]) => `<div><b>${b}</b><small>${s}</small></div>`).join('');
+$('#herofacts').innerHTML = `<div class="term"><div class="tbar"><i></i><i></i><i></i><span>real tank</span></div><pre><b class="p">➜</b> <b class="d">~</b> <b class="p">$</b> halocline <b class="k">status</b>
+<b class="ok">✔</b> day ${fmt(T.day)} · generation ${fmt(T.gen)}
+<b class="ok">✔</b> ${fmt(T.animals)} animals in ${fmt(S.species.length)} lineages
+<b class="ok">✔</b> every gram of nitrogen accounted for</pre></div>` + '<p class="tnote"><i></i>Nothing here was animated or designed.</p>';
 // the hero: the visitor's own tank, simulated live in their browser; phones, low-power machines and data savers get the recorded reel first
 const tankF = $('#tank'), reel = $('#reel'), label = $('#tanklabel');
 const gl2 = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
@@ -324,7 +327,8 @@ lazy('#vis-lab', () => {
   if (R) {
     const unit = u => ({ 'kg CaCO3 m-2 yr-1': 'kg CaCO₃ per m² per year', 'g C m-2 d-1': 'g carbon per m² per day', '-': '' })[u] ?? u;
     const pr = R.rows.find(r => r.q === 'Production : respiration');
-    $('#real').innerHTML = `<h3>How close to a real reef?</h3><p class="rnote">The tank's whole-system rates against field measurements on coral reefs, per square metre of floor (${R.days} simulated days).</p>
+    $('#real').classList.add('term');
+    $('#real').innerHTML = `<div class="tbar"><i></i><i></i><i></i><span>reality check · M11</span></div><h3>How close to a real reef?</h3><p class="rnote">The tank's whole-system rates against field measurements on coral reefs, per square metre of floor (${R.days} simulated days).</p>
 <table><thead><tr><th>Rate</th><th>Halocline</th><th>Real reefs</th><th></th></tr></thead><tbody>${R.rows.map(r => { const c = r.status === 'PASS' ? '#a9cc8d' : r.status === 'FAIL' ? '#e8ab84' : '#8fc1d8';
       return `<tr><td>${esc(r.q)}<small>${esc(unit(r.unit))}</small></td><td class="m">${esc(r.model)}</td><td class="m">${esc(r.range.replace(' - ', ' to '))}</td><td><span class="vb" style="color:${c};border-color:${c}66">${r.status === 'PASS' ? 'in range' : r.status === 'FAIL' ? 'outside' : 'info'}</span></td></tr>`; }).join('')}</tbody></table>
 ${pr && +pr.model < 0.7 ? '<p class="rnote">It photosynthesises like a sandy reef flat but breathes like a well-fed aquarium: the animals burn more carbon than everything green fixes, and the keeper\'s food makes up the difference. The fix is on the list; the result stays on the page.</p>' : ''}`;

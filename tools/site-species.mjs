@@ -17,7 +17,7 @@ const head = (title, desc, img = '../media/og.jpg') => `<!DOCTYPE html><html lan
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="theme-color" content="#05090b">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${img}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../media/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../css/site.css"><link rel="stylesheet" href="../css/pages.css"></head><body class="page">
 <header class="solid"><a class="mark" href="../"><i></i>Halocline</a><nav class="pnav"><a href="../#ch-bodies">The story</a><a href="./" class="${title.startsWith('Field guide') ? 'on' : ''}">Field guide</a><a href="../gazette.html">Gazette</a><a href="../press.html">Press</a></nav></header>`;
 const foot = `<footer><p class="faint small">Figures from the real tank's save of ${S.built}: day ${fmt(S.tank.day, 1)}, generation ${S.tank.gen}. Halocline is built by <a href="https://poyraz.us">Poyraz</a>.</p></footer>`;

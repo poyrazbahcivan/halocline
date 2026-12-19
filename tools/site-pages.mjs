@@ -9,7 +9,7 @@ const head = (title, desc, active) => `<!DOCTYPE html><html lang="en"><head><met
 <title>${title}</title><meta name="description" content="${desc}"><meta name="theme-color" content="#05090b">
 <meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${BASE}/media/og.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="css/pages.css"></head><body class="page">
 <header class="solid"><a class="mark" href="./"><i></i>Halocline</a><nav class="pnav"><a href="./#ch-bodies">The story</a><a href="species/">Field guide</a><a href="gazette.html">Gazette</a><a href="press.html" class="${active === 'press' ? 'on' : ''}">Press</a></nav></header>`;
 const foot = `<footer><p class="faint small">Halocline is designed, built and run by <a href="https://poyraz.us">Poyraz</a>. Figures from the real tank's save of ${S.built}.</p></footer></body></html>`;

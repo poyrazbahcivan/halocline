@@ -3,7 +3,7 @@
 // score (tools/score.mjs) into site/media/film-720.mp4 (+ film-poster.jpg). Needs headless Chromium (no sandbox).
 // usage: node tools/site-film.mjs [--reuse-broll]
 import { spawnSync, spawn } from 'node:child_process';
-import { readdirSync, mkdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { readdirSync, mkdirSync, writeFileSync, existsSync, statSync , renameSync} from 'node:fs';
 import { join } from 'node:path';
 import os from 'node:os';
 const ROOT = new URL('..', import.meta.url).pathname, M = join(ROOT, 'data/site-media'), W = join(M, 'film-work');
@@ -86,7 +86,9 @@ inputs.push('-i', score); fg.push(`[${ci}:a]volume=0.55[mus]`, `[mus][key]sidech
 writeFileSync(join(W, 'graph.txt'), fg.join(';\n'));
 const out = join(M, 'film-master.mp4');   // web encodes (720p, 540p) are made from this below
 ff([...inputs, '-/filter_complex', join(W, 'graph.txt'), '-map', '[vout]', '-map', '[aout]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-t', total.toFixed(2), out], 'final');
-ff(['-i', out, '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-tune', 'film', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', join(ROOT, 'site/media/film-720.mp4')], 'web 720');
-ff(['-i', out, '-vf', 'scale=960:-2', '-c:v', 'libx264', '-preset', 'slow', '-crf', '29', '-tune', 'film', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', join(ROOT, 'site/media/film-540.mp4')], 'web 540');
+ff(['-i', out, '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-tune', 'film', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', join(ROOT, 'site/media/film-720.tmp.mp4')], 'web 720');
+renameSync(join(ROOT, 'site/media/film-720.tmp.mp4'), join(ROOT, 'site/media/film-720.mp4'));   // atomic: an interrupted render never leaves a broken film
+ff(['-i', out, '-vf', 'scale=960:-2', '-c:v', 'libx264', '-preset', 'slow', '-crf', '29', '-tune', 'film', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', join(ROOT, 'site/media/film-540.tmp.mp4')], 'web 540');
+renameSync(join(ROOT, 'site/media/film-540.tmp.mp4'), join(ROOT, 'site/media/film-540.mp4'));
 ff(['-ss', '2.5', '-i', out, '-frames:v', '1', '-q:v', '3', join(ROOT, 'site/media/film-poster.jpg')], 'poster');
 console.log(out, dur(out).toFixed(1), 's', (statSync(out).size / 1e6).toFixed(1), 'MB');
