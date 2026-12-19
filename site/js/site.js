@@ -105,6 +105,8 @@ if (!gl2) { playReel(); label.textContent = 'Recorded footage of the real tank Â
 else if (weak) { playReel(); $('#golive').hidden = false; }
 else startLive();
 $('#golive').addEventListener('click', startLive);
+// pause the tank while the hero is off screen (it shares the page's main thread), resume when it returns
+new IntersectionObserver(es => { const vis = es[0].isIntersecting; tankF.contentWindow?.postMessage({ haloclineCmd: vis ? 'play' : 'pause' }, '*'); vis ? reel.src && !reel.hidden && reel.play().catch(() => {}) : reel.pause(); }, { threshold: 0.02 }).observe($('#hero'));
 // the tank in the hero is the visitor's own; it reports its numbers to the page
 const mine = {};
 addEventListener('message', e => {

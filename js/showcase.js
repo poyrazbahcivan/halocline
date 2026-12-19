@@ -222,7 +222,15 @@ async function boot() {
   // pacing: a steady frame rate (default 30) at a fixed render scale beats a jittery 60 at a blurry, hunting resolution
   const QS = new URLSearchParams(location.search), FPS = +(QS.get('fps') || 30), FIX = QS.get('scale') || '0.85';
   if (FIX) { renderer.scale = Math.max(0.4, Math.min(1, +FIX)); renderer.resize(); }
+  // embedded in the public site: the page pauses the tank while it is scrolled out of view, so the story scrolls smoothly
+  let paused = false, pausedT = 0;
+  if (EMBED) addEventListener('message', e => { if (e.data?.haloclineCmd === 'pause' && !paused) { paused = true; save(); } else if (e.data?.haloclineCmd === 'play') { paused = false; last = performance.now(); } });
   const loop = now => {
+    if (paused) {   // off screen: keep the biology going on a small CPU budget (~4 ms a frame at ~20 fps), draw nothing
+      if (now - last > 50) { const dtp = Math.min(0.1, (now - last) / 1000); last = now; sim.advance(Math.max(1, Math.min(Math.round(SPEED * dtp / DT_B) || 1, Math.floor(4 / Math.max(0.05, stepMs))))); pausedT += dtp;
+        if (pausedT > 5) { pausedT = 0; try { parent.postMessage({ halocline: 1, day: sim.day, fish: sim.biota.fish.length, species: sim.species.alive().filter(s => s.count > 0).length, gen: sim.biota.fish.reduce((m, f) => Math.max(m, f.gen), 0), fps: 0 }, '*'); } catch (e) { /* no parent */ } } }
+      requestAnimationFrame(loop); return;
+    }
     if (now - last < 1000 / FPS - 4) { requestAnimationFrame(loop); return; }
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     // behaviour in real time (natural swimming); #fast runs the biology four times quicker
@@ -235,7 +243,7 @@ async function boot() {
     rail.frame(dt);
     perfT += dt; perfN++;
     fpsT += dt; fpsN++; if (dt > 0.05) hitches++;
-    if (fpsT > 10 && EMBED) { try { parent.postMessage({ halocline: 1, day: sim.day, fish: sim.biota.fish.length, species: sim.species.alive().length, gen: sim.biota.fish.reduce((m, f) => Math.max(m, f.gen), 0), fps: +(fpsN / fpsT).toFixed(1) }, '*'); } catch (e) { /* no parent */ } fpsT = 0; fpsN = 0; hitches = 0; }
+    if (fpsT > 10 && EMBED) { try { parent.postMessage({ halocline: 1, day: sim.day, fish: sim.biota.fish.length, species: sim.species.alive().filter(s => s.count > 0).length, gen: sim.biota.fish.reduce((m, f) => Math.max(m, f.gen), 0), fps: +(fpsN / fpsT).toFixed(1) }, '*'); } catch (e) { /* no parent */ } fpsT = 0; fpsN = 0; hitches = 0; }
     if (fpsT > 10) { const gl = renderer.gl, ext = gl.getExtension('WEBGL_debug_renderer_info');
       fetch('perf', { method: 'POST', body: JSON.stringify({ at: Date.now(), fps: +(fpsN / fpsT).toFixed(1), hitches, scale: +renderer.scale.toFixed(2), canvas: [renderer.W, renderer.H], stepMs: +stepMs.toFixed(3), fish: sim.biota.fish.length, gpuMs: renderer.gpuMs || null, gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '?' }) }).catch(() => {});
       fpsT = 0; fpsN = 0; hitches = 0; }
