@@ -147,6 +147,27 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.class
   }
 })();
 
+// ------------------------------------------------------------------ the young reef: the v3 tank's live feed (badge + chapter VII panel)
+(async () => {
+  try {
+    const r = await fetch('live/v3.json', { cache: 'no-store' }); if (!r.ok) return;
+    const v = await r.json(); if ((Date.now() - v.at) / 60000 > 30) return;   // stale feed: show nothing rather than old numbers
+    const B = $('#live2'); $('span', B).textContent = `Young reef · day ${v.day < 10 ? v.day.toFixed(1) : fmt(v.day)}`; B.hidden = false;
+    const waiting = v.day < v.predatorsDay;
+    $('#ytext').innerHTML = `Day <b>${v.day < 10 ? v.day.toFixed(1) : fmt(v.day)}</b> · <b>${v.lineages}</b> of ${v.founders} founding lineages alive · <b>${fmt(v.animals)}</b> animals · O₂ ${v.O2} µM`;
+    $('#ynote').textContent = `A second tank, founded on ${new Date(v.founded + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} with ${v.founders} lineages across these three habitats, each species given the same founding biomass. ` +
+      (waiting ? `Predators are held back until day ${v.predatorsDay}, so ${v.founders - v.lineages > 0 ? 'some founders are still waiting' : 'all are present'}. ` : '') +
+      'Test tanks lost about two thirds of their lineages in two months; which ones survive here is being decided now.';
+    const h = v.hist, d1 = Math.max(10, h.at(-1)[0]), y1 = v.founders;
+    const X = d => 2 + 296 * d / d1, Y = n => 66 - 60 * n / y1, pts = h.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
+    $('#ychart').innerHTML = `<line x1="2" x2="298" y1="${Y(v.founders)}" y2="${Y(v.founders)}" stroke="#ffffff" stroke-opacity=".12" stroke-dasharray="3 4"/>
+      <text x="298" y="${Y(v.founders) + 9}" text-anchor="end" fill="#6b7b80" font-size="8" font-family="JetBrains Mono">${v.founders} founders</text>
+      ${h.length > 1 ? `<polyline fill="none" stroke="#7fd0de" stroke-width="1.8" points="${pts}"/>` : ''}<circle cx="${X(h.at(-1)[0])}" cy="${Y(h.at(-1)[1])}" r="2.6" fill="#bdeef5"/>
+      <text x="2" y="69" fill="#6b7b80" font-size="8" font-family="JetBrains Mono">day 0</text><text x="298" y="69" text-anchor="end" fill="#6b7b80" font-size="8" font-family="JetBrains Mono">day ${Math.round(d1)}</text>`;
+    $('#young').hidden = false;
+  } catch {}
+})();
+
 // ------------------------------------------------------------------ I. the box: layers of the physical model, each with a small live trace
 lazy('#vis-box', () => {
   const L = [

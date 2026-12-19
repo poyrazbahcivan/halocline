@@ -20,3 +20,19 @@ try {
   const dir = existsSync(join(ROOT, 'site/tests.html')) ? 'site/live' : 'site-staging/live'; mkdirSync(join(ROOT, dir), { recursive: true });
   const tt = join(ROOT, dir, '.tests.json'); writeFileSync(tt, JSON.stringify({ at: Date.now(), tests })); renameSync(tt, join(ROOT, dir, 'tests.json'));
 } catch (e) { console.error('tests feed skipped: ' + e.message); }
+// the young reef (v3 tank, data-v3/, founded 2026-12-19 with 202 lineages): a second live feed with the lineage count
+// since founding, so the site can show the founding filter as it happens. Absent data-v3 = no feed.
+try {
+  const V = join(ROOT, 'data-v3/dash.json');
+  if (existsSync(V)) {
+    const v = JSON.parse(readFileSync(V, 'utf8')), F = join(ROOT, 'site/live/v3.json');
+    let hist = []; try { hist = JSON.parse(readFileSync(F, 'utf8')).hist || []; } catch {}
+    const day = +(+v.day).toFixed(2), lin = v.species.length, ani = v.lh?.members ?? v.animals.length;
+    if (!hist.length || day >= hist.at(-1)[0] + 0.25 || day < hist.at(-1)[0]) hist.push([day, lin, ani]);
+    if (day < hist.at(-1)[0]) hist = [[day, lin, ani]];   // a refounded tank starts a new history
+    while (hist.length > 1500) hist = hist.filter((_, i) => i % 2 === 0 || i === hist.length - 1);
+    const out3 = { at: v.at || Date.now(), founded: '2026-12-19', founders: 202, predatorsDay: 7, day, gen: v.gen, lineages: lin, animals: ani,
+      O2: Math.round(v.diag.O2), sections: v.sections?.length || 3, hist };
+    const t3 = join(ROOT, 'site/live/.v3.json'); writeFileSync(t3, JSON.stringify(out3)); renameSync(t3, F);
+  }
+} catch (e) { console.error('v3 feed skipped: ' + e.message); }

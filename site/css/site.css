@@ -224,3 +224,12 @@ h1,h2,.ph1{background:linear-gradient(100deg,#f1faf8 0%,#bfe6ee 38%,#7fd0de 72%,
 .real.term{padding:0}.real.term>:not(.tbar){margin-left:16px;margin-right:16px}.real.term h3{margin-top:12px}
 .nbterm{margin-top:4px}.nbterm .nbbar{padding:12px 14px 0}.nbterm .nb{padding:0 14px 8px;max-height:460px;overflow:auto}
 .herofacts .term pre b{display:inline;font:inherit;letter-spacing:0}.herofacts .term pre .ok,.herofacts .term pre .p,.herofacts .term pre .k{font-weight:400}
+
+/* the young reef (v3 tank): second live badge + chapter VII panel */
+a.live.young{text-decoration:none;color:var(--mute)}a.live.young:hover{color:#dfe8e6}
+a.live.young i{background:#7fd0de;box-shadow:0 0 0 0 rgba(127,208,222,.6);animation:pulse 2.4s infinite}
+@media (max-width:1180px){a.live.young{display:none}}
+.young-panel{margin-top:22px}.young-panel .yp{padding:14px 16px 12px}
+.young-panel #ytext{margin:0 0 10px;font:13px/1.6 var(--mono);color:#cfe3e1}.young-panel #ytext b{color:#9fdbe6;font-weight:600}
+.young-panel svg{width:100%;height:auto;display:block}
+.young-panel .ynote{margin:8px 0 0;font-size:12.5px;line-height:1.5;color:var(--faint)}
