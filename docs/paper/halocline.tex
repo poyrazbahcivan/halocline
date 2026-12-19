@@ -170,6 +170,25 @@ a normal stocking's biomass into the water: mean oxygen fell from about 200 to 8
 tank was extinct by day 15. Settling relatives as juvenile pairs kept oxygen near 164\,$\mu$M and 95 lineages at day
 20; six juveniles each slid back towards hypoxia (93 lineages); adding predators a week after everyone else, as
 aquarists stock a new tank, kept 109 (one seed; notebook entries 63--64).
+Over 60 days, though, lineages kept disappearing after the chemistry was fixed (Fig.~\ref{fig:found}): 43 remained
+(26 of 185 relatives), 19 of them as single animals. The loss is demographic. The tank holds about 4\,kg of animals,
+so most lineages are founded by one or two individuals that never breed, and the smallest species settle as the
+smallest juveniles and are eaten (3 of 34 relatives under 2\,g survived, against 10 of 44 above 50\,g). A settling
+refuge from stinging hosts had no clear effect on two seeds, and stocking 60 relatives six times over kept fewer
+(13 relatives; entries 65--66).
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}\begin{axis}[width=.92\linewidth,height=4.6cm,xlabel={day after founding},ylabel={lineages alive},
+  xmin=0,xmax=60,ymin=0,ymax=210,tick label style={font=\footnotesize},label style={font=\small},
+  legend style={font=\scriptsize,draw=none,fill=none,at={(0.99,0.98)},anchor=north east},legend cell align=left]
+\addplot[warm,thick] table[x=d,y=lin]{data/found-old.dat};\addlegendentry{all as adults (9.9$\times$ biomass)}
+\addplot[gold,thick] table[x=d,y=lin]{data/found-pairs.dat};\addlegendentry{juvenile pairs}
+\addplot[cool,thick] table[x=d,y=lin]{data/found-wave.dat};\addlegendentry{pairs, predators a week later}
+\addplot[rose,thick] table[x=d,y=lin]{data/found-subset.dat};\addlegendentry{60 relatives $\times$ 6}
+\addplot[green2,thick] table[x=d,y=lin]{data/found-budget.dat};\addlegendentry{equal biomass (small species as adults)}
+\end{axis}\end{tikzpicture}
+\caption{Founding the 202-lineage tank: lineages alive under each founding rule (same seed; the 17 template lineages
+are restocked by the keeper and included).}\label{fig:found}\end{figure}
 
 \begin{figure}[t]\centering
 \begin{tikzpicture}\begin{groupplot}[group style={group size=2 by 1,horizontal sep=1.6cm},width=.5\linewidth,height=4.4cm,
