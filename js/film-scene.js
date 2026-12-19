@@ -133,7 +133,12 @@ function organTrio() {
   for (const f of alive()) { if (f.L < 0.015 || f.x < 0.3 || f.x > LX - 0.3 || f.z > 0.55 || f.y > LY - 0.2) continue; const g = groupOf(f); if (!g) continue; if (!by.has(g)) by.set(g, []); by.get(g).push(f); }
   const groups = [...by.keys()].sort((a, b) => by.get(b).length - by.get(a).length);
   const out = [];
-  for (const g of groups) { const f = best(by.get(g), f => f.L * 10 + observatory.novelty(f) + rnd() * 0.4); if (f) out.push(f); if (out.length === 3) break; }
+  // the best of each group that a camera can actually frame: off the front glass, with a legal close view above the sand
+  const viewable = f => f.z > 0.12 && f.y > sandAt(f.x, f.z) + 0.05 && !!solveView([f.x, f.y, f.z], -0.15, 0.22, clamp(f.L * 4.2, 0.09, 0.32));
+  for (const g of groups) {
+    const ranked = by.get(g).map(f => [f.L * 10 + observatory.novelty(f) + rnd() * 0.4, f]).sort((a, b) => b[0] - a[0]);
+    const pick = ranked.slice(0, 12).find(([, f]) => viewable(f)); if (pick) out.push(pick[1]); if (out.length === 3) break;
+  }
   return out;
 }
 
