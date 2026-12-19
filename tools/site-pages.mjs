@@ -9,7 +9,7 @@ const head = (title, desc, active) => `<!DOCTYPE html><html lang="en"><head><met
 <title>${title}</title><meta name="description" content="${desc}"><meta name="theme-color" content="#05090b">
 <meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${BASE}/media/og.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;1,300;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="css/pages.css"></head><body class="page">
 <header class="solid"><a class="mark" href="./"><i></i>Halocline</a><nav class="pnav"><a href="./#ch-bodies">The story</a><a href="species/">Field guide</a><a href="gazette.html">Gazette</a><a href="press.html" class="${active === 'press' ? 'on' : ''}">Press</a></nav></header>`;
 const foot = `<footer><p class="faint small">Halocline is designed, built and run by <a href="https://poyraz.us">Poyraz</a>. Figures from the real tank's save of ${S.built}.</p></footer></body></html>`;
@@ -27,11 +27,11 @@ writeFileSync(join(ROOT, 'site/press.html'), head('Press kit · Halocline', one,
 <h2>Stills</h2></div><div class="stills">${stills.map(f => `<a href="media/stills/${f}" download><img src="media/stills/${f}" alt="Halocline tank still" loading="lazy"></a>`).join('')}</div><div class="prose">
 <p class="faint small">1280 x 720, free to use with credit "Halocline / Poyraz". Click to download.</p>
 <h2>Embed a live tank</h2><p>One line puts a tank on any page. It is simulated in the visitor's browser; nothing is tracked.</p><pre><code>${embedCode.replace(/</g, '&lt;')}</code></pre>
-<h2>Mark</h2><p><img src="media/favicon.svg" width="64" height="64" alt="Halocline mark" style="vertical-align:middle;margin-right:14px"> <a href="media/favicon.svg" download>SVG</a> · type: IBM Plex Serif italic · ink #dfe8e6 on deep water #05090b.</p>
+<h2>Mark</h2><p><img src="media/favicon.svg" width="64" height="64" alt="Halocline mark" style="vertical-align:middle;margin-right:14px"> <a href="media/favicon.svg" download>SVG</a> · type: JetBrains Mono italic · ink #dfe8e6 on deep water #05090b.</p>
 <h2>Contact</h2><p>Poyraz, electrical and computer engineering: <a href="https://poyraz.us">poyraz.us</a>. Commissions: <a href="work.html">work with me</a>.</p></div></main>` + foot);
 writeFileSync(join(ROOT, 'site/embed.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Halocline · live tank</title>
 <style>html,body{margin:0;height:100%;background:#04080a;overflow:hidden;font-family:system-ui,sans-serif}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-a{position:absolute;left:12px;bottom:10px;z-index:2;color:#dfe8e6;font:italic 14px Georgia,serif;text-decoration:none;opacity:.78;text-shadow:0 1px 6px #000}a:hover{opacity:1}</style></head>
+a{position:absolute;left:12px;bottom:10px;z-index:2;color:#dfe8e6;font:14px Georgia,serif;text-decoration:none;opacity:.78;text-shadow:0 1px 6px #000}a:hover{opacity:1}</style></head>
 <body><iframe src="tank/showcase.html?embed&lite" title="A live Halocline tank" allow="fullscreen"></iframe><a href="${BASE}" target="_blank" rel="noopener">Halocline · an evolving reef ↗</a></body></html>`);
 writeFileSync(join(ROOT, 'site/api.html'), head('Open data · Halocline', 'Read-only JSON feeds of the real Halocline tank.', '') + `
 <main class="pmain"><div class="prose"><p class="eyebrow">Open data</p><h1 class="ph1">Read the tank</h1>

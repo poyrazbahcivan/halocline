@@ -242,7 +242,7 @@ lazy('#vis-minds', () => {
       g.fillStyle = ['#e7d48c', '#c8a2e0', '#a9cc8d'][type]; g.globalAlpha = 0.35 + 0.65 * act[i];
       g.beginPath(); g.arc(x, y, (type === 1 ? 3.2 : 2.6) * DPR * (1 + act[i] * 0.6), 0, 7); g.fill(); g.globalAlpha = 1;
     }
-    g.font = `${10 * DPR}px "IBM Plex Mono"`; g.fillStyle = 'rgba(223,232,230,.5)'; g.textAlign = 'right';
+    g.font = `${10 * DPR}px "JetBrains Mono"`; g.fillStyle = 'rgba(223,232,230,.5)'; g.textAlign = 'right';
     const seen = new Set();
     B.outNames.forEach((n, i) => { if (seen.has(n) && n.includes('.')) return; seen.add(n); const p = pos[nIn + nH + i]; if (p) g.fillText(n.replace('MUS.act', 'muscle').replace('CHR.display', 'colour'), p[0] - 8 * DPR, p[1] + 3 * DPR); });
     g.textAlign = 'left'; g.fillText('senses', pos[0][0] - 4 * DPR, pos[0][1] - 10 * DPR);
@@ -287,7 +287,7 @@ lazy('#vis-history', () => {
       g.closePath(); g.fillStyle = colorOf(id); g.globalAlpha = 0.82; g.fill();
       for (let i = 0; i < nShow; i++) base[i] += P[i].c[id] || 0;
     }
-    g.globalAlpha = 1; g.fillStyle = 'rgba(223,232,230,.45)'; g.font = `${10.5 * DPR}px "IBM Plex Mono"`;
+    g.globalAlpha = 1; g.fillStyle = 'rgba(223,232,230,.45)'; g.font = `${10.5 * DPR}px "JetBrains Mono"`;
     for (let d = Math.ceil(t0 / 100) * 100; d <= t1; d += 100) { const x = X(d); g.fillRect(x, H, DPR, (d % 500 ? 2 : 5) * DPR); if (d % 200 === 0 && x > 30 * DPR && x < w - 30 * DPR) { g.textAlign = 'center'; g.fillText(`day ${fmt(d)}`, x, h - 6 * DPR); } }
     if (hover >= 0) { const x = X(P[hover].t); g.fillStyle = 'rgba(223,232,230,.7)'; g.fillRect(x, 0, DPR, H); }
   };
