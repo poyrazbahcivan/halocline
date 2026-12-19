@@ -42,7 +42,7 @@ const { P } = await import(root + '/js/params.js');
 const { Simulation: Sim } = await import(root + '/js/sim.js');
 const { keeper } = await import(root + '/js/keeper.js');
 const { importSnapshot } = await import(root + '/js/persist.js');
-const { N, VC, LX, LZ } = await import(root + '/js/terrain.js');
+const { N, VC, LX, LZ, DX } = await import(root + '/js/terrain.js');
 const { K } = await import(root + '/js/evo/genome.js');
 const JC = 467, MG_C = 12.011, MG_CACO3 = 100.09;
 const PLAN = LX * LZ;                                         // m2 planform
@@ -55,13 +55,31 @@ if (!sim.benthos) sim.advance(64);                            // living surfaces
 const bn = sim.benthos;
 
 // ---- instrumentation
-const acc = { abio: 0, plantCalc: 0, animResp: 0, bnGpp: 0, bnResp: 0, symGpp: 0 };
+const acc = { sedR: 0, refugC: 0, copeC: 0, abio: 0, plantCalc: 0, animResp: 0, bnGpp: 0, bnResp: 0, symGpp: 0 };
 const depSum = () => { let s = 0; const d = env.dep.DIC; for (let c = 0; c <= N; c++) s += d[c]; return s; };
 const taSum = () => { let s = 0; const t = env.f.TA; for (const c of env.water) s += t[c]; return s * VC; };
 const wrap = (o, name, pre, post) => { const fn = o[name]; o[name] = function (...a) { const s = pre(); const r = fn.apply(this, a); post(s); return r; }; };
 wrap(env, 'calcification', taSum, s => { acc.abio += (s - taSum()) / 2; });
 wrap(b, 'step', depSum, s => { acc.animResp += depSum() - s; });
 wrap(b, 'updatePlants', () => b.calcified || 0, s => { acc.plantCalc += (b.calcified || 0) - s; });
+// organic-carbon ledger terms (notebook 75): sediment respiration (the mineralised part M of env.sediment, computed from the
+// pre-step state exactly as the engine does) and refugium carbon fixation (DIC drawn from the sump by refugium and copepods)
+const sedM = dtd => { let s = 0; const F = env.f; for (let i = 0; i < env.SOC.length; i++) { const c = env.ter.bedCell[i]; if (c < 0) continue; s += P.sedDecay * Math.pow(1.07, F.T[c] - 20) * env.SOC[i] * dtd; } return s * DX * env.LZs; };
+{ const fn = env.sediment; env.sediment = function (dtd, ...r) { acc.sedR += sedM(dtd); return fn.call(this, dtd, ...r); }; }
+wrap(env, 'refugium', () => env.f.DIC[N], s => { acc.refugC += (s - env.f.DIC[N]) * P.filterVol; });
+wrap(env, 'copepods', () => env.f.DIC[N], s => { acc.copeC += (s - env.f.DIC[N]) * P.filterVol; });
+const orgStock = () => {
+  const F = env.f; let w = 0;
+  for (let c = 0; c <= N; c++) { if (c < N && env.solid[c]) continue; const v = c === N ? P.filterVol : VC; w += (F.DOC[c] + F.DET[c] + F.PHY[c] + F.ZOO[c] + F.BAC[c] + F.AOB[c] + F.NOB[c]) * v; }
+  let dp = 0; for (let c = 0; c <= N; c++) dp += env.dep.DET[c] + env.dep.DOC[c];
+  let sc = 0; for (let i = 0; i < env.SOC.length; i++) sc += env.SOC[i]; sc *= DX * env.LZs;
+  let pc = 0; for (const pl of b.plants) pc += pl.C + (pl.epiC ?? pl.epi * pl.C * 0.15);
+  let ac = 0; for (const f of b.fish) ac += (f.nInd || 1) * (f.M * P.eDens + f.E + f.repro + f.gut) / JC;
+  let ec = 0; for (const e of b.eggs) if (!e.dead) ec += e.E / JC;
+  let ce = 0; for (const co of b.corpses) ce += co.E / JC;
+  let pe = 0; for (const p of b.pellets) pe += p.E / JC;
+  return { water: w, pending: dp, sediment: sc, benthos: bnC(), plants: pc, animals: ac, eggs: ec, corpses: ce, pellets: pe, refZ: env.refZ || 0 };
+};
 const bnC = () => { let s = 0; for (let k = 0; k < bn.n; k++) s += (bn.turf[k] + bn.mat[k]) * bn.area[k]; return s; };   // mmol C
 wrap(bn, 'step', bnC, s => { const g = bn.flux.gpp; acc.bnGpp += g; acc.bnResp += g - bn.flux.slough - (bnC() - s); });
 
@@ -87,15 +105,24 @@ sim.stock = (...a) => { const before = new Set(b.fish); const r = origStock(...a
 const B0 = stand(), day0 = sim.day;
 const flux0 = { gpp: env.flux.gpp, resp: env.flux.resp }, ps0 = { ...(b.pstat || { gross: 0, resp: 0 }) };
 const cal0 = { all: b.calcified || 0, cca: bn.calc || 0 };
-const bn0 = bnC();
+const bn0 = bnC(), org0 = orgStock();
 let bnMean = 0, bnN = 0, symGpp = 0, lastDay = sim.day, keepDay = sim.day;
-const t0 = Date.now();
+const t0 = Date.now(), tr = { d: 0, min: 1e9 };
 while (sim.day - day0 < +DAYS) {
   sim.advance(64);
   const dd = sim.day - lastDay; lastDay = sim.day;
   let ph = 0; for (const f of b.fish) if (!f.dead && f.photo > 0) ph += f.photo;
   symGpp += ph / JC * dd;                                       // mmol C
   bnMean += bnC(); bnN++;
+  if (process.env.TRACE) {   // per-day trace: turf and mat mean crop (mmol C per m2 of substrate), mean/min water O2 (uM), max single-cell crop
+    const O = env.f.O2; let so = 0, nw = 0, mo = 1e9; for (const c of env.water) { so += O[c]; nw++; if (O[c] < mo) mo = O[c]; }
+    tr.min = Math.min(tr.min, mo);
+    if (Math.floor(sim.day - day0) > tr.d) {
+      tr.d = Math.floor(sim.day - day0); let st = 0, sm = 0, sa = 0, mx = 0; for (let k = 0; k < bn.n; k++) { st += bn.turf[k] * bn.area[k]; sm += bn.mat[k] * bn.area[k]; sa += bn.area[k]; mx = Math.max(mx, bn.turf[k] + bn.mat[k]); }
+      console.log(`trace day ${tr.d}: turf ${(st / sa).toFixed(1)} mat ${(sm / sa).toFixed(1)} max cell ${mx.toFixed(0)} mmol C m-2 | O2 mean ${(so / nw).toFixed(1)} min-since-last ${tr.min.toFixed(1)} uM | ${((Date.now() - t0) / 60000).toFixed(0)} min`);
+      tr.min = 1e9;
+    }
+  }
   if (sim.day - keepDay > 0.02) { keepDay = sim.day; keeper(sim); }
 }
 const days = sim.day - day0, yr = 365 / days;
@@ -145,5 +172,11 @@ console.log('quantity | model | literature range | unit | status | citation');
 for (const r of rows) console.log(`${r.q} | ${f2(r.v)} | ${r.hi >= 1e9 ? '>= ' + r.lo : r.lo + ' - ' + r.hi} | ${r.unit} | ${r.st} | ${r.cite}`);
 console.log(`components (mmol C over window): GPP plankton ${planktonG.toFixed(0)} plants ${plantG.toFixed(0)} benthos ${acc.bnGpp.toFixed(0)} symbionts ${symGpp.toFixed(0)} | R plankton+bac ${planktonR.toFixed(0)} plants ${plantR.toFixed(0)} benthos ${acc.bnResp.toFixed(0)} animals ${acc.animResp.toFixed(0)}`);
 console.log(`calcification mmol: animals ${animCal.toFixed(0)} plants ${plantCal.toFixed(0)} CCA ${ccaCal.toFixed(0)} abiotic ${acc.abio.toFixed(0)}; animal tissue C mmol start->end ${GROUPS.map(g => g + ' ' + B0[g].toFixed(0) + '->' + B1[g].toFixed(0)).join(', ')}`);
+{
+  const org1 = orgStock(), d = {}; let dS = 0; for (const k in org1) { d[k] = org1[k] - org0[k]; dS += d[k]; }
+  const refC = acc.refugC + acc.copeC, G = gpp + refC, R = resp + acc.sedR, ncp = G - R;
+  console.log(`carbon ledger (mmol C over window; notebook 75): GPP ${gpp.toFixed(0)} + refugium ${refC.toFixed(0)} = ${G.toFixed(0)} | R ${resp.toFixed(0)} + sediment ${acc.sedR.toFixed(0)} = ${R.toFixed(0)} | GPP:R booked ${(gpp / resp).toFixed(2)} true ${(G / R).toFixed(2)} | NCP true ${ncp.toFixed(0)} (${(gC(ncp) / PLAN / days).toFixed(2)} g C m-2 d-1)`);
+  console.log(`organic stock change ${dS.toFixed(0)}: ${Object.keys(d).map(k => k + ' ' + d[k].toFixed(0)).join(', ')} | residual NCP - dStock ${(ncp - dS).toFixed(0)} = feed + restock - skimmer - water change - burial - harvest - unbooked (boundaries are not itemised here)`);
+}
 console.log('Short windows are noisy (P:B especially). Calcification, CCA, GPP and P/R ranges checked against public sources (2026-12); P:B ranges marked "not verified" still need the primary papers before quoting in Methods.');
 process.exit(0);
