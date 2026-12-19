@@ -161,9 +161,9 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.class
     const h = v.hist, d1 = Math.max(10, h.at(-1)[0]), y1 = v.founders;
     const X = d => 2 + 296 * d / d1, Y = n => 66 - 60 * n / y1, pts = h.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
     $('#ychart').innerHTML = `<line x1="2" x2="298" y1="${Y(v.founders)}" y2="${Y(v.founders)}" stroke="#ffffff" stroke-opacity=".12" stroke-dasharray="3 4"/>
-      <text x="298" y="${Y(v.founders) + 9}" text-anchor="end" fill="#6b7b80" font-size="8" font-family="JetBrains Mono">${v.founders} founders</text>
+      <text x="298" y="${Y(v.founders) + 9}" text-anchor="end" fill="#8a9a9e" font-size="8" font-family="JetBrains Mono">${v.founders} founders</text>
       ${h.length > 1 ? `<polyline fill="none" stroke="#7fd0de" stroke-width="1.8" points="${pts}"/>` : ''}<circle cx="${X(h.at(-1)[0])}" cy="${Y(h.at(-1)[1])}" r="2.6" fill="#bdeef5"/>
-      <text x="2" y="69" fill="#6b7b80" font-size="8" font-family="JetBrains Mono">day 0</text><text x="298" y="69" text-anchor="end" fill="#6b7b80" font-size="8" font-family="JetBrains Mono">day ${Math.round(d1)}</text>`;
+      <text x="2" y="69" fill="#8a9a9e" font-size="8" font-family="JetBrains Mono">day 0</text><text x="298" y="69" text-anchor="end" fill="#8a9a9e" font-size="8" font-family="JetBrains Mono">day ${Math.round(d1)}</text>`;
     $('#young').hidden = false;
   } catch {}
 })();
