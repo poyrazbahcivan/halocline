@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Halocline · a sea that writes itself</title>
+<meta name="description" content="Halocline is an evolving reef ecosystem simulated from physics, chemistry and genomes. Every body is grown, every mind is evolved, every gram is accounted for. Running for over 4,000 days.">
+<meta name="theme-color" content="#05090b">
+<meta property="og:title" content="Halocline · a sea that writes itself">
+<meta property="og:description" content="An evolving reef ecosystem: bodies grown from genomes, brains evolved, chemistry conserved. 4,000+ days and counting.">
+<meta property="og:image" content="media/og.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="media/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,500;1,300;1,400;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#ch-box">Skip to the story</a>
+
+<header id="top">
+  <a class="mark" href="#hero" aria-label="Halocline, back to the top"><i></i>Halocline</a>
+  <nav id="toc" aria-label="Chapters"></nav>
+  <div class="hud">
+    <div id="live" class="live" title="The real tank, on its home server"><i></i><span>Checking the real tank</span></div>
+    <button id="sound" class="pill" aria-pressed="false" title="Narration and ambient sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="w" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg><span>Sound off</span></button>
+  </div>
+</header>
+
+<!-- hero: the visitor's own tank, simulated in their browser -->
+<section id="hero" data-ch="intro">
+  <div class="tankwrap">
+    <video id="reel" muted loop playsinline preload="metadata" poster="media/poster.jpg" aria-label="Recorded footage of the real tank"></video>
+    <iframe id="tank" title="A live Halocline tank, simulated in your browser" allow="fullscreen; autoplay" hidden></iframe>
+    <div class="tankveil"></div>
+    <button id="golive" class="pill tankpill" hidden>Run a live tank in your browser</button>
+    <p id="tanklabel" class="tanklabel"></p>
+  </div>
+  <div class="herocopy">
+    <p class="eyebrow">An evolving reef, simulated from first principles</p>
+    <h1>Halocline</h1>
+    <p class="lede">A sea that writes itself.</p>
+    <p class="intro narr" data-narr="intro"></p>
+    <div class="cta">
+      <button id="begin" class="btn primary">Begin with sound <span>· 4 min</span></button>
+      <a class="btn" href="#ch-box">Read in silence</a>
+    </div>
+  </div>
+  <div class="herofacts" id="herofacts"></div>
+  <div class="scrollcue" aria-hidden="true"><i></i></div>
+</section>
+
+<main id="story">
+  <section class="ch" id="ch-box" data-ch="box">
+    <div class="copy">
+      <p class="num">I</p><h2>The box</h2>
+      <p class="narr" data-narr="box"></p>
+      <ul class="facts" id="boxfacts"></ul>
+    </div>
+    <figure class="vis" id="vis-box" aria-label="The physical model, layer by layer"></figure>
+  </section>
+
+  <section class="ch" id="ch-bodies" data-ch="bodies">
+    <div class="copy">
+      <p class="num">II</p><h2>Grown, not drawn</h2>
+      <p class="narr" data-narr="bodies"></p>
+      <p class="aside">Each card is a living lineage in the real tank, read from its genes and anatomy at the latest save. Tap one for its field notes.</p>
+    </div>
+    <figure class="vis wide" id="vis-bodies" aria-label="The lineages of the real tank"></figure>
+  </section>
+
+  <section class="ch" id="ch-minds" data-ch="minds">
+    <div class="copy">
+      <p class="num">III</p><h2>Minds</h2>
+      <p class="narr" data-narr="minds"></p>
+      <p class="aside" id="brainnote"></p>
+    </div>
+    <figure class="vis" id="vis-minds"><canvas aria-label="The evolved nervous system of one real animal"></canvas><figcaption id="braincap"></figcaption></figure>
+  </section>
+
+  <section class="ch" id="ch-chemistry" data-ch="chemistry">
+    <div class="copy">
+      <p class="num">IV</p><h2>The books balance</h2>
+      <p class="narr" data-narr="chemistry"></p>
+      <div class="ledger"><b>0.01 %</b><span>largest internal imbalance of nitrogen or phosphorus over a 3-day audit of every process (mass ledger, <code>tools/m2-mass.mjs</code>)</span></div>
+    </div>
+    <figure class="vis" id="vis-chem" aria-label="The nitrogen loop of the real tank, with current values"></figure>
+  </section>
+
+  <section class="ch tall" id="ch-history" data-ch="history">
+    <div class="copy">
+      <p class="num">V</p><h2>Four thousand days</h2>
+      <p class="narr" data-narr="history"></p>
+    </div>
+    <figure class="vis wide" id="vis-history"><canvas aria-label="Population of every lineage over the whole history of the tank"></canvas><div class="readout" id="histread"></div><div class="spark" id="sparks"></div></figure>
+  </section>
+
+  <section class="ch tall" id="ch-lab" data-ch="lab">
+    <div class="copy">
+      <p class="num">VI</p><h2>Everything is an experiment</h2>
+      <p class="narr" data-narr="lab"></p>
+      <div class="kinds" id="kinds"></div>
+    </div>
+    <figure class="vis wide" id="vis-lab">
+      <div class="tests" id="tests"></div>
+      <div class="nbbar"><div class="chips" id="nbchips" role="tablist" aria-label="Filter the lab notebook"></div><input id="nbq" type="search" placeholder="Search the notebook" aria-label="Search the lab notebook"></div>
+      <ol class="nb" id="nb" reversed></ol>
+    </figure>
+  </section>
+
+  <section class="ch" id="ch-habitats" data-ch="habitats">
+    <div class="copy">
+      <p class="num">VII</p><h2>A bigger world</h2>
+      <p class="narr" data-narr="habitats"></p>
+      <p class="aside" id="habnote"></p>
+    </div>
+    <figure class="vis" id="vis-hab" aria-label="Three habitats, front to back"></figure>
+  </section>
+
+  <section class="ch" id="ch-machine" data-ch="machine">
+    <div class="copy">
+      <p class="num">VIII</p><h2>The machine</h2>
+      <p class="narr" data-narr="machine"></p>
+      <div class="stack" id="stack"></div>
+    </div>
+    <figure class="vis" id="vis-machine" aria-label="How the system fits together"></figure>
+  </section>
+
+  <section class="ch finale" id="ch-yours" data-ch="yours">
+    <div class="copy">
+      <p class="num">IX</p><h2>This one is yours</h2>
+      <p class="narr" data-narr="yours"></p>
+      <div class="mine" id="mine"><div><b id="m-day">–</b><small>days old</small></div><div><b id="m-fish">–</b><small>animals</small></div><div><b id="m-sp">–</b><small>species</small></div><div><b id="m-gen">–</b><small>generations</small></div></div>
+      <div class="cta"><button id="gotank" class="btn primary">Watch your tank</button><button id="fulltank" class="btn">Full screen</button></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="foot">
+    <div><p class="mark big"><i></i>Halocline</p><p class="faint">An evolving reef ecosystem. Physics, chemistry and genomes; no scripted behaviour, no hand-drawn bodies.</p></div>
+    <div><h3>Made by</h3><p><a href="https://poyraz.us">Poyraz</a>, electrical and computer engineering. Designed, built and run on a home server.</p></div>
+    <div><h3>Under the hood</h3><p class="faint" id="footstack"></p></div>
+    <div><h3>Credits</h3><p class="faint">Narration voice: Kokoro-82M (Apache-2.0), generated on the same machine. Type: IBM Plex. Ambient score generated live in your browser.</p></div>
+  </div>
+  <p class="faint small" id="built"></p>
+</footer>
+
+<div id="notes" class="sheet" role="dialog" aria-modal="true" aria-labelledby="notes-t" hidden><div class="sheetbox"><button class="x" aria-label="Close">×</button><div id="notes-b"></div></div></div>
+<audio id="voice" preload="none"></audio>
+<script type="module" src="js/site.js"></script>
+</body>
+</html>

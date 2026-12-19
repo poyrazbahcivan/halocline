@@ -179,13 +179,17 @@ class Director {
 async function boot() {
   const bar = $('#bootbar i'), tick = () => new Promise(r => setTimeout(r, 0));
   // persistence: resume the saved tank unless a fresh start was requested (kiosk/fresh.sh or #fresh)
+  // embed mode (public site, showcase.html?embed): the visitor's own tank, simulated in their browser; no engine, no telemetry
+  const EMBED = new URLSearchParams(location.search).has('embed');
+  if (EMBED) document.body.classList.add('embed');
+  if (new URLSearchParams(location.search).has('clean')) document.body.classList.add('clean');   // footage capture: picture only
   let token = '';
-  try { const r = await fetch('kiosk/fresh-token.txt', { cache: 'no-store' }); if (r.ok) token = (await r.text()).trim(); } catch (e) { /* no token file */ }
+  if (!EMBED) try { const r = await fetch('kiosk/fresh-token.txt', { cache: 'no-store' }); if (r.ok) token = (await r.text()).trim(); } catch (e) { /* no token file */ }
   let stored = null; try { stored = localStorage.getItem('halocline-fresh-token'); } catch (e) { /* storage blocked */ }
   const fresh = location.hash === '#fresh' || (token && token !== stored);
   let sim = null, engine = null;
   // engine mode: a background process evolves the tank at full speed; the screen plays real-time samples of it
-  try {
+  if (!EMBED) try {
     const st = await fetch('data/status.json', { cache: 'no-store' });
     if (st.ok) { $('.bootbox p').textContent = 'Loading the evolving tank'; const got = importSnapshot(await (await fetch('data/tank.json', { cache: 'no-store' })).text()); if (got) { sim = got.sim; engine = got.snap; } }
   } catch (e) { console.warn('No engine snapshot, running the tank locally', e); }
@@ -231,6 +235,7 @@ async function boot() {
     rail.frame(dt);
     perfT += dt; perfN++;
     fpsT += dt; fpsN++; if (dt > 0.05) hitches++;
+    if (fpsT > 10 && EMBED) { try { parent.postMessage({ halocline: 1, day: sim.day, fish: sim.biota.fish.length, species: sim.species.alive().length, gen: sim.biota.fish.reduce((m, f) => Math.max(m, f.gen), 0), fps: +(fpsN / fpsT).toFixed(1) }, '*'); } catch (e) { /* no parent */ } fpsT = 0; fpsN = 0; hitches = 0; }
     if (fpsT > 10) { const gl = renderer.gl, ext = gl.getExtension('WEBGL_debug_renderer_info');
       fetch('perf', { method: 'POST', body: JSON.stringify({ at: Date.now(), fps: +(fpsN / fpsT).toFixed(1), hitches, scale: +renderer.scale.toFixed(2), canvas: [renderer.W, renderer.H], stepMs: +stepMs.toFixed(3), fish: sim.biota.fish.length, gpuMs: renderer.gpuMs || null, gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '?' }) }).catch(() => {});
       fpsT = 0; fpsN = 0; hitches = 0; }

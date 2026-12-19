@@ -4,3 +4,8 @@ kiosk/fresh-token.txt
 js/.claude/
 data/
 data/trial/
+
+# public site build output (regenerate with tools/site-build.sh, tools/site-capture.sh)
+site/tank/
+site/media/*.mp4
+site/live/
