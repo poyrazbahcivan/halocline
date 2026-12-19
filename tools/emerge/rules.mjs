@@ -14,7 +14,7 @@ export const RULE = {
   E8: { k: 'aggr', f: (t, c) => [tail(t, 'aggr') - t.rows[0].aggr, tail(c, 'aggr') - c.rows[0].aggr, (a, b) => tail(t, 'contests') > 0 && a > b + 0.02] },
   E9: { k: 'care', f: (t, c) => [tail(t, 'care'), tail(c, 'care'), (a, b) => a > b + 0.1] },
   E10: { k: 'hue' },
-  E11: { k: 'wiredFrac', f: (t, c) => [tail(t, 'wiredFrac'), tail(c, 'wiredFrac'), (a, b) => a > 0.02 && a > b + 0.01] },
+  E11: { k: 'wiredFrac', f: (t, c) => [tail(t, 'wiredFrac'), tail(c, 'wiredFrac'), (a, b) => a > b + 0.03] },   // both arms seeded (run.mjs): the informative arm must end higher
 };
 
 // runs: { TEST: { SEED: { test, ctrl } } } of finished or partial run files. Returns one record per test.
