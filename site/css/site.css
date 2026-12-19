@@ -41,6 +41,8 @@ header.solid{background:rgba(5,9,11,.78);backdrop-filter:blur(14px) saturate(1.2
 #hero{position:relative;height:100vh;height:100svh;min-height:600px;display:flex;align-items:flex-end;padding:0 var(--gut) clamp(56px,10vh,110px);overflow:hidden}
 .tankwrap{position:absolute;inset:0;z-index:0;background:#04080a url(../media/poster.jpg) center/cover no-repeat}
 #reel{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#reel:fullscreen{object-fit:contain;background:#000}
+#reel:-webkit-full-screen{object-fit:contain;background:#000}
 /* hero controls: run a live tank and what is shown (top right); pause the motion (bottom right, WCAG 2.2.2) */
 .tankctl{position:absolute;right:var(--gut);top:calc(var(--hh) + 14px);z-index:3;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .tanklabel{margin:0;font:11px var(--mono);color:var(--faint);text-shadow:0 1px 6px #000}

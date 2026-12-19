@@ -12,11 +12,11 @@
 <meta property="og:url" content="https://hc.poyraz.us/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="media/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="media/favicon.svg?v=34ee2abd" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/site.css?v=c751f71d">
 </head>
 <body>
 <a class="skip" href="#ch-box">Skip to the story</a>
@@ -34,7 +34,7 @@
 <!-- hero: the visitor's own tank, simulated in their browser -->
 <section id="hero" data-ch="intro">
   <div class="tankwrap">
-    <video id="reel" muted loop playsinline preload="metadata" poster="media/poster.jpg" aria-label="Recorded footage of the real tank"></video>
+    <video id="reel" muted loop playsinline preload="metadata" poster="media/poster.jpg?v=3050bf74" aria-label="Recorded footage of the real tank"></video>
     <iframe id="tank" title="A live Halocline tank, simulated in your browser" allow="fullscreen; autoplay" hidden></iframe>
     <div class="tankveil"></div>
     <div class="tankctl">
@@ -50,7 +50,7 @@
     <p class="intro narr" data-narr="intro"></p>
     <div class="cta">
       <button id="begin" class="btn primary">Begin with sound <span>· 4 min</span></button>
-      <button id="film" class="btn">Watch the film <span>· 3 min</span></button>
+      <button id="film" class="btn">Watch the film <span>· 5 min</span></button>
       <a class="btn ghost" href="#ch-box">Read in silence</a>
     </div>
   </div>
@@ -159,9 +159,9 @@
   <p class="faint small" id="built"></p>
 </footer>
 
-<div id="filmsheet" class="sheet" role="dialog" aria-modal="true" aria-label="Halocline, a short film" hidden><div class="sheetbox filmbox2"><button class="x" aria-label="Close">×</button><video id="filmv" controls playsinline preload="none" poster="media/film-poster.jpg"><track kind="captions" src="media/film.vtt" srclang="en" label="English"></video><p class="faint small">Halocline: a short film. Footage recorded from the simulation; narration and score generated on the same machine.</p></div></div>
+<div id="filmsheet" class="sheet" role="dialog" aria-modal="true" aria-label="Halocline, a short film" hidden><div class="sheetbox filmbox2"><button class="x" aria-label="Close">×</button><video id="filmv" controls playsinline preload="none" poster="media/film-poster.jpg?v=0bff3ff2"><track kind="captions" src="media/film.vtt?v=f6b100d9" srclang="en" label="English"></video><p class="faint small">Halocline: a short film. Footage recorded from the simulation; narration and score generated on the same machine.</p></div></div>
 <div id="notes" class="sheet" role="dialog" aria-modal="true" aria-labelledby="notes-t" hidden><div class="sheetbox"><button class="x" aria-label="Close">×</button><div id="notes-b"></div></div></div>
 <audio id="voice" preload="none"></audio>
-<script type="module" src="js/site.js"></script>
+<script type="module" src="js/site.js?v=c4d8dafb"></script>
 </body>
 </html>

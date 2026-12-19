@@ -1,6 +1,6 @@
 // Halocline public site: a narrated, scroll-driven story built from the real tank's data (data/story.json).
-import { Ambient } from './audio.js';
-import { PLAN, TIS, TISC, sketch } from './bodies.js';
+import { Ambient } from './audio.js?v=bc17ff71';
+import { PLAN, TIS, TISC, sketch } from './bodies.js?v=a5fccebe';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const el = (tag, attrs = {}, html = '') => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (html) e.innerHTML = html; return e; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -87,12 +87,12 @@ const tour = {
   },
 };
 $('#begin').addEventListener('click', () => tour.start());
-// the film: a 3-minute narrated cut of the same story; pauses the tour and the ambient bed while it plays
+// the film: a 5-minute narrated cut of the same story; pauses the tour and the ambient bed while it plays
 const filmS = $('#filmsheet'), filmV = $('#filmv');
 const closeFilm = () => { filmV.pause(); filmS.hidden = true; };
 $('#film').addEventListener('click', () => {
   if (sound.on) sound.set(false);
-  if (!filmV.src) filmV.src = matchMedia('(max-width: 760px)').matches ? 'media/film-720.mp4' : 'media/film-1080.mp4';
+  if (!filmV.src) filmV.src = matchMedia('(max-width: 760px)').matches ? 'media/film-720.mp4?v=89aff903' : 'media/film-1080.mp4?v=896edfa7';
   filmS.hidden = false; filmV.play().catch(() => {}); $('.x', filmS).focus();
 });
 filmS.addEventListener('click', e => { if (e.target === filmS || e.target.classList.contains('x')) closeFilm(); });
@@ -114,7 +114,7 @@ const startLive = () => {
   addEventListener('message', function once(e) { if (e.data?.halocline) { tankF.classList.add('ready'); setTimeout(() => { reel.hidden = true; }, 1700); removeEventListener('message', once); } });
   setTimeout(() => tankF.classList.add('ready'), 9000);   // the tank reports after ~10 s; reveal anyway once it has had time to render
 };
-const playReel = () => { reel.src = matchMedia('(max-width: 760px)').matches ? 'media/reel-540.mp4' : 'media/reel-720.mp4'; reel.play().catch(() => {}); label.textContent = 'Recorded footage of the real tank'; };
+const playReel = () => { reel.src = matchMedia('(max-width: 760px)').matches ? 'media/reel-540.mp4?v=549be180' : 'media/reel-720.mp4?v=de4cfeec'; reel.play().catch(() => {}); label.textContent = 'Recorded footage of the real tank'; };
 // reduced motion: nothing moves until the visitor asks (the poster stays; "Play motion" or "Run a live tank" starts it)
 if (reduced) { $('#golive').hidden = !gl2; label.textContent = 'A still of the real tank'; }
 else if (!gl2) { playReel(); label.textContent = 'Recorded footage of the real tank · live tank needs WebGL2'; }
@@ -132,7 +132,7 @@ const setMotion = v => {
 setMotion(still);
 motion.addEventListener('click', () => setMotion(!still));
 $('#golive').addEventListener('click', () => setMotion(false));
-new IntersectionObserver(es => { const vis = es[0].isIntersecting && !still; tankF.contentWindow?.postMessage({ haloclineCmd: vis ? 'play' : 'pause' }, '*'); vis ? reel.src && !reel.hidden && reel.play().catch(() => {}) : reel.pause(); }, { threshold: 0.02 }).observe($('#hero'));
+new IntersectionObserver(es => { if (document.fullscreenElement) return; const vis = es[0].isIntersecting && !still; tankF.contentWindow?.postMessage({ haloclineCmd: vis ? 'play' : 'pause' }, '*'); vis ? reel.src && !reel.hidden && reel.play().catch(() => {}) : reel.pause(); }, { threshold: 0.02 }).observe($('#hero'));
 // the tank in the hero is the visitor's own; it reports its numbers to the page
 const mine = {};
 addEventListener('message', e => {
@@ -142,7 +142,15 @@ addEventListener('message', e => {
 });
 const watch = () => { document.body.classList.add('watching'); scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); };
 $('#gotank').addEventListener('click', () => { if (tankF.hidden) startLive(); setMotion(false); watch(); });
-$('#fulltank').addEventListener('click', () => $('#tank').requestFullscreen?.());
+// fullscreen whatever the hero is showing: the live tank, or the recorded footage on phones (the hidden tank frame was a black screen)
+$('#fulltank').addEventListener('click', () => {
+  if (tankF.hidden && !reel.src) playReel();
+  const el = tankF.hidden ? reel : tankF;
+  if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); else if (el.webkitEnterFullscreen) el.webkitEnterFullscreen();
+  if (el === reel) reel.play().catch(() => {});
+});
+// in fullscreen the tank must keep drawing: reveal it and resume it (a pause sent while it resized left the canvas black)
+document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement === tankF) { tankF.classList.add('ready'); tankF.contentWindow?.postMessage({ haloclineCmd: 'play' }, '*'); } });
 addEventListener('scroll', () => { if (scrollY > 80) document.body.classList.remove('watching'); }, { passive: true });
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('watching')) document.body.classList.remove('watching'); });   // watch mode: Esc brings the text back
 
