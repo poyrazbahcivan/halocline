@@ -92,7 +92,7 @@ const filmS = $('#filmsheet'), filmV = $('#filmv');
 const closeFilm = () => { filmV.pause(); filmS.hidden = true; };
 $('#film').addEventListener('click', () => {
   if (sound.on) sound.set(false);
-  if (!filmV.src) filmV.src = matchMedia('(max-width: 760px)').matches ? 'media/film-720.mp4?v=89aff903' : 'media/film-1080.mp4?v=896edfa7';
+  if (!filmV.src) filmV.src = matchMedia('(max-width: 760px)').matches ? 'media/film-720.mp4?v=7b490866' : 'media/film-1080.mp4?v=bd153814';
   filmS.hidden = false; filmV.play().catch(() => {}); $('.x', filmS).focus();
 });
 filmS.addEventListener('click', e => { if (e.target === filmS || e.target.classList.contains('x')) closeFilm(); });

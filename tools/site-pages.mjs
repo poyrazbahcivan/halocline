@@ -29,7 +29,7 @@ const docsBlock = docs.length ? `<h2>Documents</h2><p style="line-height:2.6">${
 writeFileSync(join(ROOT, 'site/press.html'), head('Press kit · Halocline', one, 'press') + `
 <main class="pmain"><div class="prose"><h1 class="ph1">Halocline, in brief</h1>
 <div class="filmbox"><video controls playsinline preload="metadata" poster="media/pitch-poster.jpg" src="media/pitch-1080.mp4"><track kind="captions" src="media/pitch.vtt" srclang="en" label="English"></video></div>
-<p class="faint small">The 60-second pitch. <a href="media/pitch-1080.mp4" download>Download MP4 (1080p)</a> · the full film (5 min 20 s), chapters and transcript: <a href="film.html">Film</a>. Footage recorded from the simulation, frame by frame at 4K; narration and score generated on the same machine.</p>
+<p class="faint small">The 60-second pitch. <a href="media/pitch-1080.mp4" download>Download MP4 (1080p)</a> · the full film (5 min 21 s), chapters and transcript: <a href="film.html">Film</a>. Footage recorded from the simulation, frame by frame at 4K; narration and score generated on the same machine.</p>
 <h2>One sentence</h2><p>${one}</p>
 <h2>One paragraph</h2><p>${para}</p>
 <h2>Facts</h2><div class="kv4" style="margin:8px 0 6px"><div><b>${fmt(T.day)}</b><small>simulated days</small></div><div><b>${T.gen}</b><small>generations</small></div><div><b>${fmt(T.animals)}</b><small>animals alive</small></div><div><b>${S.species.length}</b><small>living lineages</small></div><div><b>${fmt(C.loc)}</b><small>lines of code</small></div><div><b>${C.commits}</b><small>commits</small></div><div><b>${S.lab.total}</b><small>lab notebook entries</small></div><div><b>0.01 %</b><small>max internal N, P imbalance</small></div></div>
