@@ -14,7 +14,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const FFDIR = join(os.homedir(), 'kalman/tools/catt-venv/lib/python3.12/site-packages/imageio_ffmpeg/binaries');
 const FF = join(FFDIR, readdirSync(FFDIR).find(f => f.startsWith('ffmpeg-linux')));
 const A = process.argv.slice(2), opt = k => { const i = A.indexOf(k); return i >= 0 ? A[i + 1] : null; };
-const SCENE = A[0] || 'main', FPS = +(opt('--fps') || 60), FROM = +(opt('--from') || 0), TO = +(opt('--to') || 1e9), TEST = +(opt('--test') || 0), PORT = +(opt('--port') || 8790), CUT = opt('--cut') || 'film';
+const SCENE = A[0] || 'main', FPS = +(opt('--fps') || 60), FROM = +(opt('--from') || 0), TO = +(opt('--to') || 1e9), TEST = +(opt('--test') || 0), PRE = opt('--pre') == null ? null : +opt('--pre'), PORT = +(opt('--port') || 8790), CUT = opt('--cut') || 'film';
 const OUT = join(ROOT, `data/site-media/${CUT}-work`);
 mkdirSync(OUT, { recursive: true });
 
@@ -66,11 +66,15 @@ try {
     segs = todo;
     if (segs.length) {
       const tp = Date.now();
+      // --pre P: run the tank from frame P (a shot boundary) up to the clip without drawing, so a re-shot clip sees the tank
+      // as it was in sequence (every fresh start is the same moment: separate re-shoots would film the same animal doing the same thing)
+      const preroll = async () => { if (PRE != null) for (let i = PRE; i < segs[0][0]; i++) await page.evaluate(i => film.frame(i, true), i); };
+      await preroll();
       await page.evaluate(() => film.recStart());
       for (const [a, b] of segs) for (let i = a; i < b; i++) await page.evaluate(i => film.frame(i, true), i);
       const plan = await page.evaluate(() => film.recGet());
       console.log(`plan: ${Object.keys(plan).length} subject paths in ${((Date.now() - tp) / 1000).toFixed(0)} s`);
-      await page.goto(URL_); await page.evaluate(k => film.ready(k), SCENE); await page.evaluate(p => film.setPlan(p), plan);
+      await page.goto(URL_); await page.evaluate(k => film.ready(k), SCENE); await page.evaluate(p => film.setPlan(p), plan); await preroll();
     }
   }
   for (const [a, b] of segs) {
