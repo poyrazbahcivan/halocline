@@ -13,9 +13,7 @@
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="media/favicon.svg?v=34ee2abd" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="media/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/site.css?v=c751f71d">
 </head>
 <body>
@@ -44,8 +42,7 @@
     <button id="motion" class="pill motion" aria-pressed="false">Pause motion</button>
   </div>
   <div class="herocopy">
-    <p class="eyebrow">An evolving reef, simulated from first principles</p>
-    <h1>Halocline</h1>
+        <h1>Halocline</h1>
     <p class="lede">A sea that writes itself.</p>
     <p class="intro narr" data-narr="intro"></p>
     <div class="cta">
@@ -61,25 +58,25 @@
 <main id="story">
   <section class="ch" id="ch-box" data-ch="box">
     <div class="copy">
-      <p class="num">I</p><h2>The box</h2>
+      <h2>The box</h2>
       <p class="narr" data-narr="box"></p>
       <ul class="facts" id="boxfacts"></ul>
     </div>
     <figure class="vis" id="vis-box" aria-label="The physical model, layer by layer"></figure>
   </section>
 
-  <section class="ch" id="ch-bodies" data-ch="bodies">
+  <section class="ch full" id="ch-bodies" data-ch="bodies">
     <div class="copy">
-      <p class="num">II</p><h2>Grown, not drawn</h2>
+      <h2>Grown, not drawn</h2>
       <p class="narr" data-narr="bodies"></p>
       <p class="aside">Each card is a living lineage in the real tank, read from its genes and anatomy at the latest save. Tap one for its field notes.</p>
     </div>
     <figure class="vis wide" id="vis-bodies" aria-label="The lineages of the real tank"></figure>
   </section>
 
-  <section class="ch" id="ch-minds" data-ch="minds">
+  <section class="ch flip" id="ch-minds" data-ch="minds">
     <div class="copy">
-      <p class="num">III</p><h2>Minds</h2>
+      <h2>Minds</h2>
       <p class="narr" data-narr="minds"></p>
       <p class="aside" id="brainnote"></p>
     </div>
@@ -88,24 +85,24 @@
 
   <section class="ch" id="ch-chemistry" data-ch="chemistry">
     <div class="copy">
-      <p class="num">IV</p><h2>The books balance</h2>
+      <h2>The books balance</h2>
       <p class="narr" data-narr="chemistry"></p>
       <div class="ledger"><b>0.01 %</b><span>largest internal imbalance of nitrogen or phosphorus over a 3-day audit of every process (mass ledger, <code>tools/m2-mass.mjs</code>)</span></div>
     </div>
     <figure class="vis" id="vis-chem" aria-label="The nitrogen loop of the real tank, with current values"></figure>
   </section>
 
-  <section class="ch tall" id="ch-history" data-ch="history">
+  <section class="ch full" id="ch-history" data-ch="history">
     <div class="copy">
-      <p class="num">V</p><h2>Four thousand days</h2>
+      <h2>Four thousand days</h2>
       <p class="narr" data-narr="history"></p>
     </div>
     <figure class="vis wide" id="vis-history"><canvas aria-label="Population of every lineage over the whole history of the tank"></canvas><div class="readout" id="histread"></div><div class="spark" id="sparks"></div></figure>
   </section>
 
-  <section class="ch tall" id="ch-lab" data-ch="lab">
+  <section class="ch full" id="ch-lab" data-ch="lab">
     <div class="copy">
-      <p class="num">VI</p><h2>Everything is an experiment</h2>
+      <h2>Everything is an experiment</h2>
       <p class="narr" data-narr="lab"></p>
       <div class="kinds" id="kinds"></div>
       <p style="margin-top:18px"><a class="btn" href="tests.html">All ten experiments →</a> <a class="btn" href="reproduce.html">Reproduce it in your browser →</a></p>
@@ -113,17 +110,17 @@
     <figure class="vis wide" id="vis-lab">
       <div class="tests" id="tests"></div>
       <div class="real" id="real" hidden></div>
-      <div class="term nbterm"><div class="tbar"><i></i><i></i><i></i><span>lab notebook</span></div><div class="nbbar"><div class="chips" id="nbchips" role="group" aria-label="Filter the lab notebook"></div><input id="nbq" type="search" placeholder="Search the notebook…" aria-label="Search the lab notebook" autocomplete="off" spellcheck="false"></div>
+      <div class="term nbterm"><div class="tbar"><span>lab notebook</span></div><div class="nbbar"><div class="chips" id="nbchips" role="group" aria-label="Filter the lab notebook"></div><input id="nbq" type="search" placeholder="Search the notebook…" aria-label="Search the lab notebook" autocomplete="off" spellcheck="false"></div>
       <ol class="nb" id="nb" reversed></ol></div>
     </figure>
   </section>
 
-  <section class="ch" id="ch-habitats" data-ch="habitats">
+  <section class="ch flip" id="ch-habitats" data-ch="habitats">
     <div class="copy">
-      <p class="num">VII</p><h2>A bigger world</h2>
+      <h2>A bigger world</h2>
       <p class="narr" data-narr="habitats"></p>
       <p class="aside" id="habnote"></p>
-      <div class="term young-panel" id="young" hidden><div class="tbar"><i></i><i></i><i></i><span>the young reef · live</span></div>
+      <div class="term young-panel" id="young" hidden><div class="tbar"><span>the young reef · live</span></div>
         <div class="yp"><p id="ytext"></p><svg id="ychart" viewBox="0 0 300 70" role="img" aria-label="Lineages alive since founding"></svg><p class="ynote" id="ynote"></p></div></div>
     </div>
     <figure class="vis" id="vis-hab" aria-label="Three habitats, front to back"></figure>
@@ -131,7 +128,7 @@
 
   <section class="ch" id="ch-machine" data-ch="machine">
     <div class="copy">
-      <p class="num">VIII</p><h2>The machine</h2>
+      <h2>The machine</h2>
       <p class="narr" data-narr="machine"></p>
       <div class="stack" id="stack"></div>
     </div>
@@ -140,9 +137,9 @@
 
   <section class="ch finale" id="ch-yours" data-ch="yours">
     <div class="copy">
-      <p class="num">IX</p><h2>This one is yours</h2>
+      <h2>This one is yours</h2>
       <p class="narr" data-narr="yours"></p>
-      <div class="mine" id="mine"><div><b id="m-day">–</b><small>days old</small></div><div><b id="m-fish">–</b><small>animals</small></div><div><b id="m-sp">–</b><small>species</small></div><div><b id="m-gen">–</b><small>generations</small></div></div>
+      <div class="mine" id="mine" hidden><div><b id="m-day">–</b><small>days old</small></div><div><b id="m-fish">–</b><small>animals</small></div><div><b id="m-sp">–</b><small>species</small></div><div><b id="m-gen">–</b><small>generations</small></div></div>
       <div class="cta"><button id="gotank" class="btn primary">Watch your tank</button><button id="fulltank" class="btn">Full screen</button></div>
     </div>
   </section>
@@ -154,7 +151,7 @@
     <div><h3>Made by</h3><p><a href="https://poyraz.us">Poyraz</a>, electrical and computer engineering. Designed, built and run on a home server.</p></div>
     <div><h3>More</h3><p><a href="species/">Field guide</a> · <a href="gazette.html">Gazette</a> · <a href="film.html">Film</a> · <a href="press.html">Press kit</a> · <a href="api.html">Open data</a> · <a href="ambient.html">Ambient app</a> · <a href="reproduce.html">Reproduce this</a> · <a href="tests.html">Experiments</a> · <a href="work.html">Work with me</a></p></div>
     <div><h3>Under the hood</h3><p class="faint" id="footstack"></p></div>
-    <div><h3>Credits</h3><p class="faint">Narration voice: Kokoro-82M (Apache-2.0), generated on the same machine. Type: Geist and JetBrains Mono. Ambient score generated live in your browser.</p></div>
+    <div><h3>Credits</h3><p class="faint">Narration voice: Kokoro-82M (Apache-2.0), generated on the same machine. Type: Geist and JetBrains Mono, served from this site. Ambient score generated live in your browser.</p></div>
   </div>
   <p class="faint small" id="built"></p>
 </footer>

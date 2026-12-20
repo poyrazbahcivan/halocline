@@ -20,15 +20,13 @@ rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true 
 const head = (title, desc, img = 'https://hc.poyraz.us/media/og.jpg') => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="theme-color" content="#05090b">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${img}"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="../media/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../css/site.css"><link rel="stylesheet" href="../css/pages.css"></head><body class="page">
+<link rel="icon" href="../media/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../css/site.css"><link rel="stylesheet" href="../css/pages.css"></head><body class="page">
 <header class="solid"><a class="mark" href="../"><i></i>Halocline</a><nav class="pnav"><a href="../#ch-bodies">The story</a><a href="./" class="${title.startsWith('Field guide') ? 'on' : ''}">Field guide</a><a href="../gazette.html">Gazette</a><a href="../press.html">Press</a></nav></header>`;
 const foot = `<footer><p class="faint small">Figures from the real tank's save of ${S.built}: day ${fmt(S.tank.day, 1)}, generation ${S.tank.gen}. Halocline is built by <a href="https://poyraz.us">Poyraz</a>.</p></footer>`;
 // index
 const sorted = [...S.species].sort((a, b) => b.members - a.members);
 writeFileSync(join(OUT, 'index.html'), head('Field guide · Halocline', `The ${S.species.length} living lineages of the Halocline reef, read from their genes and anatomy.`) + `
-<main class="pmain"><p class="eyebrow">Field guide</p><h1 class="ph1">The living lineages</h1>
+<main class="pmain"><h1 class="ph1">The living lineages</h1>
 <p class="lede2">${S.species.length} lineages alive in the real tank on day ${fmt(S.tank.day)}, ${fmt(S.tank.animals)} animals in all. Each page is generated from the lineage's genes, anatomy and census.</p>
 <div class="cards guide">${sorted.map(s => `<a class="card" href="${slug(s)}.html" style="--c:${s.c}"><canvas class="glyph" data-id="${s.id}"></canvas><i>${esc(s.name)}</i><small>${fmt(s.members)} alive · gen ${fmt(s.gen)}</small><small>${PLAN[s.plan] || s.plan}</small></a>`).join('')}</div></main>${foot}
 <script type="module">import { sketch } from '../js/bodies.js'; const S = await (await fetch('../data/story.json')).json(); const by = Object.fromEntries(S.species.map(s => [s.id, s]));
@@ -46,7 +44,7 @@ for (const s of S.species) {
   const sentence = s.sessile ? `A ${PLAN[s.plan]} that lives fixed in place, feeding, growing and spreading where its larva settled.` : `A ${PLAN[s.plan]} about ${fmt(s.L, 1)} cm long that ${DIET(s.diet || 0)} and moves at up to ${fmt(s.swim, 0)} cm/s.`;
   writeFileSync(join(OUT, slug(s) + '.html'), head(`${s.name} · Halocline field guide`, desc) + `
 <main class="pmain sp" style="--c:${s.c}">
-  <p class="eyebrow"><a href="./">Field guide</a> · lineage ${s.id}</p>
+  <p class="crumb"><a href="./">← Field guide</a></p>
   <div class="sphead"><div><h1 class="ph1" style="color:${ink(s.c)}">${esc(s.name)}</h1><p class="lede2">${sentence}</p>
     <div class="kv4"><div><b>${fmt(s.members)}</b><small>alive now</small></div><div><b>${fmt(s.gen)}</b><small>generations</small></div><div><b>${fmt(peak[1])}</b><small>census peak, day ${fmt(peak[0])}</small></div><div><b>${fmt(s.organs, 1)}</b><small>organs per body</small></div></div></div>
     <canvas class="bigglyph" data-id="${s.id}" role="img" aria-label="Sketch of ${esc(s.name)}"></canvas></div>

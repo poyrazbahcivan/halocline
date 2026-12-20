@@ -1,18 +1,16 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reproduce this · Halocline</title><meta name="description" content="Rerun the Halocline engine in your own browser and check that it lands on exactly the same state as the published reference, bit for bit."><meta name="theme-color" content="#05090b">
 <meta property="og:title" content="Reproduce this · Halocline"><meta property="og:description" content="Rerun the engine in your browser and check it matches the published reference, bit for bit."><meta property="og:image" content="https://hc.poyraz.us/media/og.jpg"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="media/favicon.svg?v=34ee2abd" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/site.css?v=c751f71d"><link rel="stylesheet" href="css/pages.css?v=5cbf4a06">
+<link rel="icon" href="media/favicon.svg?v=34ee2abd" type="image/svg+xml"><link rel="stylesheet" href="css/site.css?v=c751f71d"><link rel="stylesheet" href="css/pages.css?v=5cbf4a06">
 <style>
-.rp{margin:22px 0 8px}.rp pre{margin:0;padding:16px 18px;font:13px/1.75 var(--mono);color:#cfe3e1;white-space:pre-wrap;min-height:250px}
-.rp .ok,.verdict .ok{color:#7cc576}.rp .bad,.verdict .bad{color:#e8705f}.rp .dim{color:var(--faint)}.rp .acc{color:#9fdbe6}
-.rbar{height:3px;background:rgba(159,219,230,.12);margin:0}.rbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7fd0de,#bdeef5);transition:width .25s}
+.rp{margin:22px 0 8px}.rp pre{margin:0;padding:16px 18px;font:13px/1.75 var(--mono);color:#a6adab;white-space:pre-wrap;min-height:250px}
+.rp .ok,.verdict .ok{color:#a9cc8d}.rp .bad,.verdict .bad{color:#e8ab84}.rp .dim{color:var(--faint)}.rp .acc{color:#8fc1d8}
+.rbar{height:3px;background:rgba(143,193,216,.12);margin:0}.rbar i{display:block;height:100%;width:0;background:#8fc1d8;transition:width .25s}
 .rgo{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 4px}.rgo small{color:var(--faint);font:12px var(--mono)}
 .verdict{font:600 15px var(--mono);margin:14px 0 0;min-height:1.4em}
 </style></head><body class="page">
 <header class="solid"><a class="mark" href="./"><i></i>Halocline</a><nav class="pnav"><a href="./#ch-bodies">The story</a><a href="species/">Field guide</a><a href="gazette.html">Gazette</a><a href="press.html">Press</a></nav></header>
-<main class="pmain"><div class="prose"><p class="eyebrow">Open science</p><h1 class="ph1">Reproduce this</h1>
+<main class="pmain"><div class="prose"><h1 class="ph1">Reproduce this</h1>
 <p>Halocline is deterministic: the same seed and the same code give the same reef, down to the last bit. That is
 what makes every experiment in the lab notebook checkable. Instead of taking our word for it, run it.</p>
 <p>The button founds a fresh tank (seed <b id="seed">4127</b>) twice in your browser, in two independent threads,

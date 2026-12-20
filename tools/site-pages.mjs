@@ -9,9 +9,7 @@ const fmt = (v, d = 0) => (+v).toLocaleString('en-US', { maximumFractionDigits: 
 const head = (title, desc, active) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><meta name="description" content="${desc}"><meta name="theme-color" content="#05090b">
 <meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${BASE}/media/og.jpg"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="css/pages.css"></head><body class="page">
+<link rel="icon" href="media/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="css/pages.css"></head><body class="page">
 <header class="solid"><a class="mark" href="./"><i></i>Halocline</a><nav class="pnav"><a href="./#ch-bodies">The story</a><a href="species/">Field guide</a><a href="gazette.html">Gazette</a><a href="film.html" class="${active === 'film' ? 'on' : ''}">Film</a><a href="press.html" class="${active === 'press' ? 'on' : ''}">Press</a></nav></header>`;
 const foot = `<footer><p class="faint small">Halocline is designed, built and run by <a href="https://poyraz.us">Poyraz</a>. Figures from the real tank's save of ${S.built}.</p></footer></body></html>`;
 const one = `Halocline is an evolving reef ecosystem simulated from physics, chemistry and genomes, where every body is grown and every brain is evolved.`;
@@ -29,7 +27,7 @@ const docs = DOCS.filter(([src]) => existsSync(join(ROOT, src))).map(([src, dst,
   return `<a class="btn" href="media/${dst}">${name} · PDF</a> <small class="faint">${what}${pages ? ` · ${pages} page${pages === 1 ? '' : 's'}` : ''} · ${kb} KB</small><br>`; });
 const docsBlock = docs.length ? `<h2>Documents</h2><p style="line-height:2.6">${docs.join('')}</p>` : '';
 writeFileSync(join(ROOT, 'site/press.html'), head('Press kit · Halocline', one, 'press') + `
-<main class="pmain"><div class="prose"><p class="eyebrow">Press kit</p><h1 class="ph1">Halocline, in brief</h1>
+<main class="pmain"><div class="prose"><h1 class="ph1">Halocline, in brief</h1>
 <div class="filmbox"><video controls playsinline preload="metadata" poster="media/pitch-poster.jpg" src="media/pitch-1080.mp4"><track kind="captions" src="media/pitch.vtt" srclang="en" label="English"></video></div>
 <p class="faint small">The 60-second pitch. <a href="media/pitch-1080.mp4" download>Download MP4 (1080p)</a> · the full film (5 min 20 s), chapters and transcript: <a href="film.html">Film</a>. Footage recorded from the simulation, frame by frame at 4K; narration and score generated on the same machine.</p>
 <h2>One sentence</h2><p>${one}</p>
@@ -45,7 +43,7 @@ writeFileSync(join(ROOT, 'site/embed.html'), `<!DOCTYPE html><html lang="en"><he
 a{position:absolute;left:12px;bottom:10px;z-index:2;color:#dfe8e6;font:14px Geist,system-ui,sans-serif;text-decoration:none;opacity:.86;text-shadow:0 1px 6px #000;padding:14px 4px;margin:-14px -4px}a:hover,a:focus-visible{opacity:1}</style></head>
 <body><iframe src="tank/showcase.html?embed&lite" title="A live Halocline tank" allow="fullscreen"></iframe><a href="${BASE}" target="_blank" rel="noopener">Halocline · an evolving reef ↗</a></body></html>`);
 writeFileSync(join(ROOT, 'site/api.html'), head('Open data · Halocline', 'Read-only JSON feeds of the real Halocline tank.', '') + `
-<main class="pmain"><div class="prose"><p class="eyebrow">Open data</p><h1 class="ph1">Read the tank</h1>
+<main class="pmain"><div class="prose"><h1 class="ph1">Read the tank</h1>
 <p>Halocline publishes read-only JSON. No keys, no tracking; cache politely (the real tank saves every few minutes).</p>
 <h2>Live status</h2><pre><code>GET ${BASE}/live/status.json</code></pre><p>The real tank's latest save: <code>at</code> (ms epoch), <code>day</code>, <code>gen</code>, <code>animals</code>, <code>species</code>, <code>daysPerHour</code>, <code>T</code> (°C), <code>pH</code>, <code>O2</code> (µM). Present only while the owner runs the live feed.</p>
 <h2>Story data</h2><pre><code>GET ${BASE}/data/story.json</code></pre><p>Everything the site is drawn from: <code>tank</code> (headline numbers), <code>species</code> (traits, tissues, behaviour mix, body plan), <code>phylo</code> (lineage tree), <code>pop</code> (census history), <code>chem</code> (water chemistry history), <code>brain</code> (the evolved network of one animal: <code>src</code>, <code>dst</code>, <code>w</code>), <code>lab</code> (tests and the notebook), <code>code</code> (repository statistics).</p>
@@ -55,7 +53,7 @@ console.log(\`Day \${s.tank.day}: \${s.tank.animals} animals in \${s.species.len
 <p class="faint">Data is free to use with credit "Halocline / Poyraz".</p></div></main>` + foot);
 // Work page: the commercial path from the showcase
 writeFileSync(join(ROOT, 'site/work.html'), head('Work with me · Halocline', 'Interactive simulations, scroll-driven stories and live data sites, built to order by the maker of Halocline.', 'work') + `
-<main class="pmain"><div class="prose"><p class="eyebrow">Work with me</p><h1 class="ph1">Sites that feel alive</h1>
+<main class="pmain"><div class="prose"><h1 class="ph1">Sites that feel alive</h1>
 <p>Halocline is a narrated story, a live simulation and an open data service in one static site. I build the same kind
 of thing for other people: research labs, technical startups, museums and data teams who need a page people
 remember and share.</p>

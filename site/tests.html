@@ -1,28 +1,26 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ten experiments · Halocline</title><meta name="description" content="Ten preregistered experiments on an evolving reef: each a test against a control, over five seeds, with the pass rule fixed in code before the runs."><meta name="theme-color" content="#05090b">
 <meta property="og:title" content="Ten experiments · Halocline"><meta property="og:description" content="Ten preregistered tests of emergence on an evolving reef, each against a control, over five seeds. Live results."><meta property="og:image" content="https://hc.poyraz.us/media/og.jpg"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="media/favicon.svg?v=34ee2abd" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/site.css?v=c751f71d"><link rel="stylesheet" href="css/pages.css?v=5cbf4a06">
+<link rel="icon" href="media/favicon.svg?v=34ee2abd" type="image/svg+xml"><link rel="stylesheet" href="css/site.css?v=c751f71d"><link rel="stylesheet" href="css/pages.css?v=5cbf4a06">
 <style>
 .tsum{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 6px;font:12px var(--mono)}
-.tsum span{border:1px solid var(--hair);border-radius:999px;padding:4px 11px;color:var(--faint)}.tsum b{color:#dfe8e6;font-weight:600}
+.tsum span{border:1px solid var(--hair);border-radius:9999px;padding:4px 11px;color:var(--faint)}.tsum b{color:#dfe8e6;font-weight:600}
 .tests{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;margin:22px 0 10px}
 .tc{border:1px solid var(--hair);border-radius:12px;background:rgba(6,12,15,.6);padding:16px 18px 14px;display:flex;flex-direction:column;gap:8px}
 .tc header{display:flex;align-items:baseline;gap:10px;position:static;background:none;border:0;padding:0;height:auto}
-.tc .id{font:600 12px var(--mono);color:#9fdbe6}.tc h3{margin:0;font-size:18px;font-weight:650;letter-spacing:-.01em}
-.vd{margin-left:auto;font:600 10.5px var(--mono);letter-spacing:.06em;border-radius:6px;padding:2px 7px;border:1px solid}
-.vd.ACCEPTED{color:#7cc576;border-color:#7cc57666}.vd.NOTSHOWN{color:#e8705f;border-color:#e8705f66}.vd.RUNNING{color:#e7c35a;border-color:#e7c35a55}.vd.QUEUED{color:var(--faint);border-color:var(--hair)}
+.tc .id{font:600 12px var(--mono);color:#8fc1d8}.tc h3{margin:0;font-size:18px;font-weight:650;letter-spacing:-.01em}
+.vd{margin-left:auto;font:600 12px var(--mono);letter-spacing:.06em;border-radius:8px;padding:2px 7px;border:1px solid}
+.vd.ACCEPTED{color:#a9cc8d;border-color:#a9cc8d66}.vd.NOTSHOWN{color:#e8ab84;border-color:#e8ab8466}.vd.RUNNING{color:#e7d48c;border-color:#e7d48c55}.vd.QUEUED{color:var(--faint);border-color:var(--hair)}
 .tc .q{margin:0;font-size:14.5px;line-height:1.5;color:#dfe8e6}
-.tc dl{margin:0;display:grid;grid-template-columns:74px 1fr;gap:3px 10px;font-size:13px;line-height:1.45}.tc dt{font:11px var(--mono);color:var(--faint);padding-top:2px}.tc dd{margin:0;color:#bfcfcc}
-.seeds{display:flex;gap:6px;align-items:center;font:11px var(--mono);color:var(--faint)}.seeds i{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--hair);display:inline-block}
-.seeds i.p{background:#7cc576;border-color:#7cc576}.seeds i.x{background:#e8705f;border-color:#e8705f}.seeds i.r{border-color:#e7c35a}
-.tc svg{width:100%;height:92px;display:block}.tc .lg{font:10.5px var(--mono);color:var(--faint);display:flex;gap:14px}.lg b{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:5px}
-.rule{font:11.5px/1.5 var(--mono);color:var(--faint);border-top:1px solid var(--hair);padding-top:8px;margin-top:2px}
+.tc dl{margin:0;display:grid;grid-template-columns:74px 1fr;gap:3px 10px;font-size:13px;line-height:1.45}.tc dt{font:12px var(--mono);color:var(--faint);padding-top:2px}.tc dd{margin:0;color:#a6adab}
+.seeds{display:flex;gap:6px;align-items:center;font:12px var(--mono);color:var(--faint)}.seeds i{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--hair);display:inline-block}
+.seeds i.p{background:#a9cc8d;border-color:#a9cc8d}.seeds i.x{background:#e8ab84;border-color:#e8ab84}.seeds i.r{border-color:#e7d48c}
+.tc svg{width:100%;height:92px;display:block}.tc .lg{font:12px var(--mono);color:var(--faint);display:flex;gap:14px}.lg b{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:5px}
+.rule{font:12px/1.5 var(--mono);color:var(--faint);border-top:1px solid var(--hair);padding-top:8px;margin-top:2px}
 .upd{font:12px var(--mono);color:var(--faint)}
 </style></head><body class="page">
 <header class="solid"><a class="mark" href="./"><i></i>Halocline</a><nav class="pnav"><a href="./#ch-bodies">The story</a><a href="species/">Field guide</a><a href="gazette.html">Gazette</a><a href="press.html">Press</a></nav></header>
-<main class="pmain"><div class="prose wide"><p class="eyebrow">Open science · live results</p><h1 class="ph1">Ten experiments</h1>
+<main class="pmain"><div class="prose wide"><h1 class="ph1">Ten experiments</h1>
 <p>Claims that something "emerged" in a simulation are cheap. Here each one is an experiment: the same tank is run
 twice for 150 simulated days, once as it is and once with the cause removed (the control). The statistic, the
 control and the pass rule were written into the code before the runs. A seed passes when the test beats its control
@@ -56,13 +54,13 @@ if (data.at) { const m = Math.round((Date.now() - data.at) / 60000); document.ge
 // chart: every seed's test (teal) and control (grey) series, shared axes
 function chart(t) {
   const lines = t.seeds.flatMap(s => [[s.test || [], 'test'], [s.ctl || s.ctrl || [], 'ctl']]).filter(([p]) => Array.isArray(p) && p.length > 1);
-  if (!lines.length) return '<svg viewBox="0 0 320 92"><text x="160" y="50" text-anchor="middle" fill="#8a9a9e" font-size="11" font-family="JetBrains Mono">no data yet</text></svg>';
+  if (!lines.length) return '<svg viewBox="0 0 320 92"><text x="160" y="50" text-anchor="middle" fill="#8a908f" font-size="11" font-family="JetBrains Mono">no data yet</text></svg>';
   const pts = lines.flatMap(([p]) => p), x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(0, ...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1])) || 1;
   const X = x => 4 + 312 * (x - x0) / ((x1 - x0) || 1), Y = y => 84 - 76 * (y - y0) / ((y1 - y0) || 1);
   const path = (p, c, w, o) => `<polyline fill="none" stroke="${c}" stroke-width="${w}" stroke-opacity="${o}" stroke-linejoin="round" points="${p.map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' ')}"/>`;
   return `<svg viewBox="0 0 320 92" preserveAspectRatio="none" role="img" aria-label="${esc(t.stat)}: test runs versus controls over time">
-    <line x1="4" x2="316" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="#ffffff" stroke-opacity=".1"/><text x="316" y="10" text-anchor="end" fill="#8a9a9e" font-size="9" font-family="JetBrains Mono">${+y1.toPrecision(3)}</text>${y0 < 0 ? `<text x="316" y="91" text-anchor="end" fill="#8a9a9e" font-size="9" font-family="JetBrains Mono">${+y0.toPrecision(3)}</text>` : ''}
-    ${lines.filter(l => l[1] === 'ctl').map(([p]) => path(p, '#8a9a9e', 1.3, .7)).join('')}${lines.filter(l => l[1] === 'test').map(([p]) => path(p, '#7fd0de', 1.8, .95)).join('')}</svg>`;
+    <line x1="4" x2="316" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="#ffffff" stroke-opacity=".1"/><text x="316" y="10" text-anchor="end" fill="#8a908f" font-size="9" font-family="JetBrains Mono">${+y1.toPrecision(3)}</text>${y0 < 0 ? `<text x="316" y="91" text-anchor="end" fill="#8a908f" font-size="9" font-family="JetBrains Mono">${+y0.toPrecision(3)}</text>` : ''}
+    ${lines.filter(l => l[1] === 'ctl').map(([p]) => path(p, '#8a908f', 1.3, .7)).join('')}${lines.filter(l => l[1] === 'test').map(([p]) => path(p, '#8fc1d8', 1.8, .95)).join('')}</svg>`;
 }
 const span = t => { const d = t.seeds.flatMap(s => [...(s.test || []), ...(s.ctl || [])]).map(p => p[0]); return d.length > 1 ? `${Math.round(Math.max(...d) - Math.min(...d))} days shown` : ''; };
 document.getElementById('tests').innerHTML = tests.map(t => {
@@ -71,7 +69,7 @@ document.getElementById('tests').innerHTML = tests.map(t => {
   return `<article class="tc"><header><span class="id">${esc(t.T)}</span><h3>${esc(t.name)}</h3><span class="vd ${esc(t.verdict).replace(' ', '')}">${esc(t.verdict)}</span></header>
     <p class="q">${esc(t.q)}</p>
     <dl><dt>measures</dt><dd>${esc(t.stat)}</dd><dt>control</dt><dd>${esc(t.ctrl)}</dd></dl>
-    ${chart(t)}<div class="lg"><span><b style="background:#7fd0de"></b>test</span><span><b style="background:#8a9a9e"></b>control</span><span style="margin-left:auto">${span(t)}</span></div>
+    ${chart(t)}<div class="lg"><span><b style="background:#8fc1d8"></b>test</span><span><b style="background:#8a908f"></b>control</span><span style="margin-left:auto">${span(t)}</span></div>
     <div class="seeds">${dots}<span style="margin-left:6px">${fin.filter(s => s.pass).length} of ${fin.length} finished seeds passed</span></div>
     ${last ? `<div class="upd">${esc(last)}</div>` : ''}
     <div class="rule">pass: ${esc(RULE[t.T] || 'see rules.mjs')}</div></article>`; }).join('');

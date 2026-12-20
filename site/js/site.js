@@ -45,7 +45,7 @@ $$('[data-ch]').forEach(s => s.tagName !== 'A' && chObs.observe(s));
 const revObs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); revObs.unobserve(e.target); } }), { rootMargin: '0px 0px -10% 0px' });
 $$('.copy, .vis').forEach(e => { e.classList.add('reveal'); revObs.observe(e); });
 // visuals draw once they come near the screen
-const lazy = (sel, fn) => { const o = new IntersectionObserver(es => { if (es[0].isIntersecting) { o.disconnect(); fn(); } }, { rootMargin: '300px' }); o.observe($(sel)); };
+const lazy = (sel, fn) => { const o = new IntersectionObserver(es => { if (es[0].isIntersecting) { o.disconnect(); fn(); } }, { rootMargin: '100% 0px' }); o.observe($(sel)); };
 
 // ------------------------------------------------------------------ voice + ambient + guided tour
 const ambient = new Ambient();
@@ -100,10 +100,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !filmS.hidden) clos
 
 // ------------------------------------------------------------------ hero
 const T = S.tank, C = S.code;
-$('#herofacts').innerHTML = `<div class="term"><div class="tbar"><i></i><i></i><i></i><span>real tank</span></div><pre><b class="p">➜</b> <b class="d">~</b> <b class="p">$</b> halocline <b class="k">status</b>
-<b class="ok">✔</b> day ${fmt(T.day)} · generation ${fmt(T.gen)}
-<b class="ok">✔</b> ${fmt(T.animals)} animals in ${fmt(S.species.length)} lineages
-<b class="ok">✔</b> every gram of nitrogen accounted for</pre></div>` + '<p class="tnote"><i></i>Nothing here was animated or designed.</p>';
+$('#herofacts').innerHTML = `<p class="heronote"><i aria-hidden="true"></i>The real tank is on day ${fmt(T.day)}, generation ${fmt(T.gen)}: ${fmt(T.animals)} animals in ${fmt(S.species.length)} lineages, every gram of nitrogen accounted for. Nothing here was animated or designed.</p>`;
 // the hero: the visitor's own tank, simulated live in their browser; phones, low-power machines and data savers get the recorded reel first
 const tankF = $('#tank'), reel = $('#reel'), label = $('#tanklabel');
 const gl2 = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
@@ -138,7 +135,7 @@ const mine = {};
 addEventListener('message', e => {
   const d = e.data; if (!d || !d.halocline) return;
   Object.assign(mine, d); if (still) tankF.contentWindow?.postMessage({ haloclineCmd: 'pause' }, '*');
-  $('#m-day').textContent = fmt(d.day, 1); $('#m-fish').textContent = fmt(d.fish); $('#m-sp').textContent = fmt(d.species); $('#m-gen').textContent = fmt(d.gen);
+  $('#mine').hidden = false; $('#m-day').textContent = fmt(d.day, 1); $('#m-fish').textContent = fmt(d.fish); $('#m-sp').textContent = fmt(d.species); $('#m-gen').textContent = fmt(d.gen);
 });
 const watch = () => { document.body.classList.add('watching'); scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); };
 $('#gotank').addEventListener('click', () => { if (tankF.hidden) startLive(); setMotion(false); watch(); });
@@ -181,9 +178,9 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.class
     const h = v.hist, d1 = Math.max(10, h.at(-1)[0]), y1 = v.founders;
     const X = d => 2 + 296 * d / d1, Y = n => 66 - 60 * n / y1, pts = h.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
     $('#ychart').innerHTML = `<line x1="2" x2="298" y1="${Y(v.founders)}" y2="${Y(v.founders)}" stroke="#ffffff" stroke-opacity=".12" stroke-dasharray="3 4"/>
-      <text x="298" y="${Y(v.founders) + 9}" text-anchor="end" fill="#8a9a9e" font-size="8" font-family="JetBrains Mono">${v.founders} founders</text>
-      ${h.length > 1 ? `<polyline fill="none" stroke="#7fd0de" stroke-width="1.8" points="${pts}"/>` : ''}<circle cx="${X(h.at(-1)[0])}" cy="${Y(h.at(-1)[1])}" r="2.6" fill="#bdeef5"/>
-      <text x="2" y="69" fill="#8a9a9e" font-size="8" font-family="JetBrains Mono">day 0</text><text x="298" y="69" text-anchor="end" fill="#8a9a9e" font-size="8" font-family="JetBrains Mono">day ${Math.round(d1)}</text>`;
+      <text x="298" y="${Y(v.founders) + 9}" text-anchor="end" fill="#8a908f" font-size="8" font-family="JetBrains Mono">${v.founders} founders</text>
+      ${h.length > 1 ? `<polyline fill="none" stroke="#8fc1d8" stroke-width="1.8" points="${pts}"/>` : ''}<circle cx="${X(h.at(-1)[0])}" cy="${Y(h.at(-1)[1])}" r="2.6" fill="#dfe8e6"/>
+      <text x="2" y="69" fill="#8a908f" font-size="8" font-family="JetBrains Mono">day 0</text><text x="298" y="69" text-anchor="end" fill="#8a908f" font-size="8" font-family="JetBrains Mono">day ${Math.round(d1)}</text>`;
     $('#young').hidden = false;
   } catch {}
 })();
@@ -307,11 +304,11 @@ lazy('#vis-chem', () => {
     ['Sediment', 'remineralises', 90, 120, '#b9a58a', 'releases NH₄⁺, PO₄'],
   ];
   const W = 600, H = 440, arcs = [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4], [0, 4], [4, 5], [5, 1]];
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Nitrogen cycle of the tank"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="rgba(143,193,216,.6)"/></marker></defs>`;
+  let svg = `<svg viewBox="-24 -6 ${W + 48} ${H + 12}" role="img" aria-label="Nitrogen cycle of the tank"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="rgba(143,193,216,.6)"/></marker></defs>`;
   for (const [a, b] of arcs) { const A = nodes[a], B = nodes[b], dx = B[2] - A[2], dy = B[3] - A[3], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, mx = (A[2] + B[2]) / 2 - uy * 30, my = (A[3] + B[3]) / 2 + ux * 30;
     svg += `<path class="flow" d="M${A[2] + ux * 48},${A[3] + uy * 26} Q${mx},${my} ${B[2] - ux * 52},${B[3] - uy * 28}" marker-end="url(#ah)"/>`; }
-  for (const [n, s, x, y, c, v] of nodes) svg += `<g class="node"><rect x="${x - 70}" y="${y - 28}" width="140" height="56" rx="12" style="stroke:${c}55"/><circle cx="${x - 56}" cy="${y - 13}" r="4" fill="${c}"/><text x="${x - 46}" y="${y - 9}">${n}</text><text class="s" x="${x - 58}" y="${y + 9}">${s}</text><text class="s" x="${x - 58}" y="${y + 21}" style="fill:${c}">${v}</text></g>`;
-  $('#vis-chem').innerHTML = svg + '</svg>';
+  for (const [n, s, x, y, c, v] of nodes) svg += `<g class="node"><rect x="${x - 86}" y="${y - 30}" width="172" height="62" rx="12" style="stroke:${c}55"/><circle cx="${x - 70}" cy="${y - 13}" r="4" fill="${c}"/><text x="${x - 60}" y="${y - 9}">${n}</text><text class="s" x="${x - 72}" y="${y + 9}">${s}</text><text class="s v" x="${x - 72}" y="${y + 24}" style="fill:${c}">${v}</text></g>`;
+  $('#vis-chem').innerHTML = svg + '</svg>' + `<ul class="mlist">${nodes.map(([n, s, x, y, c, v]) => `<li><i style="background:${c}"></i><b>${n}</b><span>${s}</span><code style="color:${c}">${v}</code></li>`).join('')}</ul>`;
 });
 
 // ------------------------------------------------------------------ V. history: stacked populations of every lineage through all the days
@@ -369,7 +366,7 @@ lazy('#vis-lab', () => {
     const unit = u => ({ 'kg CaCO3 m-2 yr-1': 'kg CaCO₃ per m² per year', 'g C m-2 d-1': 'g carbon per m² per day', '-': '' })[u] ?? u;
     const pr = R.rows.find(r => r.q === 'Production : respiration');
     $('#real').classList.add('term');
-    $('#real').innerHTML = `<div class="tbar"><i></i><i></i><i></i><span>reality check · M11</span></div><h3>How close to a real reef?</h3><p class="rnote">The tank's whole-system rates against field measurements on coral reefs, per square metre of floor (${R.days} simulated days).</p>
+    $('#real').innerHTML = `<div class="tbar"><span>reality check · M11</span></div><h3>How close to a real reef?</h3><p class="rnote">The tank's whole-system rates against field measurements on coral reefs, per square metre of floor (${R.days} simulated days).</p>
 <table><thead><tr><th>Rate</th><th>Halocline</th><th>Real reefs</th><th></th></tr></thead><tbody>${R.rows.map(r => { const c = r.status === 'PASS' ? '#a9cc8d' : r.status === 'FAIL' ? '#e8ab84' : '#8fc1d8';
       return `<tr><td>${esc(r.q)}<small>${esc(unit(r.unit))}</small></td><td class="m">${esc(r.model)}</td><td class="m">${esc(r.range.replace(' - ', ' to '))}</td><td><span class="vb" style="color:${c};border-color:${c}66">${r.status === 'PASS' ? 'in range' : r.status === 'FAIL' ? 'outside' : 'info'}</span></td></tr>`; }).join('')}</tbody></table>
 ${pr && +pr.model < 0.7 ? '<p class="rnote">It photosynthesises like a sandy reef flat but breathes like a well-fed aquarium: the animals burn more carbon than everything green fixes, and the keeper\'s food makes up the difference. The fix is on the list; the result stays on the page.</p>' : ''}`;
@@ -410,11 +407,11 @@ lazy('#vis-hab', () => {
 // ------------------------------------------------------------------ VIII. the machine
 lazy('#vis-machine', () => {
   $('#stack').innerHTML = [[fmt(C.loc), 'lines of code'], [fmt(C.commits), 'commits'], [fmt(S.lab.total), 'lab notebook entries'], [fmt(C.params), 'model parameters'], [fmt(T.day), 'reef days simulated'], ['0', 'libraries in the simulation']].map(([b, s]) => `<div><b>${b}</b><small>${s}</small></div>`).join('');
-  const N2 = [['Engine', 'headless Node, around the clock', 20, 40], ['Simulation core', 'physics · chemistry · genes · brains', 300, 40], ['Snapshots', 'checksummed saves, golden digests', 20, 180], ['Observatory', 'dashboards, lab view, live data', 300, 180], ['Renderer', 'WebGL2, 3D bodies from genes', 20, 320], ['Lab', 'preregistered tests, 5 seeds each', 300, 320]];
-  let svg = `<svg viewBox="0 0 560 420" role="img" aria-label="System architecture">`;
-  for (const [a, b] of [[0, 1], [1, 2], [1, 3], [2, 4], [3, 5], [1, 5], [2, 3]]) { const A = N2[a], B = N2[b]; svg += `<path class="flow" d="M${A[2] + 120},${A[3] + 28} L${B[2] + 120},${B[3] + 28}"/>`; }
-  for (const [n, s, x, y] of N2) svg += `<g class="node"><rect x="${x}" y="${y}" width="240" height="56" rx="12"/><text x="${x + 14}" y="${y + 24}">${n}</text><text class="s" x="${x + 14}" y="${y + 42}">${s}</text></g>`;
-  $('#vis-machine').innerHTML = svg + '</svg>';
+  const N2 = [['Engine', 'headless Node, around the clock', 20, 40], ['Simulation core', 'physics · chemistry · genes · brains', 310, 40], ['Snapshots', 'checksummed saves, golden digests', 20, 180], ['Observatory', 'dashboards, lab view, live data', 310, 180], ['Renderer', 'WebGL2, 3D bodies from genes', 20, 320], ['Lab', 'preregistered tests, 5 seeds each', 310, 320]];
+  let svg = `<svg viewBox="0 0 590 420" role="img" aria-label="System architecture">`;
+  for (const [a, b] of [[0, 1], [1, 2], [1, 3], [2, 4], [3, 5], [1, 5], [2, 3]]) { const A = N2[a], B = N2[b]; svg += `<path class="flow" d="M${A[2] + 130},${A[3] + 28} L${B[2] + 130},${B[3] + 28}"/>`; }
+  for (const [n, s, x, y] of N2) svg += `<g class="node"><rect x="${x}" y="${y}" width="260" height="56" rx="12"/><text x="${x + 14}" y="${y + 24}">${n}</text><text class="s" x="${x + 14}" y="${y + 42}">${s}</text></g>`;
+  $('#vis-machine').innerHTML = svg + '</svg>' + `<ul class="mlist">${N2.map(([n, s]) => `<li><b>${n}</b><span>${s}</span></li>`).join('')}</ul>`;
   $('#footstack').textContent = `${fmt(C.loc)} lines of JavaScript, no frameworks or physics libraries. WebGL2 renderer, headless Node engine, ${fmt(C.commits)} commits from ${C.first} to ${C.last}.`;
 });
 $('#built').textContent = `Figures from the real tank's save of ${S.built}: day ${fmt(T.day, 1)}, generation ${T.gen}.`;

@@ -5,8 +5,6 @@
 <meta name="theme-color" content="#05090b"><meta property="og:title" content="Halocline Ambient · your own evolving reef"><meta property="og:description" content="A living reef for your TV, monitor or wall, simulated on this device from physics, chemistry and genomes."><meta property="og:image" content="https://hc.poyraz.us/media/og.jpg"><meta name="twitter:card" content="summary_large_image"><link rel="manifest" href="ambient.webmanifest">
 <link rel="icon" href="media/favicon.svg?v=34ee2abd" type="image/svg+xml"><link rel="apple-touch-icon" href="media/apple-touch-icon.png?v=598f3e5f">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 html,body{margin:0;height:100%;background:#05090b;color:#dfe8e6;font:15px/1.5 "Geist",system-ui,sans-serif;overflow:hidden}
 iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
@@ -15,20 +13,20 @@ body.idle{cursor:none}
 body.idle .hud,body.idle .tools{opacity:0;pointer-events:none}
 .mark{display:flex;align-items:center;gap:10px;font:650 18px/1 "Geist";letter-spacing:-.03em;text-shadow:0 1px 12px #000}
 .mark img{width:22px;height:22px}
-.hud small{font:11.5px "JetBrains Mono",monospace;color:rgba(223,232,230,.7);text-shadow:0 1px 8px #000}
+.hud small{font:12px "JetBrains Mono",monospace;color:#a6adab;text-shadow:0 1px 8px #000}
 .tools{position:fixed;right:24px;bottom:22px;display:flex;gap:10px;transition:opacity .8s;z-index:2}
-button,a.b{font:500 13px "Geist";color:#bfe6ee;background:rgba(6,12,15,.6);backdrop-filter:blur(8px);border:1px solid rgba(127,208,222,.4);border-radius:30px;padding:9px 16px;cursor:pointer;text-decoration:none}
-button:hover,a.b:hover{border-color:#7fd0de;box-shadow:0 0 24px -8px rgba(127,208,222,.6)}
+button,a.b{font:500 13px "Geist";color:#dfe8e6;background:rgba(6,12,15,.6);backdrop-filter:blur(8px);border:1px solid rgba(143,193,216,.4);border-radius:9999px;padding:9px 16px;cursor:pointer;text-decoration:none}
+button:hover,a.b:hover{border-color:#8fc1d8}
 :focus-visible{outline:2px solid #8fc1d8;outline-offset:3px}
 @media (pointer:coarse){button,a.b{min-height:44px;display:inline-flex;align-items:center}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-button.primary{background:linear-gradient(135deg,#bdeef5,#7fd0de);color:#03141a;border-color:transparent}
-.intro{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(13,38,48,.85),rgba(5,9,11,.96));z-index:3;transition:opacity 1s}
+button.primary{background:#dfe8e6;color:#05090b;border-color:#dfe8e6}
+.intro{position:fixed;inset:0;display:grid;place-items:center;background:rgba(5,9,11,.94);z-index:3;transition:opacity 1s}
 .intro.gone{opacity:0;pointer-events:none}
 .intro div{max-width:560px;padding:0 28px;text-align:center}
-.intro h1{font:700 clamp(40px,7vw,72px)/.95 "Geist";letter-spacing:-.05em;margin:0 0 14px;background:linear-gradient(100deg,#f1faf8,#bfe6ee 38%,#7fd0de 72%,#4fb0c8);-webkit-background-clip:text;background-clip:text;color:transparent}
-.intro p{color:rgba(223,232,230,.78);margin:0 0 22px}
-.intro .k{font:12px "JetBrains Mono",monospace;color:rgba(223,232,230,.56);margin-top:18px}
+.intro h1{font:700 clamp(40px,7vw,72px)/.95 "Geist";letter-spacing:-.04em;margin:0 0 14px;color:#dfe8e6}
+.intro p{color:#a6adab;margin:0 0 22px}
+.intro .k{font:12px "JetBrains Mono",monospace;color:#8a908f;margin-top:18px}
 </style></head>
 <body>
 <iframe id="tank" title="Your Halocline tank, simulated on this device" allow="fullscreen; autoplay"></iframe>
