@@ -42,7 +42,7 @@ S.ready = (async () => {
   S.r.scale = +(QS.get('ss') || 2) / Math.min(window.devicePixelRatio || 1, 1.5);   // supersampling: backing store ss x CSS size
   S.r.resize();
   S.r.view = QS.get('night') ? { floor: 0.0, gain: 1.25, amb: 1.6, sat: 1.0, vivid: 0.6 } : { floor: 0.68, gain: 1.32, amb: 2.2, sat: 1.14, vivid: 0.75 };
-  sim.biota.viewLOD = f => S.r.onScreen(f);
+  sim.biota.viewLOD = null;   // every animal at full behaviour rate: the biology must not depend on the camera (two-pass framing)
   S.cam = S.r.cam;
   S.warmSteps = n; S.startHour = hourOf(sim.day);
   return { day: sim.day, hour: S.startHour, animals: sim.biota.fish.length, warm: n };
@@ -63,9 +63,21 @@ function occlusion(e, T) {
   for (let k = 1; k < 14; k++) {
     const u = k / 14 * 0.9, x = lerp(e[0], T[0], u), y = lerp(e[1], T[1], u), z = lerp(e[2], T[2], u);
     if (R.depth(x, y, z, 0.01) >= 0) occ += 3;
-    for (const p of pl) if (Math.abs(p.x - x) < 0.04 && Math.abs(p.z - z) < 0.04 && y < p.yb + (p.top || 0.12)) { occ += 0.5; break; }
+    for (const p of pl) if (Math.abs(p.x - x) < 0.04 && Math.abs(p.z - z) < 0.04 && y < p.yb + (p.top || 0.12)) { occ += u < 0.4 ? 2 : 0.5; break; }
   }
   return occ;
+}
+/** what the frame edges see: rays at the left edge, centre and right edge of a 16:9 frame must reach the BACK wall first.
+ * A ray that leaves through a side or front pane shows the dark room outside the tank (the tank is 3 m wide, 0.9 m deep). */
+function roomPenalty(e, yaw, hh = 0.55) {
+  let pen = 0;
+  for (const [o, w] of [[-hh, 2.5], [0, 6], [hh, 2.5]]) {
+    const dx = -Math.sin(yaw + o), dz = Math.cos(yaw + o);
+    if (dz <= 0.05) { pen += w * 2; continue; }
+    const tz = (LZ - e[2]) / dz, tx = dx > 0 ? (LX - e[0]) / dx : dx < 0 ? -e[0] / dx : 1e9;
+    if (tx < tz) pen += w;
+  }
+  return pen;
 }
 /** diver camera: the widest clear view of T near the wanted direction, inside the water, not through stone */
 function solveView(T, yaw0, pitch0, dist0, spread = 1.2) {
@@ -78,7 +90,7 @@ function solveView(T, yaw0, pitch0, dist0, spread = 1.2) {
     let back = 0; for (const k of [0.12, 0.25, 0.4]) if (R.depth(T[0] + dx / dl * k, T[1] + dy / dl * k, T[2] + dz / dl * k, 0) >= 0) back += 0.4 / k;
     // ... and the tank wall close behind it: past the glass the frame turns into the dark room
     for (const k of [0.25, 0.5, 0.8]) { const q = [T[0] + dx / dl * k, T[1] + dy / dl * k, T[2] + dz / dl * k]; if (q[0] < 0 || q[0] > LX || q[2] < 0 || q[2] > LZ) back += 0.3 / k; }
-    const sc = occlusion(e, T) * 4 + Math.abs(yaw - yaw0) * 0.8 + Math.abs(dp) + (1 - df) * 2 + back * 1.5;
+    const sc = occlusion(e, T) * 4 + roomPenalty(e, yaw) * 3 + Math.abs(yaw - yaw0) * 0.8 + Math.abs(dp) + (1 - df) * 2 + back * 1.5;
     if (sc < bs) { bs = sc; best = { yaw, pitch, dist, sc }; }
   }
   return best;
@@ -154,8 +166,8 @@ const SHOTS = {
   'final-pullback': { cam: (s, u) => ({ tx: lerp(LX * 0.48, LX / 2, ease(u)), ty: lerp(0.5, LY * 0.47, ease(u)), tz: lerp(0.4, LZ * 0.45, ease(u)), yaw: lerp(0.3, 0, ease(u)), pitch: lerp(0.12, 0.06, ease(u)), dist: lerp(0.35, 4.2, ease(Math.min(1, u * 1.3)) ** 1.6), zoom: 1 }) },
   // from the animal just shown, out through the glass to the whole tank (one continuous move)
   pullback: {
-    begin: s => { const c = S.cam, P0 = S.lastPos || { x: LX * 0.55, y: 0.48, z: 0.4 }; s.p0 = [P0.x, P0.y, P0.z]; s.y0 = c.yaw || 0; s.pi0 = c.pitch || 0.1; s.d0 = c.dist || 0.3; s.keep = true; },
-    cam: (s, u) => { const e = ease(u), m = ease(Math.min(1, u * 1.15)); return { tx: lerp(s.p0[0], LX / 2, m), ty: lerp(s.p0[1], LY * 0.47, m), tz: lerp(s.p0[2], LZ * 0.45, m), yaw: lerp(s.y0, 0.02, e), pitch: lerp(s.pi0, 0.07, e), dist: lerp(s.d0, 4.3, e ** 1.6), zoom: 1 }; },
+    begin: s => { const c = S.cam, P0 = S.lastPos || { x: LX * 0.55, y: 0.48, z: 0.4 }; s.p0 = [P0.x, P0.y, P0.z]; s.y0 = c.yaw || 0; s.pi0 = c.pitch || 0.1; s.d0 = c.dist || 0.3; s.f0 = c.fov || 0.62; s.keep = true; },
+    cam: (s, u) => { const e = ease(u), m = ease(Math.min(1, u * 1.15)); return { tx: lerp(s.p0[0], LX / 2, m), ty: lerp(s.p0[1], LY * 0.47, m), tz: lerp(s.p0[2], LZ * 0.45, m), yaw: lerp(s.y0, 0.02, e), pitch: lerp(s.pi0, 0.07, e), dist: lerp(s.d0, 4.3, e ** 1.6), fov: lerp(s.f0, 0.62, e), zoom: 1 }; },
   },
   'glide-reef': {
     // a slow glide through open water in front of the reef: the rock stays at 0.6 m or more, never filling the frame
@@ -185,19 +197,60 @@ for (const k of ['follow-fish', 'follow-fast', 'follow-forager', 'predator', 'br
 S.begin = (kind, dur, k = 0) => {
   seed = 1 + k * 7919;
   const def = SHOTS[kind] || SHOTS['glide-reef'];
-  const s = { kind, dur, def, t: 0, view: null, subNow: null };
+  const s = { kind, dur, def, t: 0, view: null, subNow: null, k, vn: 0 };
   if (def.begin) def.begin(s);
   S.shot = s; S.cutPending = true;
   S.setLens(def.lens || 'none');
   return { kind, subject: s.f ? describe(s.f) : null };
 };
+// Animal shots are AREA shots, filmed the way one films a real aquarium: a locked-off camera just outside the front glass
+// with a longer lens, framed on the patch of water where the subject and its neighbours are. The camera never reacts to
+// an animal (a camera chasing a darting fish read as a camera losing its mind): over the shot it only zooms in slowly and
+// drifts a few hundredths of a radian. Nothing in the water can come between it and the lens, and no frame edge sees past
+// a side pane into the room.
 function trackCam(s, f, u, dt) {
   const close = s.kind === 'closeup-novel' || s.kind === 'corals' || s.kind === 'organ-tour';
-  const T = [f.x, f.y + (f.sessile ? f.L * 0.4 : 0), f.z];
-  const dist0 = close ? clamp(f.L * 4.2, 0.09, 0.32) : s.kind === 'school' ? 0.62 : s.kind === 'brain-overlay' ? clamp(f.L * 9, 0.25, 0.55) : clamp(f.L * 6.5, 0.16, 0.45);
-  if (!s.view || s.viewOf !== f) { s.view = solveView(T, -0.15 + (rnd() - 0.5) * 0.6, close ? 0.22 : 0.12, dist0) || { yaw: 0, pitch: 0.12, dist: dist0 }; s.viewOf = f; s.snap = true; s.pAdj = null; s.orbit = (rnd() < 0.5 ? -1 : 1) * (close ? 0.5 : 0.3) * (s.dur < 4 ? 0 : 1); }
-  const g = { tx: T[0], ty: T[1], tz: T[2], yaw: s.view.yaw + s.orbit * (u - 0.5), pitch: s.view.pitch, dist: s.view.dist, zoom: 1 };
-  return g;
+  if (!s.view || s.viewOf !== f) {
+    const seg = s.kind === 'organ-tour' ? s.dur / 3 : s.dur * (1 - u);
+    // the patch: the subject (weight 5) and the mobile animals within 0.3 m of it
+    // a moving subject is framed where it is heading (half the shot ahead, at most 2 s), in a frame tall enough for its path
+    const la = Math.min(seg * 0.5, 2), spd = Math.hypot(f.vx || 0, f.vy || 0, f.vz || 0);
+    const fx = clamp(f.x + (f.vx || 0) * la, 0.1, LX - 0.1), fy = f.y + (f.vy || 0) * la, fz = clamp(f.z + (f.vz || 0) * la, 0.08, LZ - 0.08);
+    const key = s.k + ':' + s.vn++, path = S.plan && S.plan[key];
+    if (S.rec) { S.rec[key] = []; s.recKey = key; }
+    let wx = fx * 5, wy = fy * 5, wz = fz * 5, w = 5, sp = 0;
+    if (!close) for (const o of S.sim.biota.fish) { if (o === f || o.dead || o.sessile) continue; const d = Math.hypot(o.x - fx, o.y - fy, o.z - fz); if (d < 0.3) { wx += o.x; wy += o.y; wz += o.z; w++; sp = Math.max(sp, d); } }
+    // with the subject's real path (pass 2): frame the box around it, so the animal stays in the shot without the camera moving
+    let PB = null;
+    if (path && path[0] && Math.hypot(path[0][0] - f.x, path[0][1] - f.y, path[0][2] - f.z) > 0.002) console.warn(`plan mismatch ${key}: pass 2 diverged from pass 1`);
+    if (path && path.length > 1) {
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, zs = 0;
+      for (const [x, y, z] of path) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); zs += z; }
+      PB = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, cz: zs / path.length, H: Math.max(y1 - y0, (x1 - x0) * 9 / 16) * 1.3 + f.L * 2.5 };
+    }
+    const H0 = close ? clamp(f.L * 5, 0.1, 0.3) : clamp(Math.max(f.L * 8, sp * 1.6, spd * Math.min(seg, 4) * 0.35, s.kind === 'school' ? 0.55 : 0.32), 0.25, 0.75);
+    // ... with the subject inside the middle 60 % of the frame when the shot opens
+    const mx = H0 * 16 / 9 * 0.3, my = H0 * 0.3;
+    const cx = clamp(clamp(wx / w, fx - mx, fx + mx), 0.3, LX - 0.3), cz = clamp(wz / w, 0.1, LZ - 0.12);
+    const cy = clamp(clamp(wy / w, fy - my, fy + my) + (f.sessile ? f.L * 0.4 : 0), sandAt(cx, cz) + 0.06, LY - 0.1), T = [cx, cy, cz];
+    let H = H0;   // frame height, m
+    if (PB) { H = clamp(Math.max(PB.H, close ? 0.1 : 0.25), close ? 0.1 : 0.25, 0.8); T[0] = clamp(PB.cx, 0.3, LX - 0.3); T[2] = clamp(PB.cz, 0.1, LZ - 0.12); T[1] = clamp(PB.cy + (f.sessile ? f.L * 0.4 : 0), sandAt(T[0], T[2]) + 0.06, LY - 0.1); }
+    let best = null, bs = 1e9; const off = rnd() * 0.06 - 0.03;
+    for (let yi = -4; yi <= 4; yi++) for (const pitch of [0.05, 0.11, 0.17, 0.25]) for (const ez of [-0.06, -0.18]) {
+      const yaw = yi * 0.075 + off, cp = Math.cos(yaw) * Math.cos(pitch), dist = (T[2] - ez) / cp;
+      const e = eyeOf(T, yaw, pitch, dist);
+      if (e[1] < sandAt(clamp(e[0], 0.05, LX - 0.05), 0.05) + 0.05 || e[1] > LY - 0.05 || e[0] < 0.05 || e[0] > LX - 0.05) continue;
+      const fov = clamp(2 * Math.atan(H / 2 / dist), 0.14, 0.62), hh = Math.atan(Math.tan(fov / 2) * 16 / 9);
+      const sc = occlusion(e, T) * 4 + roomPenalty(e, yaw, hh) * 3 + Math.abs(yaw) * 0.6 + Math.abs(pitch - 0.11) * 1.5 + (ez < -0.1 ? 0.15 : 0);
+      if (sc < bs) { bs = sc; best = { yaw, pitch, dist, fov }; }
+    }
+    best = best || { yaw: 0, pitch: 0.11, dist: T[2] + 0.1, fov: 0.5 };
+    const drift = (rnd() < 0.5 ? -1 : 1) * (seg < 4 ? 0.012 : 0.025);
+    s.view = { T, best, drift, u0: u, seg }; s.viewOf = f; s.snap = true;
+  }
+  if (S.rec && s.recKey && !f.dead && (S.rec[s.recKey].length < 1 || s.t - (s.recT || 0) >= 0.1)) { S.rec[s.recKey].push([+f.x.toFixed(3), +f.y.toFixed(3), +f.z.toFixed(3)]); s.recT = s.t; }
+  const V = s.view, k = ease(clamp((u - V.u0) * s.dur / Math.max(0.5, V.seg), 0, 1)), B = V.best;
+  return { tx: V.T[0], ty: V.T[1], tz: V.T[2], yaw: B.yaw + V.drift * (k - 0.5), pitch: B.pitch, dist: B.dist, fov: B.fov * (1.06 - 0.12 * k), zoom: 1 };
 }
 S.frame = (dt, noRender) => {
   const s = S.shot, c = S.cam, sim = S.sim;
@@ -208,26 +261,17 @@ S.frame = (dt, noRender) => {
   if (s.def.sub) {
     let f = s.def.sub(s, u);
     if (f && f.dead) f = null;
-    if (f) { s.last = { x: f.x, y: f.y, z: f.z, L: f.L, sessile: f.sessile }; S.lastPos = s.last; g = trackCam(s, f, u, dt); S.subject = f; }
-    else if (s.last) { g = trackCam(s, s.last, u, dt); S.subject = null; }
+    if (f) { g = trackCam(s, f, u, dt); s.last = { x: g.tx, y: g.ty, z: g.tz }; S.lastPos = s.last; S.subject = f; }
+    else if (s.viewOf) { g = trackCam(s, s.viewOf, u, dt); S.subject = null; }
     else g = SHOTS['glide-reef'].cam(Object.assign(s, { dir: s.dir || 1, y: s.y || 0.45 }), u);
   } else { g = s.def.cam(s, u); S.subject = null; }
-  if ((S.cutPending && !s.keep) || s.snap) { Object.assign(c, g); S.cutPending = false; s.snap = false; }
-  else if (S.cutPending) { S.cutPending = false; Object.assign(c, g); }
+  if ((S.cutPending && !s.keep) || s.snap) { Object.assign(c, g); c.fov = g.fov ?? null; S.cutPending = false; s.snap = false; }
+  else if (S.cutPending) { S.cutPending = false; Object.assign(c, g); c.fov = g.fov ?? null; }
   else {
-    // a tracking shot makes the GOAL legal (eye in water, clear of rock and sand) and keeps each correction for the rest
-    // of the shot (pitch only rises, distance only shrinks): corrected every frame, the camera flipped between the
-    // free and the corrected view as the animal moved, which read as a camera losing its mind
-    if (s.def.sub && g.dist != null) {
-      if (s.pAdj == null) { s.pAdj = 0; s.dAdj = 1; }
-      const q = { ...g, pitch: g.pitch + s.pAdj, dist: g.dist * s.dAdj }; legal(q);
-      s.pAdj = Math.max(s.pAdj, q.pitch - g.pitch); s.dAdj = Math.min(s.dAdj, q.dist / g.dist);
-      g.pitch += s.pAdj; g.dist *= s.dAdj;
-    }
-    const tp = s.def.sub ? (s.dur < 4 ? 0.35 : 0.8) : 0.0001, tr = s.def.sub ? 1.1 : 0.0001;   // calm: the camera eases after the animal
+    const tp = 0.0001, tr = 0.0001;   // every goal is already a smooth, pre-legalised path: follow it exactly
     for (const k of ['tx', 'ty', 'tz']) c[k] = smooth(c[k], g[k], dt, tp);
     for (const k of ['yaw', 'pitch']) c[k] = smooth(c[k], g[k], dt, tr);
-    c.zoom = g.zoom ?? 1;
+    c.zoom = g.zoom ?? 1; c.fov = g.fov == null ? null : (c.fov == null ? g.fov : smooth(c.fov, g.fov, dt, tr));
     c.dist = g.dist == null ? null : (c.dist == null ? g.dist : smooth(c.dist, g.dist, dt, tr));
   }
   c.follow = null; legal(c);

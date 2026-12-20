@@ -1089,7 +1089,7 @@ export class Renderer {
 
   // camera: orbit about a target in front of the tank; follow keeps the target on a fish
   camera() {
-    const c = this.cam, a = this.W / this.H, fov = 0.62;
+    const c = this.cam, a = this.W / this.H, fov = c.fov || 0.62;   // c.fov: a longer lens for film shots through the glass
     if (c.follow && !c.follow.dead) {
       const f = c.follow;
       c.tx += (f.x - c.tx) * 0.06; c.ty += (f.y - c.ty) * 0.06; c.tz += (f.z - c.tz) * 0.06;

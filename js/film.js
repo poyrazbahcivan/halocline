@@ -20,6 +20,9 @@ const OVERLAY = { 'stats-overlay': '#stats', 'reproduce-overlay': '#repro', 'cen
 
 const F = { shots: [], cur: -1, scene: null, info: null };
 window.film = F;
+// two-pass framing (tools/film-render.mjs): pass 1 runs the clip without drawing and records where each subject really goes,
+// pass 2 (a fresh page, so the same tank) frames each animal shot on that path
+F.recStart = () => { F.scene.rec = {}; }; F.recGet = () => F.scene.rec; F.setPlan = p => { F.scene.plan = p; };
 
 const load = async u => (await fetch(u, { cache: 'no-store' })).json();
 const boot = (async () => {

@@ -30,7 +30,8 @@ try {
   page.on('pageerror', e => { console.error('pageerror:', e.message); });
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.error('console:', m.text().slice(0, 300)); });
   page.setDefaultTimeout(0);
-  await page.goto(`http://127.0.0.1:${PORT}/film.html?fps=${FPS}&cut=${CUT}`);
+  const URL_ = `http://127.0.0.1:${PORT}/film.html?fps=${FPS}&cut=${CUT}`;
+  await page.goto(URL_);
   const t0 = Date.now();
   const info = await page.evaluate(k => film.ready(k), SCENE);
   console.log(`scene ${SCENE} ready in ${((Date.now() - t0) / 1000).toFixed(0)} s:`, JSON.stringify(info));
@@ -50,6 +51,27 @@ try {
       console.log('preview', p.i, p.kind);
     }
     segs.length = 0;
+  }
+  // two-pass framing: pass 1 runs the clips that need rendering without drawing and records where each filmed animal goes;
+  // a fresh page (the same tank: the biology is deterministic and camera-independent) then renders with those paths
+  if (!A.includes('--no-plan') && segs.length) {
+    const { readFileSync: rf0 } = await import('node:fs');
+    const todo = [];
+    for (const [a, b] of segs) {
+      const out = join(OUT, `${TEST ? 'test' : 'clip'}-${String(a).padStart(6, '0')}.mkv`), sidecar = out + '.shots.json';
+      const sig = JSON.stringify(await page.evaluate(([a, b]) => film.shotsIn(a, b), [a, b]));
+      if (!TEST && existsSync(out) && statSync(out).size > 1e6 && existsSync(sidecar) && rf0(sidecar, 'utf8') === sig) { console.log('have', out); continue; }
+      todo.push([a, b]);
+    }
+    segs = todo;
+    if (segs.length) {
+      const tp = Date.now();
+      await page.evaluate(() => film.recStart());
+      for (const [a, b] of segs) for (let i = a; i < b; i++) await page.evaluate(i => film.frame(i, true), i);
+      const plan = await page.evaluate(() => film.recGet());
+      console.log(`plan: ${Object.keys(plan).length} subject paths in ${((Date.now() - tp) / 1000).toFixed(0)} s`);
+      await page.goto(URL_); await page.evaluate(k => film.ready(k), SCENE); await page.evaluate(p => film.setPlan(p), plan);
+    }
   }
   for (const [a, b] of segs) {
     const out = join(OUT, `${TEST ? 'test' : 'clip'}-${String(a).padStart(6, '0')}.mkv`);
