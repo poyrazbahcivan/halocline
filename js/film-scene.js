@@ -139,10 +139,14 @@ function pick(kind) {
   observatory.update(S.sim);
   const nov = f => observatory.novelty(f);
   const sw = swimmers();
+  // a locked camera can only hold an animal that stays put long enough: big, unhurried, with a clear line through the glass
+  const spd = f => Math.hypot(f.vx || 0, f.vy || 0, f.vz || 0);
+  const big = sw.filter(f => f.L >= 0.035), pool = big.length ? big : sw;
+  const clear = f => (glassView([f.x, f.y, f.z], clamp(f.L * 8, 0.15, 0.5)) || { sc: 9 }).sc < 1.5 ? 1.5 : 0;
   switch (kind) {
-    case 'follow-fish': case 'brain-overlay': case 'yours-follow': return best(sw, f => f.L * 20 + nov(f) + (f.z < 0.4 ? 0.5 : 0) + rnd() * 0.6);
+    case 'follow-fish': case 'brain-overlay': case 'yours-follow': return best(pool, f => f.L * 20 + nov(f) + (f.z < 0.4 ? 0.5 : 0) - spd(f) * 12 + clear(f) + rnd() * 0.6);
     case 'follow-fast': return best(sw, f => (f.cap ? f.cap.swimBL || 0 : 0) * f.L * 30 + f.U * 4 + rnd() * 0.3);
-    case 'follow-forager': return best(sw, f => (f.tgt && f.tgt.type !== 'fish' ? 2 : 0) + (f.mode === 'foraging' ? 1 : 0) + f.L * 10 + rnd() * 0.5);
+    case 'follow-forager': return best(pool, f => (f.tgt && f.tgt.type !== 'fish' ? 2 : 0) + (f.mode === 'foraging' ? 1 : 0) + f.L * 10 - spd(f) * 12 + clear(f) + rnd() * 0.5);
     case 'predator': return best(sw, f => (f.tgt && f.tgt.type === 'fish' ? 3 : 0) + Math.min(3, (f.kills || 0) * 0.2) + f.L * 10 + rnd() * 0.3);
     case 'closeup-novel': return best(alive().filter(f => f.L > 0.015 && f.x > 0.3 && f.x < LX - 0.3 && f.z < 0.55 && f.y < LY - 0.2), f => nov(f) * 3 + f.L * 8 + rnd() * 0.8);
     case 'corals': return best(alive().filter(f => f.sessile && f.cap && f.cap.symb > 0.5 && f.x > 0.3 && f.x < LX - 0.3), f => f.L * 10 + rnd());
@@ -190,7 +194,8 @@ const SHOTS = {
     cam: (s, u) => ({ tx: LX / 2 + s.dir * lerp(-0.55, 0.55, ease(u)), ty: s.y, tz: 0.26, yaw: s.dir * 0.35, pitch: 0.05, dist: 0.85, zoom: 1 }),
   },
   'surface-down': { cam: (s, u) => ({ tx: LX * 0.42, ty: lerp(LY - 0.14, 0.5, ease(u)), tz: 0.32, yaw: lerp(0.15, -0.1, ease(u)), pitch: lerp(-0.55, 0.16, ease(u)), dist: 0.55, zoom: 1 }) },
-  'low-sand': { begin: s => { s.side = rnd() < 0.5 ? 1 : -1; }, cam: (s, u) => ({ tx: LX / 2, ty: sandAt(LX / 2, 0.3) + lerp(0.1, 0.16, u), tz: 0.3, yaw: s.side * lerp(1.38, 1.2, ease(u)), pitch: 0.03, dist: 1.05, zoom: 1 }) },
+  // low over the meadow, through the front glass (looking along the 3 m tank showed a side pane and the dark room): a slow sideways glide
+  'low-sand': { begin: s => { s.side = rnd() < 0.5 ? 1 : -1; }, cam: (s, u) => { const x = LX / 2 + s.side * lerp(-0.25, 0.25, ease(u)); return { tx: x, ty: sandAt(x, 0.38) + 0.09, tz: 0.38, yaw: s.side * 0.06, pitch: 0.035, dist: 0.58, fov: lerp(0.5, 0.46, u), zoom: 1 }; } },
   // cards sit over the whole tank (outside the glass), each with its own slow move
   'stats-overlay': { cam: (s, u) => outside({ zoom: lerp(1.02, 1.12, ease(u)), yaw: lerp(-0.22, -0.1, ease(u)), pitch: lerp(0.1, 0.07, u) }) },
   'reproduce-overlay': { cam: (s, u) => outside({ zoom: lerp(1.1, 1.02, ease(u)), yaw: lerp(0.3, 0.18, ease(u)), pitch: 0.08 }) },
@@ -249,7 +254,7 @@ function trackCam(s, f, u, dt) {
     const cx = clamp(clamp(wx / w, fx - mx, fx + mx), 0.3, LX - 0.3), cz = clamp(wz / w, 0.1, LZ - 0.12);
     const cy = clamp(clamp(wy / w, fy - my, fy + my) + (f.sessile ? f.L * 0.4 : 0), sandAt(cx, cz) + 0.06, LY - 0.1), T = [cx, cy, cz];
     let H = H0;   // frame height, m
-    if (PB) { H = clamp(PB.H, close ? 0.1 : 0.25, close ? 0.35 : 0.8); T[0] = clamp(PB.cx, 0.3, LX - 0.3); T[2] = clamp(PB.cz, 0.1, LZ - 0.12); T[1] = clamp(PB.cy + (f.sessile ? f.L * 0.4 : 0), sandAt(T[0], T[2]) + 0.06, LY - 0.1); }
+    if (PB) { const hmin = close ? 0.1 : s.kind === 'school' ? 0.3 : clamp(f.L * 7, 0.14, 0.25); H = clamp(PB.H, hmin, close ? 0.35 : 0.8); T[0] = clamp(PB.cx, 0.3, LX - 0.3); T[2] = clamp(PB.cz, 0.1, LZ - 0.12); T[1] = clamp(PB.cy + (f.sessile ? f.L * 0.4 : 0), sandAt(T[0], T[2]) + 0.06, LY - 0.1); }
     const off = rnd() * 0.06 - 0.03; let best = glassView(T, H, off);
     best = best || { yaw: 0, pitch: 0.11, dist: T[2] + 0.1, fov: 0.5 };
     const drift = (rnd() < 0.5 ? -1 : 1) * (seg < 4 ? 0.012 : 0.025);
