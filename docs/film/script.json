@@ -46,7 +46,7 @@
       { "id": "hab-4", "text": "The moon waxes and wanes, and the corals spawn a few nights after it is full.", "shot": "night" } ] },
     { "id": "machine", "title": "", "lines": [
       { "id": "mach-1", "text": "All of it runs on a dedicated server, around the clock, a few days of reef life every hour.", "shot": "wide-side" },
-      { "id": "mach-2", "text": "Two weeks of nights went into it, and more than twenty thousand lines of code.", "shot": "tank-orbit" } ] },
+      { "id": "mach-2", "text": "More than twenty thousand lines of original code, every system engineered from first principles.", "shot": "tank-orbit" } ] },
     { "id": "yours", "title": "This one is yours", "lines": [
       { "id": "yours-1", "text": "And this tank is yours. It is being simulated right now, inside your own browser.", "shot": "glide-reef" },
       { "id": "yours-2", "text": "The animals are new. Their story has not been written yet.", "shot": "follow-fish" },
