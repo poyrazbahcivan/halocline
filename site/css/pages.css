@@ -23,7 +23,7 @@ a.card{text-decoration:none;color:inherit;display:block}
 .modes i{display:block;height:6px;border-radius:3px;background:var(--c)}.modes b{font:12px var(--mono);color:var(--ink);text-align:right}
 .cta2{display:flex;gap:12px;margin-top:34px}
 /* press, api, gazette */
-.prose{max-width:40em}main p,main li{max-width:40em}.prose p,.prose li{color:var(--mute)}.prose h2{font:700 30px/1.12 var(--serif);letter-spacing:-.035em;margin:46px 0 14px;color:var(--ink)}
+.prose{max-width:40em}main p,main li{max-width:36em}.prose p,.prose li{color:var(--mute)}.prose h2{font:700 30px/1.12 var(--serif);letter-spacing:-.035em;margin:46px 0 14px;color:var(--ink)}
 .prose code,.prose pre{font:13px/1.55 var(--mono)}.prose pre{background:rgba(5,9,11,.6);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;overflow:auto;color:var(--ink)}
 .stills{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.stills a{display:block;border-radius:12px;overflow:hidden;border:1px solid var(--hair)}.stills img{width:100%;display:block}
 .filmbox{border-radius:16px;overflow:hidden;border:1px solid var(--hair2);background:#000;margin:10px 0 18px}.filmbox video{width:100%;display:block}
