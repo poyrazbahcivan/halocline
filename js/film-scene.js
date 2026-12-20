@@ -147,7 +147,7 @@ function pick(kind) {
     case 'follow-fish': case 'brain-overlay': case 'yours-follow': return best(pool, f => f.L * 20 + nov(f) + (f.z < 0.4 ? 0.5 : 0) - spd(f) * 12 + clear(f) + rnd() * 0.6);
     case 'follow-fast': return best(sw, f => (f.cap ? f.cap.swimBL || 0 : 0) * f.L * 30 + f.U * 4 + rnd() * 0.3);
     case 'follow-forager': return best(pool, f => (f.tgt && f.tgt.type !== 'fish' ? 2 : 0) + (f.mode === 'foraging' ? 1 : 0) + f.L * 10 - spd(f) * 12 + clear(f) + rnd() * 0.5);
-    case 'predator': return best(sw, f => (f.tgt && f.tgt.type === 'fish' ? 3 : 0) + Math.min(3, (f.kills || 0) * 0.2) + f.L * 10 + rnd() * 0.3);
+    case 'predator': return best(pool, f => (f.tgt && f.tgt.type === 'fish' ? 3 : 0) + Math.min(3, (f.kills || 0) * 0.2) + f.L * 30 - spd(f) * 6 + clear(f) + rnd() * 0.3);   // a predator one can see: big, in clear view
     case 'closeup-novel': return best(alive().filter(f => f.L > 0.015 && f.x > 0.3 && f.x < LX - 0.3 && f.z < 0.55 && f.y < LY - 0.2), f => nov(f) * 3 + f.L * 8 + rnd() * 0.8);
     case 'corals': return best(alive().filter(f => f.sessile && f.cap && f.cap.symb > 0.5 && f.x > 0.3 && f.x < LX - 0.3), f => f.L * 10 + rnd());
     case 'sediment': return best(alive().filter(f => f.benthic && !f.sessile && f.x > 0.3 && f.x < LX - 0.3 && f.z < 0.42 && f.y < sandAt(f.x, f.z) + 0.06), f => f.L * 10 + nov(f) + rnd() * 0.5);
