@@ -79,6 +79,19 @@ function roomPenalty(e, yaw, hh = 0.55) {
   }
   return pen;
 }
+/** the camera outside the front glass: the best locked view of T with a frame H m tall (lower sc is better; null if none) */
+function glassView(T, H, off = 0) {
+  let best = null, bs = 1e9;
+  for (let yi = -4; yi <= 4; yi++) for (const pitch of [0.05, 0.11, 0.17, 0.25]) for (const ez of [-0.06, -0.18]) {
+    const yaw = yi * 0.075 + off, cp = Math.cos(yaw) * Math.cos(pitch), dist = (T[2] - ez) / cp;
+    const e = eyeOf(T, yaw, pitch, dist);
+    if (e[1] < sandAt(clamp(e[0], 0.05, LX - 0.05), 0.05) + 0.05 || e[1] > LY - 0.05 || e[0] < 0.05 || e[0] > LX - 0.05) continue;
+    const fov = clamp(2 * Math.atan(H / 2 / dist), 0.14, 0.62), hh = Math.atan(Math.tan(fov / 2) * 16 / 9);
+    const sc = occlusion(e, T) * 4 + roomPenalty(e, yaw, hh) * 3 + Math.abs(yaw) * 0.6 + Math.abs(pitch - 0.11) * 1.5 + (ez < -0.1 ? 0.15 : 0);
+    if (sc < bs) { bs = sc; best = { yaw, pitch, dist, fov, sc }; }
+  }
+  return best;
+}
 /** diver camera: the widest clear view of T near the wanted direction, inside the water, not through stone */
 function solveView(T, yaw0, pitch0, dist0, spread = 1.2) {
   let best = null, bs = 1e9; const R = rock3d(S.sim.ter);
@@ -148,7 +161,9 @@ function organTrio() {
   const groups = [...by.keys()].sort((a, b) => by.get(b).length - by.get(a).length);
   const out = [];
   // the best of each group that a camera can actually frame: off the front glass, with a legal close view above the sand
-  const viewable = f => f.z > 0.12 && f.y > sandAt(f.x, f.z) + 0.05 && !!solveView([f.x, f.y, f.z], -0.15, 0.22, clamp(f.L * 4.2, 0.09, 0.32));
+  // ... through the front glass: slow (a long lens cannot hold a darting animal), big enough to read, nothing in the way
+  const slow = f => f.sessile || Math.hypot(f.vx || 0, f.vy || 0, f.vz || 0) < 1.5 * f.L;
+  const viewable = f => f.L >= 0.04 && slow(f) && f.y > sandAt(f.x, f.z) + 0.05 && (glassView([f.x, f.y, f.z], clamp(f.L * 5, 0.1, 0.3)) || { sc: 9 }).sc < 1.2;
   for (const g of groups) {
     const ranked = by.get(g).map(f => [f.L * 10 + observatory.novelty(f) + rnd() * 0.4, f]).sort((a, b) => b[0] - a[0]);
     const pick = ranked.slice(0, 12).find(([, f]) => viewable(f)); if (pick) out.push(pick[1]); if (out.length === 3) break;
@@ -234,16 +249,8 @@ function trackCam(s, f, u, dt) {
     const cx = clamp(clamp(wx / w, fx - mx, fx + mx), 0.3, LX - 0.3), cz = clamp(wz / w, 0.1, LZ - 0.12);
     const cy = clamp(clamp(wy / w, fy - my, fy + my) + (f.sessile ? f.L * 0.4 : 0), sandAt(cx, cz) + 0.06, LY - 0.1), T = [cx, cy, cz];
     let H = H0;   // frame height, m
-    if (PB) { H = clamp(Math.max(PB.H, close ? 0.1 : 0.25), close ? 0.1 : 0.25, 0.8); T[0] = clamp(PB.cx, 0.3, LX - 0.3); T[2] = clamp(PB.cz, 0.1, LZ - 0.12); T[1] = clamp(PB.cy + (f.sessile ? f.L * 0.4 : 0), sandAt(T[0], T[2]) + 0.06, LY - 0.1); }
-    let best = null, bs = 1e9; const off = rnd() * 0.06 - 0.03;
-    for (let yi = -4; yi <= 4; yi++) for (const pitch of [0.05, 0.11, 0.17, 0.25]) for (const ez of [-0.06, -0.18]) {
-      const yaw = yi * 0.075 + off, cp = Math.cos(yaw) * Math.cos(pitch), dist = (T[2] - ez) / cp;
-      const e = eyeOf(T, yaw, pitch, dist);
-      if (e[1] < sandAt(clamp(e[0], 0.05, LX - 0.05), 0.05) + 0.05 || e[1] > LY - 0.05 || e[0] < 0.05 || e[0] > LX - 0.05) continue;
-      const fov = clamp(2 * Math.atan(H / 2 / dist), 0.14, 0.62), hh = Math.atan(Math.tan(fov / 2) * 16 / 9);
-      const sc = occlusion(e, T) * 4 + roomPenalty(e, yaw, hh) * 3 + Math.abs(yaw) * 0.6 + Math.abs(pitch - 0.11) * 1.5 + (ez < -0.1 ? 0.15 : 0);
-      if (sc < bs) { bs = sc; best = { yaw, pitch, dist, fov }; }
-    }
+    if (PB) { H = clamp(PB.H, close ? 0.1 : 0.25, close ? 0.35 : 0.8); T[0] = clamp(PB.cx, 0.3, LX - 0.3); T[2] = clamp(PB.cz, 0.1, LZ - 0.12); T[1] = clamp(PB.cy + (f.sessile ? f.L * 0.4 : 0), sandAt(T[0], T[2]) + 0.06, LY - 0.1); }
+    const off = rnd() * 0.06 - 0.03; let best = glassView(T, H, off);
     best = best || { yaw: 0, pitch: 0.11, dist: T[2] + 0.1, fov: 0.5 };
     const drift = (rnd() < 0.5 ? -1 : 1) * (seg < 4 ? 0.012 : 0.025);
     s.view = { T, best, drift, u0: u, seg }; s.viewOf = f; s.snap = true;
