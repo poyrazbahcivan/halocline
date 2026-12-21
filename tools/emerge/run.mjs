@@ -9,6 +9,13 @@ import { fileURLToPath } from 'node:url';
 globalThis.HALOCLINE_PINS = { solidBodies: 0, prodModel: 0, finPhys: 0, rockSupport: 0 };   // baseline physics (notebook 77)
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const [TEST, COND, SEED, DAYS, SNAP, OUT] = process.argv.slice(2);
+{ // two queues may share the run list (notebook 80): skip a run that is finished or held by a live process
+  const { existsSync, readFileSync: rd, writeFileSync: wr, unlinkSync } = await import('node:fs');
+  if (existsSync(OUT) && rd(OUT, 'utf8').includes('wallMin')) { console.log('skip: finished'); process.exit(0); }
+  const LOCK = OUT + '.lock';
+  if (existsSync(LOCK)) { const pid = +rd(LOCK, 'utf8'); try { process.kill(pid, 0); console.log('skip: held by ' + pid); process.exit(0); } catch {} }
+  wr(LOCK, String(process.pid)); process.on('exit', () => { try { if (+rd(LOCK, 'utf8') === process.pid) unlinkSync(LOCK); } catch {} });
+}
 const { P } = await import(join(ROOT, 'js/params.js'));
 const { importSnapshot } = await import(join(ROOT, 'js/persist.js'));
 const { RNG } = await import(join(ROOT, 'js/rng.js'));
