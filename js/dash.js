@@ -959,7 +959,7 @@ function lifehist() {
 
 // ---------------------------------------------------------------- lab: emergence suite and lab notebook
 let LAB = null, NBF = 'all', NBQ = '';
-const VCOL = { ACCEPTED: '#a9cc8d', 'NOT SHOWN': '#e88a76', RUNNING: '#e7d48c', QUEUED: 'rgba(223,232,230,.46)' };
+const VCOL = { ACCEPTED: '#a9cc8d', 'NOT SHOWN': '#e88a76', RUNNING: '#e7d48c', QUEUED: 'rgba(223,232,230,.46)', 'NOT RUN': 'rgba(223,232,230,.46)' };
 const KCOL = { pass: '#a9cc8d', fail: '#e88a76', bug: '#e8ab84', partial: '#e7d48c', abandoned: '#a6b2b4', finding: '#8fc1d8', open: '#c8a2e0' };
 const KNAME = { pass: 'pass', fail: 'fail', bug: 'bug found', partial: 'partial', abandoned: 'abandoned', finding: 'finding', open: 'open' };
 async function loadLab() { try { const r = await fetch('data/lab.json', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); const l = await r.json(); if (!LAB || l.at !== LAB.at) { LAB = l; if (VIEW === 'lab') render(); } } catch (e) { console.warn('lab', e); } }

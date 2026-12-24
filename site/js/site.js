@@ -160,7 +160,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.class
     if (age < 30) { L.classList.add('on'); $('span', L).textContent = `Real tank live · day ${fmt(st.day)}`; L.title = `The real tank, updated ${Math.max(1, Math.round(age))} min ago`; return; }
     throw 0;
   } catch {
-    L.classList.add('off'); $('span', L).textContent = `Real tank · day ${fmt(T.day)}`; L.title = `Figures from the real tank's save of ${S.built}`;
+    L.classList.add('off'); $('span', L).textContent = `Real tank · archived at day ${fmt(T.day)}`; L.title = `The real tank ran to day ${fmt(T.day)} and was archived on 21 December 2026; the tank above runs live in your browser`;
   }
 })();
 
@@ -168,13 +168,14 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.class
 (async () => {
   try {
     const r = await fetch('live/v3.json', { cache: 'no-store' }); if (!r.ok) return;
-    const v = await r.json(); if ((Date.now() - v.at) / 60000 > 30) return;   // stale feed: show nothing rather than old numbers
-    const B = $('#live2'); $('span', B).textContent = `Young reef · day ${v.day < 10 ? v.day.toFixed(1) : fmt(v.day)}`; B.hidden = false;
-    const waiting = v.day < v.predatorsDay;
-    $('#ytext').innerHTML = `Day <b>${v.day < 10 ? v.day.toFixed(1) : fmt(v.day)}</b> · <b>${v.lineages}</b> of ${v.founders} founding lineages alive · <b>${fmt(v.animals)}</b> animals · O₂ ${v.O2} µM`;
+    const v = await r.json(), live = (Date.now() - v.at) / 60000 <= 30;   // a stale feed is the archived tank: show its last figures, marked as such
+    const B = $('#live2'); $('span', B).textContent = `Young reef · day ${v.day < 10 ? v.day.toFixed(1) : fmt(v.day)}`; B.hidden = !live;
+    $('#young .tbar span').textContent = live ? 'the young reef · live' : 'the young reef · archived';
+    const waiting = live && v.day < v.predatorsDay;
+    $('#ytext').innerHTML = `${live ? 'Day' : 'Archived at day'} <b>${v.day < 10 ? v.day.toFixed(1) : fmt(v.day)}</b> · <b>${v.lineages}</b> of ${v.founders} founding lineages ${live ? 'alive' : 'survived'} · <b>${fmt(v.animals)}</b> animals`;
     $('#ynote').textContent = `A second tank, founded on ${new Date(v.founded + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} with ${v.founders} lineages across these three habitats, each species given the same founding biomass. ` +
       (waiting ? `Predators are held back until day ${v.predatorsDay}, so ${v.founders - v.lineages > 0 ? 'some founders are still waiting' : 'all are present'}. ` : '') +
-      'Test tanks lost about two thirds of their lineages in two months; which ones survive here is being decided now.';
+      (live ? 'Test tanks lost about two thirds of their lineages in two months; which ones survive here is being decided now.' : `It ran until both tanks were archived on 21 December 2026; the line shows how many founding lineages were still alive, day by day.`);
     const h = v.hist, d1 = Math.max(10, h.at(-1)[0]), y1 = v.founders;
     const X = d => 2 + 296 * d / d1, Y = n => 66 - 60 * n / y1, pts = h.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
     $('#ychart').innerHTML = `<line x1="2" x2="298" y1="${Y(v.founders)}" y2="${Y(v.founders)}" stroke="#ffffff" stroke-opacity=".12" stroke-dasharray="3 4"/>
@@ -238,7 +239,7 @@ function notes(s) {
     <div class="kv"><div><b>${fmt(s.diet, 2)}</b><small>diet (0 plants, 1 animals)</small></div><div><b>${fmt(s.armour, 2)}</b><small>armour</small></div><div><b>${fmt(s.toxic, 2)}</b><small>toxicity</small></div><div><b>${fmt(s.vision, 2)}</b><small>visual acuity</small></div><div><b>${fmt(s.organs, 1)}</b><small>organs per body</small></div><div><b>${fmt(s.syn)}</b><small>synapses per brain</small></div>
     ${s.lh ? `<div><b>${fmt(s.lh.batch, 1)}</b><small>eggs per batch (log)</small></div><div><b>${fmt(s.lh.pld, 1)}</b><small>larval days</small></div><div><b>${fmt(s.lh.care, 2)}</b><small>parental care</small></div>` : ''}</div>
     ${tis.length ? `<p><b>Built of:</b> ${tis.map(([v, i]) => `${TIS[i]} ${(v * 100).toFixed(0)}%`).join(', ')}.</p>` : ''}
-    ${modes.length ? `<p><b>Right now:</b> ${modes.slice(0, 5).map(([m, n]) => `${(n / tot * 100).toFixed(0)}% ${m}`).join(', ')}.</p>` : ''}`;
+    ${modes.length ? `<p><b>At the last save:</b> ${modes.slice(0, 5).map(([m, n]) => `${(n / tot * 100).toFixed(0)}% ${m}`).join(', ')}.</p>` : ''}`;
   const sh = $('#notes'); sh.hidden = false; $('.x', sh).focus();
 }
 $('#notes').addEventListener('click', e => { if (e.target.id === 'notes' || e.target.classList.contains('x')) $('#notes').hidden = true; });
@@ -357,8 +358,8 @@ lazy('#vis-history', () => {
 lazy('#vis-lab', () => {
   $('#kinds').innerHTML = Object.entries(S.lab.kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span style="border-color:${KIND[k]?.[1] || 'var(--hair)'}55"><b>${n}</b>${KIND[k]?.[0] || k}</span>`).join('');
   $('#tests').innerHTML = S.lab.tests.map(t => {
-    const seeds = t.seeds || [], v = (t.verdict || '').toLowerCase(), col = /pass/.test(v) ? '#a9cc8d' : /fail/.test(v) ? '#e8ab84' : '#8fc1d8';
-    return `<div class="test"><header><b>${esc(t.T)} · ${esc(t.name)}</b><span class="vb" style="color:${col};border-color:${col}66">${esc(t.verdict || 'running')}</span></header><p>${esc(t.q)}</p><div class="seeds" title="seeds: passed, failed, running">${seeds.map(s => `<i class="${s === 'pass' || s === true ? 'p' : s === 'fail' || s === false ? 'f' : 'r'}"></i>`).join('')}</div></div>`;
+    const seeds = t.seeds || [], v = (t.verdict || '').toLowerCase(), col = /accepted|pass/.test(v) ? '#a9cc8d' : /not shown|fail/.test(v) ? '#e8ab84' : /not run/.test(v) ? '#8a908f' : '#8fc1d8';
+    return `<div class="test"><header><b>${esc(t.T)} · ${esc(t.name)}</b><span class="vb" style="color:${col};border-color:${col}66">${esc(t.verdict || 'running')}</span></header><p>${esc(t.q)}</p><div class="seeds" title="seeds: passed, failed, running">${seeds.map(s => { const st = s && typeof s === 'object' ? (s.finished ? (s.pass ? 'p' : 'f') : 'r') : s === 'pass' || s === true ? 'p' : s === 'fail' || s === false ? 'f' : 'r'; return `<i class="${st}"></i>`; }).join('')}</div></div>`;
   }).join('');
   // M11: whole-tank rates against reef field measurements, fails shown as fails
   const R = S.lab.real;
@@ -407,7 +408,7 @@ lazy('#vis-hab', () => {
 // ------------------------------------------------------------------ VIII. the machine
 lazy('#vis-machine', () => {
   $('#stack').innerHTML = [[fmt(C.loc), 'lines of code'], [fmt(C.commits), 'commits'], [fmt(S.lab.total), 'lab notebook entries'], [fmt(C.params), 'model parameters'], [fmt(T.day), 'reef days simulated'], ['0', 'libraries in the simulation']].map(([b, s]) => `<div><b>${b}</b><small>${s}</small></div>`).join('');
-  const N2 = [['Engine', 'headless Node, around the clock', 20, 40], ['Simulation core', 'physics · chemistry · genes · brains', 310, 40], ['Snapshots', 'checksummed saves, golden digests', 20, 180], ['Observatory', 'dashboards, lab view, live data', 310, 180], ['Renderer', 'WebGL2, 3D bodies from genes', 20, 320], ['Lab', 'preregistered tests, 5 seeds each', 310, 320]];
+  const N2 = [['Engine', 'headless Node, ran around the clock', 20, 40], ['Simulation core', 'physics · chemistry · genes · brains', 310, 40], ['Snapshots', 'checksummed saves, golden digests', 20, 180], ['Observatory', 'dashboards, lab view, live data', 310, 180], ['Renderer', 'WebGL2, 3D bodies from genes', 20, 320], ['Lab', 'preregistered tests, 5 seeds each', 310, 320]];
   let svg = `<svg viewBox="0 0 590 420" role="img" aria-label="System architecture">`;
   for (const [a, b] of [[0, 1], [1, 2], [1, 3], [2, 4], [3, 5], [1, 5], [2, 3]]) { const A = N2[a], B = N2[b]; svg += `<path class="flow" d="M${A[2] + 130},${A[3] + 28} L${B[2] + 130},${B[3] + 28}"/>`; }
   for (const [n, s, x, y] of N2) svg += `<g class="node"><rect x="${x}" y="${y}" width="260" height="56" rx="12"/><text x="${x + 14}" y="${y + 24}">${n}</text><text class="s" x="${x + 14}" y="${y + 42}">${s}</text></g>`;

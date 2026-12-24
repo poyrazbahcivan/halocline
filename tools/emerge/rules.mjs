@@ -17,6 +17,9 @@ export const RULE = {
   E11: { k: 'wiredFrac', f: (t, c) => [tail(t, 'wiredFrac'), tail(c, 'wiredFrac'), (a, b) => a > b + 0.03] },   // both arms seeded (run.mjs): the informative arm must end higher
 };
 
+// tests left out of the released suite: E11 never entered the queue (its only seed was lost at day 145, notebook 73)
+export const NOT_RUN = new Set(['E11']);
+
 // runs: { TEST: { SEED: { test, ctrl } } } of finished or partial run files. Returns one record per test.
 export function scoreAll(runs) {
   const out = [];
@@ -41,6 +44,7 @@ export function scoreAll(runs) {
       }
     }
     rec.verdict = rec.done >= 5 ? (rec.pass >= 3 ? 'ACCEPTED' : 'NOT SHOWN') : rec.done || rec.seeds.length ? 'RUNNING' : 'QUEUED';
+    if (NOT_RUN.has(T)) { rec.verdict = 'NOT RUN'; rec.seeds = []; rec.done = rec.pass = 0; }   // left out of this release (notebook 81)
     out.push(rec);
   }
   return out;

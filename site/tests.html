@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ten experiments · Halocline</title><meta name="description" content="Ten preregistered experiments on an evolving reef: each a test against a control, over five seeds, with the pass rule fixed in code before the runs."><meta name="theme-color" content="#05090b">
-<meta property="og:title" content="Ten experiments · Halocline"><meta property="og:description" content="Ten preregistered tests of emergence on an evolving reef, each against a control, over five seeds. Live results."><meta property="og:image" content="https://hc.poyraz.us/media/og.jpg"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:title" content="Ten experiments · Halocline"><meta property="og:description" content="Ten preregistered tests of emergence on an evolving reef, each against a control, over five seeds. Final results: one accepted, eight not shown."><meta property="og:image" content="https://hc.poyraz.us/media/og.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="media/favicon.svg?v=34ee2abd" type="image/svg+xml"><link rel="stylesheet" href="css/site.css?v=a3d36839"><link rel="stylesheet" href="css/pages.css?v=2d40b291">
 <style>
 .tsum{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 6px;font:12px var(--mono)}
@@ -10,7 +10,8 @@
 .tc header{display:flex;align-items:baseline;gap:10px;position:static;background:none;border:0;padding:0;height:auto}
 .tc .id{font:600 12px var(--mono);color:#8fc1d8}.tc h3{margin:0;font-size:18px;font-weight:650;letter-spacing:-.01em}
 .vd{margin-left:auto;font:600 12px var(--mono);letter-spacing:.06em;border-radius:8px;padding:2px 7px;border:1px solid}
-.vd.ACCEPTED{color:#a9cc8d;border-color:#a9cc8d66}.vd.NOTSHOWN{color:#e8ab84;border-color:#e8ab8466}.vd.RUNNING{color:#e7d48c;border-color:#e7d48c55}.vd.QUEUED{color:var(--faint);border-color:var(--hair)}
+.vd.ACCEPTED{color:#a9cc8d;border-color:#a9cc8d66}.vd.NOTSHOWN{color:#e8ab84;border-color:#e8ab8466}.vd.RUNNING{color:#e7d48c;border-color:#e7d48c55}.vd.QUEUED,.vd.NOTRUN{color:var(--faint);border-color:var(--hair)}
+.final{border:1px solid var(--hair);border-radius:12px;background:rgba(6,12,15,.6);padding:14px 18px;margin:18px 0 4px;font-size:15px;line-height:1.6}.final b{color:#dfe8e6}
 .tc .q{margin:0;font-size:14.5px;line-height:1.5;color:#dfe8e6}
 .tc dl{margin:0;display:grid;grid-template-columns:74px 1fr;gap:3px 10px;font-size:13px;line-height:1.45}.tc dt{font:12px var(--mono);color:var(--faint);padding-top:2px}.tc dd{margin:0;color:#a6adab}
 .seeds{display:flex;gap:6px;align-items:center;font:12px var(--mono);color:var(--faint)}.seeds i{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--hair);display:inline-block}
@@ -25,9 +26,15 @@
 twice for 150 simulated days, once as it is and once with the cause removed (the control). The statistic, the
 control and the pass rule were written into the code before the runs. A seed passes when the test beats its control
 over the final 30 days; a test is accepted when at least 3 of 5 seeds pass. Failures stay on this page.</p>
+<div class="final"><b>Final results</b> (90 runs, finished 23 December 2026). <b>One accepted:</b> cleaning symbiosis
+evolved in all 5 seeds and never in a control without parasites. <b>Eight not shown:</b> in 150 days, communication,
+schooling, warning colours, shelter in stinging hosts, alarm signals, territoriality, parental care and sensory drive
+did not beat their controls (sensory drive came closest, 2 of 5). Several never appeared in either arm, so those runs
+cannot rule them out over longer spans. Two went the other way: prey grouped more without predators (4 of 5 seeds), and aggression
+fell where defence was switched on. <b>Not run:</b> electroreception (E11), whose only seed was lost at day 145 of 150.</div>
 <div class="tsum" id="sum"></div><p class="upd" id="upd"></p>
 <h2 class="sr">The experiments</h2><div class="tests" id="tests"></div>
-<p class="faint small">Rules: <code>tools/emerge/rules.mjs</code>. Runs: <code>tools/emerge/run.mjs</code>, from a snapshot of the real tank, 600 animals, each seed with its own random stream. Every attempt, including redesigns, is in the <a href="media/halocline-lab-notebook.pdf?v=bef6dccf">lab notebook</a>. You can also <a href="reproduce.html">check the engine's determinism</a> in your own browser.</p>
+<p class="faint small">Rules: <code>tools/emerge/rules.mjs</code>. Runs: <code>tools/emerge/run.mjs</code>, from a snapshot of the real tank, 600 animals, each seed with its own random stream. Every attempt, including redesigns, is in the <a href="media/halocline-lab-notebook.pdf?v=9ecb9912">lab notebook</a>. You can also <a href="reproduce.html">check the engine's determinism</a> in your own browser.</p>
 </div></main>
 <footer><p class="faint small">Halocline is designed, built and run by <a href="https://poyraz.us">Poyraz</a>. <a href="./#ch-lab">Lab chapter</a> · <a href="api.html">Open data</a></p></footer>
 <script type="module">
@@ -49,8 +56,8 @@ try { data = await fetch('live/tests.json', { cache: 'no-cache' }).then(r => { i
 catch { const st = await fetch('data/story.json').then(r => r.json()); data = { at: null, tests: st.lab.tests }; }
 const tests = data.tests;
 const count = v => tests.filter(t => t.verdict === v).length, seedsDone = tests.reduce((s, t) => s + t.seeds.filter(x => x.finished).length, 0);
-document.getElementById('sum').innerHTML = [['accepted', count('ACCEPTED')], ['not shown', count('NOT SHOWN')], ['running', count('RUNNING')], ['queued', count('QUEUED')], ['seeds finished', `${seedsDone}/${tests.length * 5}`]].map(([k, v]) => `<span><b>${v}</b> ${k}</span>`).join('');
-if (data.at) { const m = Math.round((Date.now() - data.at) / 60000); document.getElementById('upd').textContent = `updated ${m < 2 ? 'just now' : m < 120 ? m + ' minutes ago' : new Date(data.at).toLocaleString()} · refreshes every 10 minutes while the queue runs`; }
+document.getElementById('sum').innerHTML = [['accepted', count('ACCEPTED')], ['not shown', count('NOT SHOWN')], ['running', count('RUNNING')], ['queued', count('QUEUED')], ['not run', count('NOT RUN')], ['seeds finished', `${seedsDone}/${tests.filter(t => t.verdict !== 'NOT RUN').length * 5}`]].filter(([k, v]) => v || k === 'accepted' || k === 'seeds finished').map(([k, v]) => `<span><b>${v}</b> ${k}</span>`).join('');
+if (data.at) { const m = Math.round((Date.now() - data.at) / 60000); document.getElementById('upd').textContent = count('RUNNING') + count('QUEUED') ? `updated ${m < 2 ? 'just now' : m < 120 ? m + ' minutes ago' : new Date(data.at).toLocaleString()} · refreshes every 10 minutes while the queue runs` : 'final: every run has finished'; }
 // chart: every seed's test (teal) and control (grey) series, shared axes
 function chart(t) {
   const lines = t.seeds.flatMap(s => [[s.test || [], 'test'], [s.ctl || s.ctrl || [], 'ctl']]).filter(([p]) => Array.isArray(p) && p.length > 1);
@@ -64,6 +71,10 @@ function chart(t) {
 }
 const span = t => { const d = t.seeds.flatMap(s => [...(s.test || []), ...(s.ctl || [])]).map(p => p[0]); return d.length > 1 ? `${Math.round(Math.max(...d) - Math.min(...d))} days shown` : ''; };
 document.getElementById('tests').innerHTML = tests.map(t => {
+  if (t.verdict === 'NOT RUN') return `<article class="tc"><header><span class="id">${esc(t.T)}</span><h3>${esc(t.name)}</h3><span class="vd NOTRUN">NOT RUN</span></header>
+    <p class="q">${esc(t.q)}</p><dl><dt>measures</dt><dd>${esc(t.stat)}</dd><dt>control</dt><dd>${esc(t.ctrl)}</dd></dl>
+    <div class="upd">Not run in this release: its only seed was lost at day 145 of 150 (lab notebook entry 73), and the queue closed before a rerun.</div>
+    <div class="rule">pass: ${esc(RULE[t.T] || 'see rules.mjs')}</div></article>`;
   const dots = [0, 1, 2, 3, 4].map(i => { const s = t.seeds[i]; return `<i class="${!s ? '' : s.finished ? (s.pass ? 'p' : 'x') : 'r'}" title="${!s ? 'seed not started' : s.finished ? (s.pass ? 'passed' : 'failed') : 'running'}"></i>`; }).join('');
   const fin = t.seeds.filter(s => s.finished), last = fin.map(s => `seed ${s.seed}: test ${s.a == null ? '–' : +(+s.a).toPrecision(3)} vs control ${s.b == null ? '–' : +(+s.b).toPrecision(3)} ${s.pass ? 'pass' : 'fail'}`).join(' · ');
   return `<article class="tc"><header><span class="id">${esc(t.T)}</span><h3>${esc(t.name)}</h3><span class="vd ${esc(t.verdict).replace(' ', '')}">${esc(t.verdict)}</span></header>

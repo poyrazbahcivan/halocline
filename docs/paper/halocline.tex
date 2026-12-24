@@ -28,8 +28,9 @@ whose capabilities follow from its anatomy and whose behaviour comes from an evo
 network with a metabolic cost. A per-process mass ledger keeps the internal nitrogen and phosphorus imbalance below
 0.01\,\%. A headless engine has run one tank continuously for \fday{} simulated days (\fgen{} generations; \fanimals{}
 animals in \fnspecies{} lineages at the time of writing). We describe the model, the verification harness (mass
-ledger, bit-exact golden digests, a preregistered test-versus-control emergence suite) and the record so far,
-including a live population collapse traced to a modelling bug. The system is \floc{} lines of dependency-free
+ledger, bit-exact golden digests, a preregistered test-versus-control emergence suite) and the record,
+including a live population collapse traced to a modelling bug. Of nine emergence tests run to completion
+(90 runs), one is accepted: cleaning symbiosis evolved in five of five seeds and in no control. The system is \floc{} lines of dependency-free
 JavaScript.
 \end{abstract}
 
@@ -147,21 +148,23 @@ passes when at least three of five seeds pass and the control does not.
 
 \paragraph{Lab notebook.} Every attempt is recorded, failures included (\fnbentries{} entries: \fnbkinds).
 
-\begin{table}[t]\centering\footnotesize
-\caption{Preregistered emergence tests. Seeds are scored test versus control; status as of \fbuilt{} (queue running).}\label{tab:emerge}
+\begin{table}[t]\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Preregistered emergence tests, final results. Each seed scores the test run against its control over the final 30 of 150 days;
+a test is accepted when at least 3 of 5 seeds pass. Values are medians over the five seeds (test vs control).}\label{tab:emerge}
 \begin{tabular}{@{}llll@{}}\toprule
 Test & Question & Control & Status \\\midrule
-E2 & Does a colour display come to carry information? & displays shuffled between senders & running \\
-E3 & Do prey school under predation? & predators removed & running \\
-E4 & Do toxic lineages become conspicuous? & predators cannot learn & seed 1 fail \\
-E5 & Do cleaners evolve? & no parasites & seed 1 pass (55 vs 0) \\
-E6 & Do guests evolve host-tolerated mucus? & hosts do not sting & seed 1 fail \\
-E7 & Do kin groups evolve alarm signals? & offspring scattered at birth & running \\
-E8 & Does territoriality evolve when it pays? & defence switched off & queued \\
-E9 & Does egg guarding evolve under egg predation? & no egg predation & queued \\
-E10 & Does water colour steer body colour? & clear water & queued \\
-E11 & Does seeded electroreception spread when informative? & shuffled readings & running \\\bottomrule
-\end{tabular}\end{table}
+E2 & Does a colour display come to carry information? & displays shuffled between senders & 0/5: no response in either arm \\
+E3 & Do prey school under predation? & predators removed & 0/5: grouped 0.79 vs 0.93 \\
+E4 & Do toxic lineages become conspicuous? & predators cannot learn & 0/5: $r=-0.18$ vs $-0.19$\textsuperscript{a} \\
+E5 & Do cleaners evolve? & no parasites & \textbf{5/5 accepted}: 200 vs 0 cleaners \\
+E6 & Do guests evolve host-tolerated mucus? & hosts do not sting & 0/5: none tolerated in either arm \\
+E7 & Do kin groups evolve alarm signals? & offspring scattered at birth & 1/5: 0.004 vs 0.009 \\
+E8 & Does territoriality evolve when it pays? & defence switched off & 0/5: aggression $-0.04$ vs $+0.02$ \\
+E9 & Does egg guarding evolve under egg predation? & no egg predation & 0/5: 1.00 vs 1.00 \\
+E10 & Does water colour steer body colour? & clear water & 2/5: hue shift 0.010 vs drift 0.011 \\
+E11 & Does seeded electroreception spread when informative? & shuffled readings & not run\textsuperscript{b} \\\bottomrule
+\end{tabular}
+\par\smallskip{\raggedright\scriptsize \textsuperscript{a}Two seeds end with fewer than two toxic lineages, so the correlation is undefined and the seed fails. \textsuperscript{b}Its only seed was lost at day 145 of 150 (notebook entry 73).\par}\end{table}
 
 \section{The record}
 \begin{figure}[t]\centering
@@ -175,17 +178,17 @@ E11 & Does seeded electroreception spread when informative? & shuffled readings 
 \addplot[green2] table[x=t,y=s3]{data/pop.dat};\addlegendentry{\spnameD}
 \end{axis}\end{tikzpicture}
 \caption{Census of the live tank from day \fcensusfrom{} (the observatory's detailed record; earlier days survive in
-archived saves and notebook entries). The collapse of Section~5.2 is absent by construction: the tank was restored from
+archived saves and notebook entries). The collapse of Section~\ref{sec:collapse} is absent by construction: the tank was restored from
 its last healthy save, and the collapsed branch was discarded.}
 \label{fig:pop}\end{figure}
 
-\subsection{Long run} The live tank has run since the first commit with restores only from its own saves. At day
-\fday{} it holds \fanimals{} animals represented by \fagents{} agents in \fnspecies{} lineages, with \fstrains{}
+\subsection{Long run} The live tank ran from the first commit until it was archived on 21 December 2026, with restores
+only from its own saves. At its final save, day \fday{}, it held \fanimals{} animals represented by \fagents{} agents in \fnspecies{} lineages, with \fstrains{}
 disease strains in circulation (Fig.~\ref{fig:pop}; Table~\ref{tab:species}). Agent counts swing by a factor of three over tens of days as recruitment pulses, disease outbreaks and predator cycles pass through. Water quality is computed, not
 controlled (Fig.~\ref{fig:chem}): nitrate has accumulated to eutrophic levels because the tank's export (skimming,
 water changes, uptake) is weaker than its input, a realistic failure mode of closed reef systems.
 
-\subsection{A collapse, and its cause} Between days 3,118 and 3,220 the population fell from 712 to 79 and every
+\subsection{A collapse, and its cause}\label{sec:collapse} Between days 3,118 and 3,220 the population fell from 712 to 79 and every
 evolved lineage was lost. Replaying archived saves showed that the waterborne generic pathogen kept rising after its
 hosts were gone: carcasses shed the pathogen whenever their \texttt{infected} flag was set, even for infections by
 other strains, creating a reservoir with no host cost. The bridge was removed, the fix verified by construction and
@@ -245,20 +248,30 @@ Lineage & body plan & alive & gen. & $L$ & diet & organs & synapses \\\midrule
 
 \subsection{Validation against reef literature (M11, ongoing)}\label{sec:m11} We compare whole-system rates with measured reef values \cite{kinsey1985,owen2020,tebbett2021}, using a copy of the golden tank (day 4,120, 2,713 animals) run for two simulated days. These windows are transients and the work is unfinished. The first comparison (notebook entry 60) passed on gross primary production per planform area (1.06\,g\,C\,m$^{-2}$\,d$^{-1}$, inside the 1--20 range but at the sand end) and failed on community metabolism: net production $-2.54$ against $-1$ to $1$, production:respiration 0.29 against 0.7--1.3, and calcification 0.18 against 1--3\,kg\,CaCO$_3$\,m$^{-2}$\,yr$^{-1}$ with 2.1\,\% coral cover. Animal respiration (1,166\,mmol\,C) exceeded all photosynthesis (479\,mmol\,C), and the keeper's food covers the deficit. A natural hypothesis was overstocking, and we tested it: removing every second non-coral agent (2,701 to 1,467) raised production:respiration only to 0.39 (entry 70, \textbf{fail}), because the populations regrew to carrying capacity within the window; even with no animal respiration the ratio would be 1.10, so the shortfall lies in production, not stocking. The fix tested next was an areal production model for turf and algal mat (shared canopy, saturating in biomass, a respired fraction and a sloughing ceiling) that replaced logistic space terms. Over the same two days gross production rose from 1.06 to 1.73\,g\,C\,m$^{-2}$\,d$^{-1}$, production:respiration from 0.29 to 0.43, and turf net $P{:}B$ entered its literature band (0.09\,d$^{-1}$). This is a \textbf{partial pass}: it misses the plan's targets (2.0 and 0.55), and equilibrium turf biomass over longer runs is unchecked (entry 72). With the model off, the golden digest is unchanged.
 
+\subsection{Emergence results} All 90 runs of the nine scored tests finished (Table~\ref{tab:emerge}). One behaviour
+is accepted: cleaning symbiosis (E5) evolved in all five seeds, with a median of 200 cleaners over the final 30 days
+and none in any control, where ectoparasites are absent. Eight are not shown. In E2 and E6 the behaviour never
+appeared in either arm, and in E7 it stayed near zero, so these runs cannot rule it out over longer spans; in E9 the
+egg-guarding gene ended at the same level in both arms. Two tests went against the prediction: prey grouped more
+without predators than with them (E3, four of five seeds), and the aggression gene fell when territorial defence was
+switched on while it rose slightly when defence was off (E8, all five seeds). Sensory drive (E10) passed two of five
+seeds, one short of acceptance. We report the null and reversed results with the same weight as the accepted one:
+150 days from a single founding snapshot is a short span, and the tests were fixed before any run.
+
 \section{Implementation}
 The simulation, renderer and tools are \floc{} lines of JavaScript with no third-party simulation, physics or
 rendering libraries (\fcommits{} commits; \fnparams{} documented parameters, each with a source or a stated
-assumption). A headless Node engine advances the live tank around the clock on a home server and writes checksummed
+assumption). A headless Node engine advanced the live tank around the clock on a dedicated server, writing checksummed
 snapshots; a WebGL2 renderer draws organ bodies from the compiled genomes; an observatory exports dashboards and the
 lab state; a public site narrates the record and runs a fresh tank in the visitor's browser.
 
 \section{Limitations and next steps}
 The world is 2.5D rather than fully 3D (a three-section version, lagoon, crest and back reef, passed a 60-day
 habitat test: Bray-Curtis 0.49 between lagoon and crest, 10\,\% spread in bed oxygen, internal N error $-0.001$\,\%); phytoplankton sits at its floor because measured suspension-feeder clearance
-exceeds phytoplankton growth at this stocking; most emergence tests have not finished their five seeds; and the
-founding diversity (17 lineages) is small. The literature comparison of Section~\ref{sec:m11} shows the tank still behaves like a fed aquarium rather than a reef (production:respiration 0.43 after the first production fix, against about 1 on reef flats; corals cover 2\,\% of the floor), and halving the animals did not change that. An emergence run (E11, seed 1) was lost at day 145 of 150 to an operator error and does not count. Next: the radiation tank (about half its founding lineages are lost in the first three weeks, mostly juveniles eaten
+exceeds phytoplankton growth at this stocking; the emergence tests ran 150 days from one founding snapshot; and the
+founding diversity (17 lineages) is small. The literature comparison of Section~\ref{sec:m11} shows the tank still behaves like a fed aquarium rather than a reef (production:respiration 0.43 after the first production fix, against about 1 on reef flats; corals cover 2\,\% of the floor), and halving the animals did not change that. An emergence run (E11, seed 1) was lost at day 145 of 150 to an operator error; E11 was left out of this release. Next: the radiation tank (about half its founding lineages are lost in the first three weeks, mostly juveniles eaten
 or stung), higher coral cover, light and substrate production in the M11 plan, electroreception (built, off by default) under its emergence test, and
-the full emergence suite.
+longer emergence runs from several founding snapshots for the eight tests not shown.
 
 \begin{thebibliography}{99}\small\setlength{\itemsep}{1pt}
 \bibitem{beer1995} R.~D. Beer. On the dynamics of small continuous-time recurrent neural networks. \emph{Adaptive Behavior} 3(4):469--509, 1995.

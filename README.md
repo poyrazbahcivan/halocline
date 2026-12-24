@@ -26,7 +26,9 @@ python3 -m http.server 8000
 
 Needs a browser with WebGL 2 (any current desktop or mobile browser).
 
-## The 24/7 showcase on nucleus
+## The showcase engine
+
+**Archived 2026-12-24** (lab notebook 81): the engine is stopped at day 4,325.40 and the site's scheduled jobs are paused. Resume with `systemctl --user start halocline-engine` (it continues from `data/tank.json`) and uncomment the two Halocline lines in `crontab -e`.
 
 A headless engine (`kiosk/engine.mjs`, systemd user service `halocline-engine`) evolves the tank at full speed (~750 simulated days per hour) and saves it to `data/` every minute. The HDMI monitor (`halocline-kiosk.service`) shows `showcase.html`: real-time samples of that tank, filmed by an automatic camera, with a quiet stats rail. Fresh tank: `kiosk/fresh.sh`.
 

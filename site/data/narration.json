@@ -4,7 +4,7 @@
   "chapters": [
     {
       "id": "intro",
-      "text": "This is Halocline. A sea, nearly four cubic metres of it, sealed inside a computer. It has been running for more than four thousand days. Nothing you are about to see was animated. Nothing was designed. Every creature here was grown from a genome, and shaped by everything that came before it."
+      "text": "This is Halocline. A sea, nearly four cubic metres of it, sealed inside a computer. It ran for more than four thousand days. Nothing you are about to see was animated. Nothing was designed. Every creature here was grown from a genome, and shaped by everything that came before it."
     },
     {
       "id": "box",
@@ -36,7 +36,7 @@
     },
     {
       "id": "machine",
-      "text": "All of it runs on a dedicated server, around the clock, a few days of reef life every hour. It is built from about one and a half megabytes of original code."
+      "text": "The real tank ran on a dedicated server, around the clock, a few days of reef life every hour, for more than four thousand days before it was archived. It is built from about one and a half megabytes of original code."
     },
     {
       "id": "yours",
