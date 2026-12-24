@@ -66,6 +66,6 @@ ${units}
 - **Known issues.** Phytoplankton sits at its numerical floor (chl near 0) because filter feeding exceeds growth at
   this stocking; nitrate is eutrophic. Both are model outcomes, not data errors.
 - **Uses.** Time-series analysis, community ecology metrics, teaching. Not a substitute for field data.
-- **License.** CC BY 4.0 (recommended; confirm before publishing). Credit "Halocline / Poyraz".
+- **License.** CC BY-NC 4.0 (noncommercial use with credit). Credit "Halocline, Poyraz Bahcivan".
 `);
 console.log('dataset:', n1, 'censuses ·', n2, 'chemistry rows ·', n3, 'lineages ·', n4, 'notebook ·', n5, 'tests');
