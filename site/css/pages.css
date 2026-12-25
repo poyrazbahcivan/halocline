@@ -34,3 +34,11 @@ a.card{text-decoration:none;color:inherit;display:block}
 @media (max-width:520px){body.page header{gap:12px}.pnav{overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 82%,transparent);mask-image:linear-gradient(to right,#000 82%,transparent);padding-right:18px}.pnav::-webkit-scrollbar{display:none}.pnav a{padding:6px 8px;white-space:nowrap;font-size:12.5px}}   /* phones keep the page nav: a row that scrolls sideways */
 
 .offer{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:10px 0 4px}.offer>div{border:1px solid var(--hair,rgba(223,232,230,.12));border-radius:12px;padding:14px 16px}.offer h3{font:600 19px/1.2 var(--sans);margin:0 0 6px}.offer p{margin:0;font-size:14px;color:var(--mute,rgba(223,232,230,.72))}@media (max-width:760px){.offer{grid-template-columns:1fr}}
+/* phones (2026-12-25): the menu scrolls beside the mark instead of running into it */
+@media (max-width:640px){
+  header .mark,.mark i{flex-shrink:0}
+  .pnav{min-width:0;flex:0 1 auto;justify-content:flex-start;margin-left:auto;padding-right:0;-webkit-mask-image:none;mask-image:none}
+  .pnav a{flex-shrink:0;min-width:0;padding:6px 6px}
+  .pnav a[href="./#ch-bodies"],.pnav a[href="../#ch-bodies"]{display:none}
+}
+@media (max-width:380px){.pnav a{padding:6px 5px;font-size:12px}.mark{font-size:17px;gap:8px}}

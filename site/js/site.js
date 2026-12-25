@@ -100,7 +100,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !filmS.hidden) clos
 
 // ------------------------------------------------------------------ hero
 const T = S.tank, C = S.code;
-$('#herofacts').innerHTML = `<p class="heronote"><i aria-hidden="true"></i>The real tank is on day ${fmt(T.day)}, generation ${fmt(T.gen)}: ${fmt(T.animals)} animals in ${fmt(S.species.length)} lineages, every gram of nitrogen accounted for. Nothing here was animated or designed.</p>`;
+$('#herofacts').innerHTML = `<p class="heronote"><i aria-hidden="true"></i>The real tank ran for ${fmt(T.day)} days and ${fmt(T.gen)} generations, ending with ${fmt(T.animals)} animals in ${fmt(S.species.length)} lineages, every gram of nitrogen accounted for. Nothing here was animated or designed.</p>`;
 // the hero: the visitor's own tank, simulated live in their browser; phones, low-power machines and data savers get the recorded reel first
 const tankF = $('#tank'), reel = $('#reel'), label = $('#tanklabel');
 const gl2 = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();

@@ -216,7 +216,7 @@ i,em{font-style:normal}em{color:var(--ink)}
 .term pre .p{color:#8fc1d8;font-weight:400}.term pre .ok{color:var(--green);font-weight:400}.term pre .k{color:#8fc1d8;font-weight:400}.term pre .d{color:var(--faint)}
 .herofacts{display:block;text-align:left;width:min(360px,30vw)}
 .heronote{margin:0;font-size:14px;line-height:1.6;color:#c3cac8;text-shadow:0 1px 2px rgba(0,0,0,.9),0 1px 14px rgba(0,0,0,.9)}
-.heronote i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin:0 8px 1px 0;vertical-align:middle}
+.heronote i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warm);margin:0 8px 1px 0;vertical-align:middle}
 .real.term{padding:0}.real.term>:not(.tbar){margin-left:16px;margin-right:16px}.real.term h3{margin-top:12px}
 .nbterm{margin-top:4px}.nbterm .nbbar{padding:12px 14px 0}.nbterm .nb{padding:0 14px 8px;max-height:460px;overflow:auto}
 
@@ -257,3 +257,49 @@ p,li,dd{text-wrap:pretty}h1,h2,h3{text-wrap:balance}
 .mlist i{width:8px;height:8px;border-radius:50%;grid-row:span 3;align-self:center}.mlist b{font:600 15px var(--sans)}.mlist span{grid-column:2;font-size:14px;color:var(--mute)}.mlist code{grid-column:2;font:13px var(--mono)}
 #vis-machine .mlist li{grid-template-columns:1fr}#vis-machine .mlist span{grid-column:1}
 @media (max-width:560px){#vis-chem svg,#vis-machine svg{display:none}.mlist{display:block}#vis-chem,#vis-machine{min-height:0}}
+
+/* ---------- phones (2026-12-25, Poyraz: "very compacted"): one column inside every card, room to breathe, readable small text */
+@media (max-width:640px){
+  .ch,.ch.tall{padding:72px var(--gut);gap:28px}
+  h2{margin-bottom:18px}
+  .narr{font-size:17px}
+  .aside{font-size:15px;line-height:1.6}
+  /* hero: controls leave the busy top corner; the buttons stack */
+  #hero{padding-bottom:86px}
+  .tankctl{top:auto;bottom:22px;left:var(--gut);right:auto;align-items:flex-start}
+  .tanklabel,.scrollcue{display:none}
+  .pill.motion{bottom:22px}
+  .lede{font-size:22px}
+  .cta{gap:10px}
+  .cta .btn{flex:1 1 auto;justify-content:center}
+  .cta .btn.primary{flex-basis:100%}
+  .heronote{font-size:14.5px}
+  /* box: label above its description, decoration kept behind and quiet */
+  .layer{grid-template-columns:1fr;gap:4px;padding:16px 18px}
+  .layer b{font-size:16px}
+  .layer span{font-size:14.5px;line-height:1.55;position:relative;z-index:1}
+  .layer canvas{width:60%;opacity:.22}
+  .facts li small,.stack div small{font-size:14.5px}
+  /* history sparks: the value sits under its label */
+  .spark{gap:8px}
+  .spark b{float:none;display:block;margin-top:4px;font-size:14px;color:var(--ink)}
+  .readout{font-size:13px}
+  /* lab: verdict cards, the reef comparison scrolls inside its panel, notebook badge under the title */
+  .test{padding:14px 16px}
+  .test b{font-size:14px}
+  .test p{font-size:14.5px}
+  .real thead tr,.real tbody tr{display:grid;grid-template-columns:minmax(0,1fr) 68px 92px;column-gap:8px;border-bottom:1px solid var(--hair)}
+  .real th,.real td{border-bottom:0;padding-right:0}
+  .real th:nth-child(4){display:none}
+  .real td:nth-child(4){grid-column:1/-1;padding-top:0}
+  /* habitats: the diagram fills its panel and its labels stay legible */
+  #vis-hab{min-height:0}
+  #vis-hab .hablab{font-size:24px}
+  #vis-hab .habnum{font-size:17px}
+  .nb details summary{grid-template-columns:30px 1fr;gap:4px 10px;padding:12px 2px}
+  .nb details summary .k{grid-column:2;justify-self:start}
+  #nbq{width:100%}
+  .kinds span{font-size:13.5px}
+  /* footer */
+  .foot{gap:26px}
+}
